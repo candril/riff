@@ -61,9 +61,6 @@ export async function submitInlineDraft(
   const body = ov.input.trim()
   if (!body) return null
 
-  const file = state.files.find((f) => f.filename === ov.filename)
-  if (!file) return null
-
   const username =
     (state.appMode === "pr" && ctx.getCachedCurrentUser()) || "@you"
 
@@ -72,6 +69,15 @@ export async function submitInlineDraft(
   // A thread deleted or resynced away meanwhile is not swapped for another.
   const replyTo = ov.replyTo && state.comments.some((c) => c.id === ov.replyTo) ? ov.replyTo : undefined
   const orphaned = ov.replyTo !== undefined && replyTo === undefined
+
+  // A push can take a thread's file out of the diff. GitHub still takes a
+  // reply there, since a reply names only its root; a new thread needs a
+  // line in the diff to anchor to.
+  const file = state.files.find((f) => f.filename === ov.filename)
+  if (!file && !replyTo) {
+    toast(ctx, `${ov.filename} is no longer in the diff — nothing to comment on`, "error")
+    return null
+  }
 
   const comment = createComment(ov.filename, ov.line, body, ov.side, username)
   // Written where GitHub has no anchor — file mode, or context expanded
@@ -84,7 +90,7 @@ export async function submitInlineDraft(
   // Written against a block rather than a line: GitHub is told the range,
   // which is what makes a suggestion replace all of it (spec 076).
   if (ov.startLine && ov.startLine < ov.line) comment.startLine = ov.startLine
-  const hunk = diffHunkAt(file.content, ov.line, ov.side)
+  const hunk = file && diffHunkAt(file.content, ov.line, ov.side)
   if (hunk) comment.diffHunk = hunk
   if (replyTo) comment.inReplyTo = replyTo
 

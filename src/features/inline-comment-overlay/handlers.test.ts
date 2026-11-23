@@ -12,8 +12,8 @@ afterEach(() => saveComment.mockClear())
 
 const file = diffFile("s.ts", ["@@ -1,2 +1,2 @@", " a", "-b", "+B"])
 
-function replying(replyTo: string | undefined) {
-  const base: AppState = { ...createInitialState([file], [], "test", ""), comments: twoThreadsOn("s.ts", 2) }
+function replying(replyTo: string | undefined, files = [file]) {
+  const base: AppState = { ...createInitialState(files, [], "test", ""), comments: twoThreadsOn("s.ts", 2) }
   let state = setInlineCommentInput(openInlineCommentOverlay(base, "s.ts", 2, "RIGHT", "compose", undefined, replyTo), "my reply")
   const toast = createToastState()
   const ctx = {
@@ -50,5 +50,24 @@ describe("submitInlineDraft on a line with two threads", () => {
   test("a new comment on the line starts a thread, whatever threads are there", async () => {
     const saved = await submitInlineDraft(replying(undefined).ctx)
     expect(saved?.inReplyTo).toBeUndefined()
+  })
+})
+
+describe("submitInlineDraft on a file a push took out of the diff", () => {
+  const other = diffFile("other.ts", ["@@ -1 +1 @@", "-x", "+X"])
+
+  test("a reply is still saved into its thread, with no hunk to carry", async () => {
+    const h = replying("older", [other])
+    const saved = await submitInlineDraft(h.ctx)
+    expect(saved?.inReplyTo).toBe("older")
+    expect(saved?.diffHunk).toBeUndefined()
+    expect(h.state().inlineCommentOverlay.mode).toBe("view")
+  })
+
+  test("a new comment is refused, and says why", async () => {
+    const h = replying(undefined, [other])
+    expect(await submitInlineDraft(h.ctx)).toBeNull()
+    expect(h.toast.current()?.message).toBe("s.ts is no longer in the diff — nothing to comment on")
+    expect(h.state().inlineCommentOverlay.mode).toBe("compose")
   })
 })
