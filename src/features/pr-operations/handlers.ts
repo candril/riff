@@ -24,7 +24,7 @@ import {
   submitSingleComment,
 } from "../../providers/github/mutations"
 import { commentRange, submitReview } from "../../providers/github/review"
-import { getPrComments, toggleThreadResolution } from "../../providers/github/threads"
+import { getPrComments, getPrThreadStates, toggleThreadResolution } from "../../providers/github/threads"
 import { getCurrentUser } from "../../providers/github/exec"
 import { getPrHeadSha } from "../../providers/github/content"
 import { validateCommentsForSubmit } from "../comments"
@@ -196,7 +196,8 @@ export async function handleExecuteSync(ctx: PrOperationsContext, calls: SyncCal
  */
 export async function handleToggleThreadResolved(
   ctx: PrOperationsContext,
-  thread: Thread
+  thread: Thread,
+  calls: ResolveCalls = githubResolveCalls
 ): Promise<void> {
   const state = ctx.getState()
 
@@ -205,14 +206,22 @@ export async function handleToggleThreadResolved(
 
   const newResolved = !thread.resolved
 
-  // For local-only threads (no GitHub thread ID), just update locally
-  if (!thread.githubThreadId) {
+  // A root posted from riff is on GitHub but has no thread id until a full
+  // refetch; resolving it locally would leave it open on GitHub.
+  const onGitHub = state.appMode === "pr" && state.prInfo !== null && rootComment.githubId !== undefined
+  const githubThreadId = thread.githubThreadId ?? (onGitHub ? await lookUpThreadId(ctx, rootComment, calls) : undefined)
+  if (onGitHub && !githubThreadId) {
+    showError(ctx, "Thread not found on GitHub — refresh (gr) and try again")
+    return
+  }
+
+  if (!githubThreadId) {
     // Update state with new resolved value
     ctx.setState((s) => setThreadResolved(s, rootComment.id, newResolved))
     // Persist the change - get the updated comment from state
     const updatedComment = ctx.getState().comments.find((c) => c.id === rootComment.id)
     if (updatedComment) {
-      await saveComment(updatedComment, state.source)
+      await calls.saveComment(updatedComment, state.source)
     }
     ctx.render()
     return
@@ -223,7 +232,7 @@ export async function handleToggleThreadResolved(
     return
   }
 
-  const result = await toggleThreadResolution(thread.githubThreadId, thread.resolved)
+  const result = await calls.toggleThreadResolution(githubThreadId, thread.resolved)
 
   if (result.success) {
     const finalResolved = result.isResolved ?? newResolved
@@ -232,7 +241,7 @@ export async function handleToggleThreadResolved(
     // Persist the change - get the updated comment from state
     const updatedComment = ctx.getState().comments.find((c) => c.id === rootComment.id)
     if (updatedComment) {
-      await saveComment(updatedComment, state.source)
+      await calls.saveComment(updatedComment, state.source)
     }
 
     // Show toast
@@ -246,15 +255,43 @@ export async function handleToggleThreadResolved(
       ctx.render()
     }, 3000)
   } else {
-    ctx.toast.show(result.error ?? "Failed to update thread", "error")
-    ctx.render()
-
-    // Auto-clear error toast after 5 seconds
-    setTimeout(() => {
-      ctx.toast.clear()
-      ctx.render()
-    }, 5000)
+    showError(ctx, result.error ?? "Failed to update thread")
   }
+}
+
+/** What resolving sends through; a test hands in its own, so no gh runs. */
+export interface ResolveCalls {
+  getPrThreadStates: typeof getPrThreadStates
+  toggleThreadResolution: typeof toggleThreadResolution
+  saveComment: typeof saveComment
+}
+
+const githubResolveCalls: ResolveCalls = { getPrThreadStates, toggleThreadResolution, saveComment }
+
+/** Asks GitHub for the root's thread id and keeps it on the root, so the next toggle needs no lookup. */
+async function lookUpThreadId(ctx: PrOperationsContext, root: Comment, calls: ResolveCalls): Promise<string | undefined> {
+  const { prInfo, source } = ctx.getState()
+  if (!prInfo) return undefined
+  const states = await calls.getPrThreadStates(prInfo.owner, prInfo.repo, prInfo.number)
+  const threadId = states.find((t) => t.rootCommentId === root.githubId)?.threadId
+  if (!threadId) return undefined
+
+  ctx.setState((s) => ({
+    ...s,
+    comments: s.comments.map((c) => (c.id === root.id ? { ...c, githubThreadId: threadId } : c)),
+  }))
+  const updated = ctx.getState().comments.find((c) => c.id === root.id)
+  if (updated) await calls.saveComment(updated, source)
+  return threadId
+}
+
+function showError(ctx: PrOperationsContext, message: string): void {
+  ctx.toast.show(message, "error")
+  ctx.render()
+  setTimeout(() => {
+    ctx.toast.clear()
+    ctx.render()
+  }, 5000)
 }
 
 /**

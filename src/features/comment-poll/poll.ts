@@ -36,6 +36,7 @@ import {
   fetchPrReviewComments,
   getPrThreadStates,
   THREAD_COMMENTS_PROBE,
+  type ReviewThreadState,
 } from "../../providers/github/threads"
 import { reviewCommentsChanged } from "../../providers/rest"
 import { reparentReplies } from "../../utils/reply-parents"
@@ -141,7 +142,7 @@ export function mergeComments(existing: Comment[], fetched: Comment[]): Comment[
  */
 export function applyThreadStates(
   comments: Comment[],
-  states: { rootCommentId: number; isResolved: boolean; isOutdated: boolean }[],
+  states: ReviewThreadState[],
 ): Comment[] {
   if (states.length === 0) return comments
   const byRoot = new Map(states.map((t) => [t.rootCommentId, t]))
@@ -150,9 +151,16 @@ export function applyThreadStates(
   const next = comments.map((c) => {
     const state = c.githubId ? byRoot.get(c.githubId) : undefined
     if (!state) return c
-    if (c.isThreadResolved === state.isResolved && c.outdated === state.isOutdated) return c
+    // A comment posted from riff has no thread id until something asks
+    // GitHub for it, and resolving needs one.
+    const threadId = c.githubThreadId ?? state.threadId
+    if (
+      c.isThreadResolved === state.isResolved &&
+      c.outdated === state.isOutdated &&
+      c.githubThreadId === threadId
+    ) return c
     changed = true
-    return { ...c, isThreadResolved: state.isResolved, outdated: state.isOutdated }
+    return { ...c, isThreadResolved: state.isResolved, outdated: state.isOutdated, githubThreadId: threadId }
   })
 
   return changed ? next : comments

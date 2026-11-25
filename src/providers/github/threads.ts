@@ -26,7 +26,8 @@ export interface GraphQLThreadInfo {
 /**
  * Resolution state for a PR's review threads, keyed by root comment id.
  */
-interface ReviewThreadState {
+export interface ReviewThreadState {
+  threadId: string
   rootCommentId: number
   isResolved: boolean
   isOutdated: boolean
@@ -51,6 +52,7 @@ export async function getPrThreadStates(
         pullRequest(number: $prNumber) {
           reviewThreads(first: 100) {
             nodes {
+              id
               isResolved
               isOutdated
               comments(first: 1) { nodes { databaseId } }
@@ -66,8 +68,9 @@ export async function getPrThreadStates(
     const nodes = result?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? []
     return nodes.flatMap((node: any) => {
       const rootCommentId = node?.comments?.nodes?.[0]?.databaseId
-      return rootCommentId
+      return rootCommentId && node.id
         ? [{
+            threadId: String(node.id),
             rootCommentId,
             isResolved: Boolean(node.isResolved),
             isOutdated: Boolean(node.isOutdated),

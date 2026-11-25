@@ -8,6 +8,7 @@ import {
 } from "../../state"
 import * as storage from "../../storage/comments"
 import { twoThreadsOn } from "../../testing/two-threads"
+import { groupIntoThreads } from "../../utils/threads"
 import { submitInlineDraft } from "../inline-comment-overlay/handlers"
 import type { Comment } from "../../types"
 import type { DiffFile } from "../../utils/diff-parser"
@@ -20,6 +21,8 @@ import { createToastState } from "../toast/state"
 import {
   handleConfirmReview,
   handleExecuteSync,
+  handleToggleThreadResolved,
+  type ResolveCalls,
   type PrOperationsContext,
   type ReviewCalls,
   type SyncCalls,
@@ -239,5 +242,67 @@ describe("a reply typed on one of two threads on a line", () => {
     }
     await handleExecuteSync(h.ctx, h.calls)
     expect(sent).toEqual(["4442935764: my reply"])
+  })
+})
+
+describe("handleToggleThreadResolved", () => {
+  const posted: Comment = {
+    id: "c9",
+    filename: "a.ts",
+    line: 4,
+    side: "RIGHT",
+    body: "this is wrong",
+    createdAt: "2026-01-01T00:00:00Z",
+    status: "synced",
+    githubId: 4697378791,
+  }
+
+  function resolveCalls(seen: string[], threads: Awaited<ReturnType<ResolveCalls["getPrThreadStates"]>>): ResolveCalls {
+    return {
+      getPrThreadStates: async (owner, repo, number) => {
+        seen.push(`states ${owner}/${repo}#${number}`)
+        return threads
+      },
+      toggleThreadResolution: async (threadId, resolved) => {
+        seen.push(`${resolved ? "unresolve" : "resolve"} ${threadId}`)
+        return { success: true, isResolved: !resolved }
+      },
+      saveComment: async (comment) => {
+        seen.push(`save ${comment.id} ${comment.githubThreadId ?? "-"} ${comment.isThreadResolved ?? false}`)
+      },
+    }
+  }
+
+  test("a thread posted from riff, with no thread id yet, is resolved on GitHub", async () => {
+    const h = harness([posted])
+    const seen: string[] = []
+    const calls = resolveCalls(seen, [
+      { threadId: "PRRT_x", rootCommentId: 4697378791, isResolved: false, isOutdated: false },
+    ])
+    await handleToggleThreadResolved(h.ctx, groupIntoThreads([posted])[0]!, calls)
+    expect(seen).toEqual([
+      "states owner/repo#1259",
+      "save c9 PRRT_x false",
+      "resolve PRRT_x",
+      "save c9 PRRT_x true",
+    ])
+    expect(h.toast.current()?.message).toBe("Thread resolved")
+  })
+
+  test("a posted thread GitHub does not know is not resolved behind its back", async () => {
+    const h = harness([posted])
+    const seen: string[] = []
+    await handleToggleThreadResolved(h.ctx, groupIntoThreads([posted])[0]!, resolveCalls(seen, []))
+    expect(seen).toEqual(["states owner/repo#1259"])
+    expect(h.state().comments[0]!.isThreadResolved).toBeUndefined()
+    expect(h.toast.current()?.type).toBe("error")
+  })
+
+  test("a local thread resolves locally, without asking GitHub", async () => {
+    const local: Comment = { ...posted, id: "c10", status: "local", githubId: undefined }
+    const h = harness([local])
+    const seen: string[] = []
+    await handleToggleThreadResolved(h.ctx, groupIntoThreads([local])[0]!, resolveCalls(seen, []))
+    expect(seen).toEqual(["save c10 - true"])
   })
 })

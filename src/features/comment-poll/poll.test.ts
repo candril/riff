@@ -92,7 +92,7 @@ describe("applyThreadStates", () => {
   test("patches resolution and outdated onto the matching root", () => {
     const comments = [comment({ id: "gh-1", githubId: 1, isThreadResolved: false })]
     const next = applyThreadStates(comments, [
-      { rootCommentId: 1, isResolved: true, isOutdated: true },
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: true, isOutdated: true },
     ])
     expect(next[0]!.isThreadResolved).toBe(true)
     expect(next[0]!.outdated).toBe(true)
@@ -100,18 +100,26 @@ describe("applyThreadStates", () => {
 
   test("returns the same array when nothing moved, so the render is skipped", () => {
     const comments = [
-      comment({ id: "gh-1", githubId: 1, isThreadResolved: true, outdated: false }),
+      comment({ id: "gh-1", githubId: 1, githubThreadId: "PRRT_1", isThreadResolved: true, outdated: false }),
     ]
     const next = applyThreadStates(comments, [
-      { rootCommentId: 1, isResolved: true, isOutdated: false },
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: true, isOutdated: false },
     ])
     expect(next).toBe(comments)
+  })
+
+  test("a root posted from riff picks up its thread id, so it can be resolved", () => {
+    const comments = [comment({ id: "gh-1", githubId: 1, isThreadResolved: false, outdated: false })]
+    const next = applyThreadStates(comments, [
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: false, isOutdated: false },
+    ])
+    expect(next[0]!.githubThreadId).toBe("PRRT_1")
   })
 
   test("leaves comments alone when no thread state matches", () => {
     const comments = [comment({ id: "gh-9", githubId: 9, isThreadResolved: false })]
     expect(applyThreadStates(comments, [
-      { rootCommentId: 1, isResolved: true, isOutdated: false },
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: true, isOutdated: false },
     ])).toBe(comments)
   })
 
