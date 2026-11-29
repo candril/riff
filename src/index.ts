@@ -23,6 +23,7 @@ import { runOpenPrScreen, type OpenPrScreenDeps } from "./app/open-pr"
 export { parseArgs, probePath, type CliArgs, type PathKind } from "./cli/args"
 import * as readline from "readline"
 import { version } from "./version"
+import { reportProgramStatus } from "./utils/program-status"
 
 // ============================================================================
 // Version
@@ -440,6 +441,8 @@ async function main() {
     console.log("Building the demo repository...")
     process.chdir(await createDemoRepo())
   }
+
+  reportProgramStatus()
 
   try {
     if (await askForPr(args) === "quit") process.exit(0)
