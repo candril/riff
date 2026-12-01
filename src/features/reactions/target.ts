@@ -1,6 +1,7 @@
 import type { AppState } from "../../state"
 import type { ReactionTarget } from "../../types"
 import { highlightedComment } from "../inline-comment-overlay/view-actions"
+import { conversationReactionTarget } from "../inline-comment-overlay/conversation"
 
 /**
  * What React… and Copy Comment Link act on: whatever has focus when they
@@ -25,6 +26,8 @@ export function reactionTargetOf(
 }
 
 function highlightedTarget(state: AppState): ReactionTarget | null {
-  const githubId = highlightedComment(state)?.githubId
+  const highlighted = highlightedComment(state)
+  if (highlighted?.conversation) return conversationReactionTarget(state.prInfo, highlighted.conversation)
+  const githubId = highlighted?.githubId
   return githubId ? { kind: "review-comment", githubId } : null
 }

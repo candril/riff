@@ -171,6 +171,20 @@ export async function deleteGitHubComment(
   }
 }
 
+/** Delete a PR-level comment, which GitHub keeps under the PR's issue. */
+export async function deleteIssueComment(
+  owner: string,
+  repo: string,
+  commentId: number
+): Promise<DeleteResult> {
+  try {
+    await $`gh api -X DELETE repos/${owner}/${repo}/issues/comments/${commentId}`.quiet()
+    return { success: true }
+  } catch (err) {
+    return { success: false, error: extractShellError(err) }
+  }
+}
+
 export async function editPullRequest(
   prNumber: number,
   title: string,

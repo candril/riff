@@ -4,6 +4,7 @@ import { treeRowsOf } from "./components/FileTree"
 import type { Comment, ReviewSession, AppMode, FileReviewStatus, ViewedStats, ReactionContent, ReactionSummary, ReactionTarget } from "./types"
 import { groupIntoThreads, isThreadCollapsed } from "./utils/threads"
 import { markStaleFiles } from "./utils/viewed-status"
+import { conversationEntries } from "./features/inline-comment-overlay/conversation"
 import type { BranchPr } from "./providers/current-pr"
 import type { PrInfo, PrCommit, PendingReview } from "./providers/github/types"
 import type { IgnoreMatcher } from "./utils/ignore"
@@ -60,6 +61,10 @@ export interface InlineCommentOverlayState {
   /** The anchored line as it read when the composer opened, hashed — what
    *  will say the line moved (spec 083). */
   anchorHash?: string
+  /** The composer writes to the PR's conversation, replying to or editing
+   *  one of its entries (spec 119): what it sends goes to GitHub, never to
+   *  the comment store. */
+  conversation?: boolean
   /** Which side (LEFT/RIGHT) — only meaningful for compose/edit mode. */
   side: "LEFT" | "RIGHT"
   /** Index of the currently highlighted comment in the derived list.
@@ -862,6 +867,7 @@ export function closeInlineCommentOverlay(state: AppState): AppState {
       mode: "view",
       input: "",
       editingId: null,
+      conversation: undefined,
       expandedThreadIds: new Set(),
     },
     // Hand focus back to the diff (or stay on tree). The panel can't
@@ -919,8 +925,9 @@ export function getInlineCommentOverlayHiddenThreadCount(state: AppState): numbe
 function inlineCommentOverlayPool(state: AppState): { shown: Comment[]; hiddenThreads: number } {
   if (!state.inlineCommentOverlay.open) return { shown: [], hiddenThreads: 0 }
   const scope = getCommentsPanelScopeFilename(state)
+  // The PR's conversation belongs to no file, so only the all-files panel lists it (spec 119).
   const scoped = scope === null
-    ? state.comments
+    ? state.appMode === "pr" ? [...conversationEntries(state.prInfo), ...state.comments] : state.comments
     : state.comments.filter((c) => c.filename === scope)
   // `Ctrl-f` narrows on what the reader can see: who wrote it, what it says,
   // and which file it is on (spec 065). A reply that matches keeps its
@@ -1070,7 +1077,7 @@ export function moveInlineCommentOverlayHighlight(state: AppState, delta: number
 export function startInlineCompose(
   state: AppState,
   prefill: string = "",
-  options: { replyTo?: string } = {},
+  options: { replyTo?: string; conversation?: boolean } = {},
 ): AppState {
   const ov = state.inlineCommentOverlay
   if (!ov.open) return state
@@ -1082,6 +1089,7 @@ export function startInlineCompose(
       input: prefill,
       editingId: null,
       replyTo: options.replyTo,
+      conversation: options.conversation,
     },
   }
 }
@@ -1094,7 +1102,8 @@ export function startInlineCompose(
 export function startInlineEdit(
   state: AppState,
   commentId: string,
-  prefill: string
+  prefill: string,
+  options: { conversation?: boolean } = {},
 ): AppState {
   const ov = state.inlineCommentOverlay
   if (!ov.open) return state
@@ -1105,6 +1114,7 @@ export function startInlineEdit(
       mode: "edit",
       input: prefill,
       editingId: commentId,
+      conversation: options.conversation,
     },
   }
 }
@@ -1122,6 +1132,7 @@ export function cancelInlineComposer(state: AppState): AppState {
       mode: "view",
       input: "",
       editingId: null,
+      conversation: undefined,
     },
   }
 }

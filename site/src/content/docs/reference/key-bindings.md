@@ -150,6 +150,11 @@ In the **comments panel** (focused — `Ctrl+t`, or `Enter` on a thread):
 | `o` | Open its file at its line in `$EDITOR` |
 | `q` `Esc` `Ctrl+h` | Close the panel, or hand focus back |
 
+On a PR, the all-files panel lists the PR's conversation first: its comments and the reviews
+that carry a summary, bots left out. On one of those, `Enter` opens the PR overview on it, `r`
+replies with it quoted and posts straight to GitHub (`R` in `$EDITOR`), `e` and `d` edit and
+delete a comment of your own, and `+`, `y`, `Y` work as on any comment.
+
 While **writing** a comment:
 
 | Key | Action |

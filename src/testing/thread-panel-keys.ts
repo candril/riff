@@ -51,7 +51,7 @@ export function panelState(highlightedIndex = 0, patch: Partial<AppState> = {}):
  * The panel's layers on a real keymap in front of a recording leftover,
  * with every hand-off to the app recorded in `calls`. Call it inside a test.
  */
-export async function threadPanelKeys(initial: AppState, options: { chatOpen?: boolean } = {}) {
+export async function threadPanelKeys(initial: AppState, options: { chatOpen?: boolean; currentUser?: string } = {}) {
   const harness = await keymapHarness()
   const chatColumn = createChatColumnState()
   if (options.chatOpen) chatColumn.show()
@@ -101,6 +101,10 @@ export async function threadPanelKeys(initial: AppState, options: { chatOpen?: b
     commentDrafts,
     composerPickers,
     codePeek,
+    openConversationEntry: (c) => void calls.push(`overview ${c.id}`),
+    handleConversationReplyExternal: record("conversationReplyInEditor"),
+    handleDeleteConversationComment: (c) => void calls.push(`deleteConversation ${c.id}`),
+    currentUser: () => options.currentUser ?? null,
   }
   const unregister = registerThreadPanelKeys(harness.riffKeymap, deps)
   return {

@@ -56,6 +56,8 @@ import type * as marks from "../features/marks"
 import type { BlameDeps } from "../features/blame/keys"
 import type { Comment, ReactionTarget } from "../types"
 import type { ComposerOutcome } from "../features/inline-comment-overlay/composer-keys"
+import type { ConversationGitHub } from "../features/inline-comment-overlay/conversation-send"
+import type { LinkTarget } from "../features/deep-link/parse"
 import type { ToastState } from "../features/toast/state"
 import type { PrCommentInputState } from "../features/pr-info-panel/comment-input-state"
 import type { PrInfoFilterState } from "../features/pr-info-panel/filter-state"
@@ -207,4 +209,8 @@ export interface AppKeyContext {
   jumpList: JumpListState
   /** How the thread panel's composer closed, for a proposal of the agent's that is open in it. */
   composerSettled?: (outcome: ComposerOutcome) => void
+  /** Go where a PR link to this target would go: the overview, on a comment or a review (spec 115). */
+  followLinkTarget?: (target: LinkTarget) => void
+  /** Where the PR's conversation is sent; gh unless a test stands in for it (spec 119). */
+  conversationGitHub?: ConversationGitHub
 }

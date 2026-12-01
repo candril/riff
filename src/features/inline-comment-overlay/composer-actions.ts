@@ -86,9 +86,15 @@ export function cancelComposer(deps: ComposerKeyDeps): void {
  * still read `ov.input`) see what the user actually typed.
  */
 export function saveDraft(deps: ComposerKeyDeps, publish: boolean): void {
-  const editing = deps.getState().inlineCommentOverlay.mode === "edit"
+  const ov = deps.getState().inlineCommentOverlay
+  const editing = ov.mode === "edit"
   const value = deps.composer.value()
   deps.setState((s) => setInlineCommentInput(s, value))
+  // The conversation has no local stage: saving there is sending (spec 119).
+  if (ov.conversation) {
+    void deps.sendConversationDraft()
+    return
+  }
   const saving = editing ? submitInlineEditDraft(deps) : submitInlineDraft(deps)
   // The handlers change state before their first await, so the outcome is already there.
   deps.composerSettled?.(publish ? "published" : "saved")

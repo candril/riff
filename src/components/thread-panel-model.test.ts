@@ -446,3 +446,29 @@ describe("the @mention picker's highlighted matches (spec 007)", () => {
     expect(rowsFor("", ["alice"])[0]!.spans).toEqual([{ text: "@alice", matched: false }])
   })
 })
+
+describe("the PR's conversation in the panel", () => {
+  const prComment = comment("conversation-1", 0, { filename: "", conversation: { kind: "comment", githubId: 1 } })
+  const review = comment("review-R", 0, {
+    filename: "",
+    conversation: { kind: "review", reviewId: 2, state: "APPROVED" },
+    body: "ship it ![shot](https://github.com/user-attachments/assets/x.png)",
+  })
+  const unscoped = (input: Partial<ThreadPanelInput>) => model({ scopeFilename: null, ...input })
+
+  test("each entry is divided by what it is, not by a file and line", () => {
+    const dividers = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads.map((t) => t.header.divider)
+    expect(dividers).toEqual(["─ PR comment", "─ review · approved", "─ greet.ts:3"])
+  })
+
+  test("the composer says it writes to the conversation", () => {
+    expect(unscoped({ comments: [prComment], mode: "compose", conversation: true }).composer?.label).toBe("Reply to the conversation")
+    expect(unscoped({ comments: [prComment], mode: "edit", conversation: true }).composer?.label).toBe("Editing PR comment")
+  })
+
+  test("its hints leave out what needs code, a thread or a local comment", () => {
+    const hintKeys = (comments: Comment[]) => unscoped({ comments, focused: true }).hints!.map(([key]) => key)
+    expect(hintKeys([prComment])).toEqual(["j/k", "Enter", "r", "+", "Ctrl-h", "Ctrl-e", "q"])
+    expect(hintKeys([review])).toContain("O")
+  })
+})

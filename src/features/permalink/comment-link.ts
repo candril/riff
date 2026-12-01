@@ -72,6 +72,10 @@ export function linkForFocusedTarget(state: AppState, target: ReactionTarget | n
 }
 
 function describeComment(comment: Comment): string {
+  if (comment.conversation) {
+    const what = comment.conversation.kind === "review" ? "review" : "comment"
+    return comment.author ? `${what} by @${comment.author}` : what
+  }
   const where = comment.line ? `${comment.filename}:${comment.line}` : comment.filename
   return comment.author ? `${where} (@${comment.author})` : where
 }

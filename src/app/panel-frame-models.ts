@@ -29,6 +29,7 @@ export function threadPanelFrameInput({ state, chatOpen, chatExpanded, flashStat
     line: overlay.line,
     replyToThread: overlay.replyTo !== undefined,
     note: overlay.note === true,
+    conversation: overlay.conversation === true,
     mode: overlay.mode,
     appMode: state.appMode,
     highlightedIndex: overlay.highlightedIndex,

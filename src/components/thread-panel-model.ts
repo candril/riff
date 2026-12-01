@@ -10,6 +10,7 @@ import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { windowThreads, type WindowThread } from "./thread-panel-window"
 import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadTextWidth } from "./thread-rows-estimate"
 import { displayAuthor } from "./display-author"
+import { conversationDivider } from "../features/inline-comment-overlay/conversation"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -29,6 +30,8 @@ export interface ThreadPanelInput {
   replyToThread: boolean
   /** GitHub has no anchor for this line: what is written is a note. */
   note: boolean
+  /** The composer writes to the PR's conversation (spec 119). */
+  conversation?: boolean
   mode: InlineCommentOverlayMode
   /** Local diffs have nowhere to publish to — hints must not promise it. */
   appMode: "local" | "pr"
@@ -218,7 +221,11 @@ function threadModel(
       caretFg: caretFg(label, highlighted),
       // Unscoped (all-files) threads from different files would otherwise
       // run together with no separator.
-      divider: input.scopeFilename === null ? `─ ${basename(root.filename)}:${root.line}` : `─ line ${root.line}`,
+      divider: root.conversation
+        ? conversationDivider(root.conversation)
+        : input.scopeFilename === null
+          ? `─ ${basename(root.filename)}:${root.line}`
+          : `─ line ${root.line}`,
       author: collapsed ? displayAuthor(root.author || "you") : null,
       badge: thread.resolved
         ? { text: total > 1 ? `✓ ${total}` : "✓", fg: theme.green }
@@ -269,6 +276,7 @@ function commentModel(
 
 function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined): string {
   const { mode, note, replyToThread, line, composeFilename } = input
+  if (input.conversation) return mode === "edit" ? "Editing PR comment" : "Reply to the conversation"
   const composeFile = basename(composeFilename)
   const onALineWithAThread =
     highlighted !== undefined && highlighted.line === line && highlighted.filename === composeFilename

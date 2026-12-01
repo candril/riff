@@ -3,6 +3,25 @@ import type { ComposerKeyDeps } from "../features/inline-comment-overlay/compose
 import { buildComposerEditorContext } from "../features/inline-comment-overlay/handlers"
 import * as commentsFeature from "../features/comments"
 import { openTextInEditor } from "../utils/editor/spawn"
+import {
+  liveConversationGitHub,
+  sendConversationDraft,
+  type ConversationSendDeps,
+} from "../features/inline-comment-overlay/conversation-send"
+
+/** What sending to the PR's conversation needs of the app, for the composer and the panel's delete. */
+export function conversationSendDeps(ctx: AppKeyContext): ConversationSendDeps {
+  return {
+    getState: ctx.getState,
+    setState: ctx.setState,
+    render: ctx.render,
+    toast: ctx.toast,
+    commentDrafts: ctx.commentDrafts,
+    composerPickers: ctx.composerPickers,
+    settlePrInfo: (prInfo) => ctx.prOperationsContext.settlePrInfo(prInfo),
+    github: ctx.conversationGitHub ?? liveConversationGitHub,
+  }
+}
 
 /** What the thread panel's composer keys need of the app. */
 export function composerKeyDeps(ctx: AppKeyContext): ComposerKeyDeps {
@@ -20,6 +39,7 @@ export function composerKeyDeps(ctx: AppKeyContext): ComposerKeyDeps {
     },
     composerSettled: (outcome) => ctx.composerSettled?.(outcome),
     handleSubmit: (comment) => commentsFeature.handleSubmitSingleComment(ctx.commentsContext, comment),
+    sendConversationDraft: () => sendConversationDraft(conversationSendDeps(ctx)),
     getCommentedLines: () => {
       // What the comment replaces, read off the diff rows themselves —
       // the file's own text, not the padded display form (spec 076).

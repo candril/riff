@@ -9,6 +9,7 @@ export function threadPanelHints(
   input: Pick<ThreadPanelInput, "comments" | "focused" | "appMode" | "draft">,
   highlighted: Comment | undefined
 ): Hint[] {
+  if (input.focused && highlighted?.conversation) return conversationHints(highlighted)
   const canSubmit = highlighted ? highlighted.status === "local" || highlighted.localEdit !== undefined : false
   const hasImages = highlighted
     ? extractCommentImages(highlighted.localEdit ?? highlighted.body).images.length > 0
@@ -23,6 +24,14 @@ export function threadPanelHints(
     hasCode,
     input.draft.length > 0
   )
+}
+
+/** A conversation entry has no code, no thread to resolve and nothing local to submit (spec 119). */
+function conversationHints(highlighted: Comment): Hint[] {
+  const hints: Hint[] = [["j/k", "nav"], ["Enter", "overview"], ["r", "reply"], ["+", "react"]]
+  if (extractCommentImages(highlighted.body).images.length > 0) hints.push(["O", "image"])
+  hints.push(["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"])
+  return hints
 }
 
 /** A different set focused vs unfocused, so the user always knows the next move. */

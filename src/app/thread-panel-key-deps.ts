@@ -14,6 +14,8 @@ import * as externalTools from "../features/external-tools"
 import * as fileNavigation from "../features/file-navigation"
 import * as prOperations from "../features/pr-operations"
 import * as threadMotion from "../features/thread-motion"
+import { deleteConversationComment } from "../features/inline-comment-overlay/conversation-send"
+import { conversationSendDeps } from "./composer-key-deps"
 
 /** What the thread panel's view-mode keys need of the app. */
 export function threadPanelKeyDeps(ctx: AppKeyContext, links: LinksPicker): ThreadPanelKeyDeps {
@@ -128,6 +130,31 @@ export function threadPanelKeyDeps(ctx: AppKeyContext, links: LinksPicker): Thre
     },
     getPanelLayout: () => ctx.threadPanelLayout(),
     getPanelTextWidth: () => threadPanelGeometry(ctx.getState(), { open: ctx.chat.column.open(), expanded: ctx.chat.column.expanded() }, ctx.renderer, ctx.composer.value).budget.textWidth,
+    openConversationEntry: (comment) => {
+      const ref = comment.conversation
+      if (!ref) return
+      if (ref.kind === "comment") ctx.followLinkTarget?.({ kind: "issue-comment", githubId: ref.githubId })
+      else if (ref.reviewId !== undefined) ctx.followLinkTarget?.({ kind: "review", reviewId: ref.reviewId })
+    },
+    handleConversationReplyExternal: () => ctx.executeAction("add-pr-comment"),
+    handleDeleteConversationComment: (comment) => {
+      const body = comment.body.length > 50 ? `${comment.body.slice(0, 47)}...` : comment.body
+      ctx.confirm.show({
+        title: "Delete Comment",
+        message: "Delete this PR comment on GitHub?",
+        details: body,
+        onConfirm: () => {
+          ctx.confirm.close()
+          void deleteConversationComment(conversationSendDeps(ctx), comment)
+        },
+        onCancel: () => {
+          ctx.confirm.close()
+          ctx.render()
+        },
+      })
+      ctx.render()
+    },
+    currentUser: () => ctx.commentsContext.getCachedCurrentUser(),
     syncCursorToHighlight: () => {
       // Cross-file moves switch files first in single-file view.
       const s = ctx.getState()
@@ -135,7 +162,8 @@ export function threadPanelKeyDeps(ctx: AppKeyContext, links: LinksPicker): Thre
       if (!ov.open) return
       const derived = getInlineCommentOverlayDisplayOrder(s)
       const highlighted = derived[ov.highlightedIndex]
-      if (!highlighted) return
+      // The PR's conversation is on no line: the diff stays where it is (spec 119).
+      if (!highlighted || highlighted.conversation) return
 
       // Opened over the overview or the feed, the panel is talking about
       // code that is not on screen. Moving to a comment is the moment

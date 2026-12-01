@@ -106,6 +106,8 @@ spec 010; that panel is retired.
     while focus sits in the panel and the diff draws no cursor block
   - `Enter` — go to the code: the diff takes focus on the highlighted
     comment's line and the panel stays open. `za` folds a thread
+  - On a PR the all-files panel lists the PR's conversation first
+    ([119](./119-conversation-in-thread-panel.md))
   - `Ctrl-d` / `Ctrl-u` — half the panel's height in drawn rows, to the
     comment holding that row (at least one); `gg` / `G` — first / last comment
   - `Ctrl-n` / `Ctrl-p` — close this overlay and open the next/previous

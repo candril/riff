@@ -1506,6 +1506,8 @@ export async function createApp(options: AppOptions = {}) {
     visit,
     jumpList,
     composerSettled: proposals.composerSettled,
+    // Called only once a key arrives, by which time the deep-link deps below exist.
+    followLinkTarget: (target) => followLink({ kind: "target", target }, deepLinkDeps),
   })
   paletteKeys = dispatchKeypress.commandKeys
   startUsageRecording(renderer, dispatchKeypress.keymap, actionMenu)

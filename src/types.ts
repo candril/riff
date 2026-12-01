@@ -100,7 +100,16 @@ export interface Comment {
   // Local edits to synced comments (body differs from what's on GitHub)
   // When set, this is the edited version; body contains the original GitHub version
   localEdit?: string
+
+  /** Set on a thread panel entry that stands for the PR's conversation
+   *  rather than a comment on code (spec 119). Such an entry is built from
+   *  the PR info for the panel and never stored. */
+  conversation?: ConversationRef
 }
+
+export type ConversationRef =
+  | { kind: "comment"; githubId: number }
+  | { kind: "review"; reviewId: number | undefined; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" }
 
 /**
  * A review session - metadata only, comments stored as separate files.

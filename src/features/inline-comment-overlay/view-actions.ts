@@ -27,6 +27,7 @@ import type { CommentDraftsState } from "./drafts-state"
 import type { ToastState } from "../toast/state"
 import type { ComposerPickersState } from "./composer-pickers-state"
 import type { CodePeekState } from "./code-peek-state"
+import { quoteReply } from "./conversation"
 
 export interface ThreadPanelViewDeps {
   getState: () => AppState
@@ -81,6 +82,14 @@ export interface ThreadPanelViewDeps {
   composerPickers: Pick<ComposerPickersState, "clear">
   /** The code peek (spec 060), which closes with the panel. */
   codePeek: Pick<CodePeekState, "id" | "open" | "close">
+  /** Enter on a conversation entry: the PR overview, on it (spec 119). */
+  openConversationEntry: (comment: Comment) => void
+  /** `R` on a conversation entry: a new PR comment, written in `$EDITOR`. */
+  handleConversationReplyExternal: () => void
+  /** `d` on a conversation comment of the reader's own, confirmed first. */
+  handleDeleteConversationComment: (comment: Comment) => void
+  /** The GitHub user riff runs as, once known: whose conversation comments may be edited. */
+  currentUser: () => string | null
 }
 
 type Deps = ThreadPanelViewDeps
@@ -147,6 +156,11 @@ export function focusDiff(deps: Deps): void {
  * or the feed, which the sync brings the diff back from.
  */
 export function goToCode(deps: Deps): void {
+  const highlighted = highlightedComment(deps.getState())
+  if (highlighted?.conversation) {
+    deps.openConversationEntry(highlighted)
+    return
+  }
   deps.syncCursorToHighlight()
   focusDiff(deps)
 }
@@ -240,7 +254,11 @@ export function replyInline(deps: Deps): void {
   const state = deps.getState()
   const highlighted = highlightedComment(state)
   const replyTo = highlightedThreadRoot(state)
-  if (highlighted && replyTo) {
+  if (highlighted?.conversation) {
+    // GitHub's conversation has no replies, only more comments: the one answered is quoted.
+    const prefill = deps.commentDrafts.on({ replyTo: highlighted.id }) || quoteReply(highlighted)
+    deps.setState((s) => startInlineCompose(s, prefill, { replyTo: highlighted.id, conversation: true }))
+  } else if (highlighted && replyTo) {
     const { filename, line, side } = highlighted
     deps.setState((s) => startInlineCompose({
       ...s,
@@ -256,33 +274,77 @@ export function replyInline(deps: Deps): void {
 
 // The highlight is read before the panel goes: it is what says which thread is meant.
 export function replyInEditor(deps: Deps): void {
-  const replyTo = highlightedThreadRoot(deps.getState())
+  const state = deps.getState()
+  const conversation = highlightedComment(state)?.conversation !== undefined
+  const replyTo = highlightedThreadRoot(state)
   dismissPanel(deps)
-  deps.handleReplyExternal(replyTo)
+  if (conversation) deps.handleConversationReplyExternal()
+  else deps.handleReplyExternal(replyTo)
 }
 
+/** On a conversation comment the panel's composer is the only editor: `$EDITOR` knows only code comments. */
 export function editInEditor(deps: Deps): void {
-  const replyTo = highlightedThreadRoot(deps.getState())
+  const state = deps.getState()
+  const highlighted = highlightedComment(state)
+  if (highlighted?.conversation) {
+    editInline(deps, highlighted)
+    return
+  }
+  const replyTo = highlightedThreadRoot(state)
   dismissPanel(deps)
   deps.handleEditExternal(replyTo)
 }
 
 /** Only the highlighted comment can be edited, so with none there is nothing to open. */
 export function editInline(deps: Deps, highlighted: Comment): void {
+  if (highlighted.conversation) {
+    const refused = refusal(deps, highlighted, "edited")
+    if (refused) {
+      say(deps, refused)
+      return
+    }
+  }
   const prefill = highlighted.localEdit ?? highlighted.body
-  recompose(deps, (s) => startInlineEdit(s, highlighted.id, deps.commentDrafts.on({ editingId: highlighted.id }) || prefill))
+  const options = highlighted.conversation ? { conversation: true } : {}
+  recompose(deps, (s) =>
+    startInlineEdit(s, highlighted.id, deps.commentDrafts.on({ editingId: highlighted.id }) || prefill, options)
+  )
 }
 
 export function deleteHighlighted(deps: Deps): void {
   const highlighted = highlightedComment(deps.getState())
-  if (highlighted) deps.handleDelete(highlighted)
+  if (!highlighted) return
+  if (!highlighted.conversation) {
+    deps.handleDelete(highlighted)
+    return
+  }
+  const refused = refusal(deps, highlighted, "deleted")
+  if (refused) say(deps, refused)
+  else deps.handleDeleteConversationComment(highlighted)
+}
+
+/** Why a conversation entry cannot be edited or deleted from riff, or null when it can. */
+function refusal(deps: Deps, entry: Comment, done: "edited" | "deleted"): string | null {
+  if (entry.conversation?.kind === "review") return `A review's summary is ${done} on GitHub`
+  const user = deps.currentUser()
+  if (!user || entry.author !== user) return `Only your own PR comments can be ${done}`
+  return null
+}
+
+function say(deps: Deps, message: string): void {
+  deps.toast.show(message, "info")
+  deps.render()
+  setTimeout(() => {
+    deps.toast.clear()
+    deps.render()
+  }, 2500)
 }
 
 /** Resolution belongs to the thread, looked up among all the panel's comments rather than the display order. */
 export function toggleResolved(deps: Deps): void {
   const state = deps.getState()
   const highlighted = highlightedComment(state)
-  if (!highlighted) return
+  if (!highlighted || highlighted.conversation) return
   const thread = groupIntoThreads(getInlineCommentOverlayComments(state)).find((t) =>
     t.comments.some((c) => c.id === highlighted.id)
   )
@@ -302,6 +364,7 @@ export function submit(deps: Deps): void {
  * has once the thread has gone outdated (spec 060).
  */
 export function openCodePeek(deps: Deps, highlighted: Comment): void {
+  if (highlighted.conversation) return
   if (!commentHunk(getInlineCommentOverlayComments(deps.getState()), highlighted.id)) {
     deps.toast.show("No stored context for this comment", "info")
     deps.render()
@@ -320,6 +383,7 @@ export function openCodePeek(deps: Deps, highlighted: Comment): void {
  * the only way to inspect outdated context.
  */
 export function openInEditor(deps: Deps, highlighted: Comment): void {
+  if (highlighted.conversation) return
   deps.handleOpenInEditor(highlighted)
 }
 

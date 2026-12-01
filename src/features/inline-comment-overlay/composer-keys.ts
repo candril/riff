@@ -35,6 +35,8 @@ export interface ComposerKeyDeps extends InlineComposerHandlersContext {
   /** Called once state holds the outcome: a saved comment is in `state.comments`, a dropped draft remembered. */
   composerSettled?: (outcome: ComposerOutcome) => void
   handleSubmit: (comment: Comment) => void
+  /** Sends a draft written to the PR's conversation to GitHub (spec 119). */
+  sendConversationDraft: () => Promise<boolean>
   /** The lines the comment being written replaces, as they read now, or null when riff cannot find them (spec 076). */
   getCommentedLines: () => string[] | null
   /** Hands the draft to $EDITOR, resolving with the edited text, or null if the editor errored. */

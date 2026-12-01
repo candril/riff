@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { startInlineCompose, startViewFilter, type AppState } from "../../state"
 import { panelState, threadPanelKeys } from "../../testing/thread-panel-keys"
+import { prInfo } from "../../testing/pr-info"
 
 const CTRL = {
   d: "\x04",
@@ -414,5 +415,86 @@ describe("the panel's own chords", () => {
     expect(keys.leftKeys).toEqual(["s"])
     keys.press("a")
     expect(keys.overlay().expandedThreadIds.size).toBe(0)
+  })
+})
+
+describe("the thread panel on the PR's conversation", () => {
+  const conversation = (author: string, id: number, minutesAgo: number) => ({
+    id,
+    body: `said by ${author}`,
+    author,
+    createdAt: new Date(Date.UTC(2020, 0, 1) - minutesAgo * 60_000).toISOString(),
+    updatedAt: "",
+    url: `https://github.com/owner/repo/pull/1259#issuecomment-${id}`,
+    isBot: false,
+  })
+  /** All files in a PR, highlighting dana's comment (0), mine (1) or carol's review (2). */
+  const onConversation = (index: number) =>
+    panelState(index, {
+      appMode: "pr",
+      prInfo: prInfo("", {
+        conversationComments: [conversation("dana", 501, 30), conversation("me", 503, 20)],
+        reviews: [{ id: "PRR_carol", databaseId: 104, author: "carol", state: "COMMENTED", body: "naming?", submittedAt: "2020-01-01T00:00:00Z" }],
+      }),
+    })
+
+  test("Enter opens the overview on it rather than the diff", async () => {
+    const keys = await threadPanelKeys(onConversation(0))
+    keys.press(ENTER)
+    expect(keys.calls).toEqual(["overview conversation-501"])
+    expect(keys.state().focusedPanel).toBe("comments")
+  })
+
+  test("r replies to the conversation in the composer, the comment quoted; R in $EDITOR", async () => {
+    const keys = await threadPanelKeys(onConversation(0))
+    keys.press("r")
+    expect(keys.overlay()).toMatchObject({
+      mode: "compose",
+      conversation: true,
+      replyTo: "conversation-501",
+      input: "> said by dana\n\n",
+    })
+
+    const again = await threadPanelKeys(onConversation(0))
+    again.press("R")
+    expect(again.calls).toEqual(["conversationReplyInEditor"])
+  })
+
+  test("e edits my own comment in the composer, as E does; d deletes it", async () => {
+    const keys = await threadPanelKeys(onConversation(1), { currentUser: "me" })
+    keys.press("e")
+    expect(keys.overlay()).toMatchObject({ mode: "edit", editingId: "conversation-503", conversation: true, input: "said by me" })
+
+    const viaE = await threadPanelKeys(onConversation(1), { currentUser: "me" })
+    viaE.press("E")
+    expect(viaE.overlay()).toMatchObject({ mode: "edit", conversation: true })
+
+    const del = await threadPanelKeys(onConversation(1), { currentUser: "me" })
+    del.press("d")
+    expect(del.calls).toEqual(["deleteConversation conversation-503"])
+  })
+
+  test("e and d on someone else's comment or a review say why they do nothing", async () => {
+    const others = await threadPanelKeys(onConversation(0), { currentUser: "me" })
+    others.press("e")
+    expect(others.overlay().mode).toBe("view")
+    expect(others.toast.current()?.message).toBe("Only your own PR comments can be edited")
+    others.press("d")
+    expect(others.toast.current()?.message).toBe("Only your own PR comments can be deleted")
+
+    const review = await threadPanelKeys(onConversation(2), { currentUser: "carol" })
+    review.press("e")
+    expect(review.toast.current()?.message).toBe("A review's summary is edited on GitHub")
+    expect(others.calls).toEqual([])
+    expect(review.calls).toEqual([])
+  })
+
+  test("x, S, c and o do nothing on it", async () => {
+    const keys = await threadPanelKeys(onConversation(0))
+    const before = keys.state()
+    for (const key of ["x", "S", "c", "o"]) keys.press(key)
+    expect(keys.calls).toEqual([])
+    expect(keys.state()).toBe(before)
+    expect(keys.codePeek.id()).toBeNull()
   })
 })
