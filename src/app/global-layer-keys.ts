@@ -56,6 +56,8 @@ export interface GlobalLayerKeyDeps {
   flashTargets: (state: AppState) => string[]
   openCommentsOverlay: (mode: "view") => boolean
   openCommentsPanelForCursor: () => void
+  /** Esc on the overview: the thread panel, then the chat column. True when one closed. */
+  closeSidePanel: () => boolean
   /** Whether a chord is pending, under which every global key declines. */
   chord: { chordPending(): boolean }
 }

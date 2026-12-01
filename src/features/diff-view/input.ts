@@ -36,6 +36,8 @@ export interface DiffViewInputContext {
   /** `raw` keeps the +/- gutter; otherwise the code is copied as it reads. */
   handleYank: (options: { raw: boolean }) => void
   handleExpandDivider: () => void
+  /** Esc past visual mode and the search: the thread panel, then the chat column. True when one closed. */
+  closeSidePanel: () => boolean
   /** Esc with nothing else to dismiss — leave single-file view. */
   showAllFiles: () => void
   /** Esc after that — leave the commit the diff is scoped to. */
@@ -128,6 +130,8 @@ export function handleInput(
       ctx.searchHandler.clearSearch()
       return true
     }
+    // Then the panels beside the diff, though the diff has the focus.
+    if (ctx.closeSidePanel()) return true
     // Nothing transient left to dismiss: back out of single-file view, the
     // shortcut the action menu has always advertised for "Show All Files".
     if (ctx.state.selectedFileIndex !== null) {

@@ -4,6 +4,7 @@ import { handleInput, type DiffViewInputContext } from "../features/diff-view"
 import type { DiffKeyDeps } from "../features/diff-view/keys"
 import * as commentsFeature from "../features/comments"
 import * as fileNavigation from "../features/file-navigation"
+import { closeSidePanel } from "./close-side-panel"
 
 /** `state` and `searchState` are snapshots, so build this for every key rather than keep one. */
 export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpen): DiffViewInputContext {
@@ -20,6 +21,7 @@ export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpe
     handleAddComment: () => commentsFeature.handleAddComment(ctx.commentsContext),
     handleYank: ctx.handleYank,
     handleExpandDivider: ctx.handleExpandDivider,
+    closeSidePanel: () => closeSidePanel(ctx),
     showAllFiles: () => ctx.executeAction("show-all-files"),
     showAllCommits: () => ctx.onCommitSelected(null),
     handleToggleViewed: (advanceToNext: boolean) =>

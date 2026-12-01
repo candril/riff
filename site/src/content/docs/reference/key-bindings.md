@@ -27,7 +27,7 @@ In the diff. These follow vim, including the ones you only notice when they're m
 | `Ctrl+d` `Ctrl+u` | Half page down, up |
 | `gg` `G` | Top, bottom of the diff |
 | `V` | Visual line mode — select a range for a comment or a yank |
-| `Esc` | Leave visual mode, or clear search highlights |
+| `Esc` | Leave visual mode, or clear search highlights; then close the comments panel, then the chat, though neither has focus |
 
 ## Long lines
 
@@ -98,7 +98,7 @@ Expanded context lines are for reading only — GitHub can't anchor a comment ou
 | `Ctrl+g` | Pick commits to scope the diff to — `Space` marks, `V` marks a run (`Esc` in the diff leaves it) |
 | `v` | Mark the file viewed and advance to the next unviewed |
 | `H` | In the file tree: show only unviewed files — the one you are on stays — or all again; kept per review |
-| `Esc` | Leave single-file view — after clearing a selection or search highlights |
+| `Esc` | Leave single-file view — after clearing a selection or search highlights and closing the side panels |
 
 In the **file tree**: `j`/`k` moves, `Ctrl+d`/`Ctrl+u` half a page, `gg`/`G` to the top and
 bottom, `l`/`Enter` opens a file or expands a folder, `h` collapses, `v` toggles viewed, `/`
@@ -231,7 +231,7 @@ files.
 | `gx` `gX` | Pick from every link in the overview — open it, or copy it |
 | `gr` `go` `gy` | Refresh, open in browser, copy PR URL — as everywhere |
 | `s` | Flash — label every row, next key jumps |
-| `q` `Esc` `Tab` `i` | Back to the diff |
+| `q` `Esc` `Tab` `i` | Back to the diff; `Esc` first closes the comments panel, then the chat, when they are open |
 
 ## Editor and clipboard
 

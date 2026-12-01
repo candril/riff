@@ -119,11 +119,17 @@ export function globalKeyCommands(deps: GlobalLayerKeyDeps): Record<string, Glob
       },
     },
     escape: {
-      title: "Clear the toast",
-      run: () => {
-        if (!deps.toast.current()?.message) return false
-        deps.toast.clear()
-        deps.render()
+      title: "Clear the toast, or close a panel beside the overview",
+      run: (_key, state) => {
+        if (deps.toast.current()?.message) {
+          deps.toast.clear()
+          deps.render()
+          return
+        }
+        // The overview passes Esc on and has nothing of its own to dismiss;
+        // the diff closes its panels itself, after its visual mode and search.
+        if (state.viewMode === "state" && deps.closeSidePanel()) return
+        return false
       },
     },
     surface: {

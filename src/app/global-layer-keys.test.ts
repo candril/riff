@@ -61,6 +61,7 @@ async function globalKeys(patch: Partial<AppState> = {}, chordPending = false) {
     flashTargets: () => [],
     openCommentsOverlay: () => false,
     openCommentsPanelForCursor: () => void calls.push("threads"),
+    closeSidePanel: () => (calls.push("closeSidePanel"), false),
     chord: { chordPending: () => chordPending },
   }
   registerGlobalKeys(harness.riffKeymap, deps)
@@ -162,4 +163,15 @@ test("Esc with no toast is declined and unprevented; with one it clears it", asy
   toasted.press("\x1b")
   expect(toasted.toast.current()).toBeNull()
   expect(toasted.leftKeys).toEqual([])
+})
+
+test("Esc on the overview asks to close a side panel; on the diff it leaves that to the diff's own Esc", async () => {
+  const overview = await globalKeys({ viewMode: "state" })
+  overview.press("\x1b")
+  expect(overview.calls).toEqual(["closeSidePanel"])
+
+  const diff = await globalKeys({ viewMode: "diff" })
+  diff.press("\x1b")
+  expect(diff.calls).toEqual([])
+  expect(diff.leftKeys).toEqual(["escape"])
 })

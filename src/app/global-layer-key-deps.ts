@@ -3,6 +3,7 @@ import type { GlobalLayerKeyDeps } from "./global-layer-keys"
 import { flashTargets } from "./list-flash"
 import { createCommentsOverlayOpen } from "./comments-overlay-open"
 import { jumpApplyContext } from "./jump-apply"
+import { closeSidePanel } from "./close-side-panel"
 import * as commentsFeature from "../features/comments"
 import * as feed from "../features/feed"
 import * as folds from "../features/folds"
@@ -41,6 +42,7 @@ export function globalLayerKeyDeps(
     flashTargets: (state) => flashTargets(state, ctx),
     openCommentsOverlay,
     openCommentsPanelForCursor,
+    closeSidePanel: () => closeSidePanel(ctx),
     chord,
   }
 }
