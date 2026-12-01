@@ -84,7 +84,9 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
   const view = env.props
   // Memoised to a boolean, so a selection moving elsewhere leaves this line's colours alone.
   const selected = createMemo(() => inLineSelection(view.selection, props.index))
-  const colors = createMemo(() => unifiedLineColors(tintType(props.line) ?? props.line.type, selected(), props.atCursor))
+  const inThread = createMemo(() => env.threadLines().has(props.index))
+  const lineColors = createMemo(() => unifiedLineColors(tintType(props.line) ?? props.line.type, selected(), props.atCursor))
+  const colors = createMemo(() => (inThread() ? { ...lineColors(), gutter: themeColors.threadGutterBg } : lineColors()))
   const origin = () => env.originOf(props.index)
   const blameWidth = () => env.blameWidthOf(props.index)
   const sign = () => env.signs().get(props.index)
@@ -184,7 +186,12 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
                   {(!continuation && env.blameCells().get(props.index)) || " ".repeat(blameWidth())}
                 </text>
               </Show>
-              <text wrapMode="none" flexShrink={0} fg={outerChangeFg(props.line) ?? theme.overlay0} bg={colors().gutter}>
+              <text
+                wrapMode="none"
+                flexShrink={0}
+                fg={outerChangeFg(props.line) ?? (inThread() ? themeColors.threadLineNumber : theme.overlay0)}
+                bg={colors().gutter}
+              >
                 {(continuation ? "" : lineNumber(props.line)).padStart(origin() - SIGN_CELLS - blameWidth() - 1)}
               </text>
               <text

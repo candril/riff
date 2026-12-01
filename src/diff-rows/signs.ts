@@ -21,25 +21,28 @@ function commentSignColor(comment: SignedComment): string {
   return theme.blue
 }
 
-/**
- * The sign each commented line carries, keyed by the mapping's line. A
- * context line is in both halves, so the comment's own side picks one; a
- * line drawn in one half only, a rendered row among them, can carry its
- * sign nowhere else.
- */
+/** The sign each commented line carries, keyed by the mapping's line. */
 export function commentSigns(mapping: DiffLineMapping, comments: readonly Comment[]): Map<number, CommentSign> {
   const signs = new Map<number, CommentSign>()
   for (const comment of comments) {
     const line = mapping.findLineForComment(comment)
     if (line === null) continue
-    const shown = mapping.getLine(line)
-    // A nested line sits in the half its inner side gives it (spec 116).
-    const own = shown?.inner ? (shownType(shown) === "deletion" ? "old" : "new") : sideOf(mapping.allLines, line)
-    const side: Side =
-      (shown && shownType(shown) === "context" && !shown.rendered) || own === undefined
-        ? comment.side === "LEFT" ? "left" : "right"
-        : own === "old" ? "left" : "right"
-    signs.set(line, { color: commentSignColor(comment), side })
+    signs.set(line, { color: commentSignColor(comment), side: commentHalf(mapping, line, comment.side) })
   }
   return signs
+}
+
+/**
+ * The split half a comment on the mapping's `line` is drawn beside: a
+ * context line is in both, so the comment's own side picks one; a line
+ * drawn in one half only, a rendered row among them, has no other.
+ */
+export function commentHalf(mapping: DiffLineMapping, line: number, commentSide: Comment["side"]): Side {
+  const shown = mapping.getLine(line)
+  // A nested line sits in the half its inner side gives it (spec 116).
+  const own = shown?.inner ? (shownType(shown) === "deletion" ? "old" : "new") : sideOf(mapping.allLines, line)
+  if ((shown && shownType(shown) === "context" && !shown.rendered) || own === undefined) {
+    return commentSide === "LEFT" ? "left" : "right"
+  }
+  return own === "old" ? "left" : "right"
 }

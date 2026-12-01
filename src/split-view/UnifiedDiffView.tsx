@@ -1,6 +1,7 @@
 import { For, Show, createMemo } from "solid-js"
 import type { Row } from "../diff-rows/rows"
 import { commentSigns } from "../diff-rows/signs"
+import { threadLines } from "../diff-rows/thread-lines"
 import { markSigns } from "../features/marks/signs"
 import { theme } from "../theme"
 import type { DiffLineType } from "../vim-diff/types"
@@ -43,6 +44,7 @@ export function UnifiedDiffView(props: UnifiedDiffViewProps) {
     files: createMemo(() => new Map(props.files.map((file) => [file.filename, file]))),
     flashHits: createMemo(() => flashByLine(props.flash)),
     signs: createMemo(() => commentSigns(props.mapping, props.comments)),
+    threadLines: createMemo(() => threadLines(props.mapping, props.thread ?? null)),
     marks: createMemo(() => markSigns(props.mapping, props.marks)),
     words: createMemo(() => wordsOf(props.mapping)),
     searchHits: createMemo(() => searchByLine(props.search)),

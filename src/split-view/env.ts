@@ -2,6 +2,7 @@ import type { LineSpans } from "../diff-rows/line-spans"
 import type { RowLineSource } from "../diff-rows/row-source"
 import type { Side } from "../diff-rows/rows"
 import type { CommentSign } from "../diff-rows/signs"
+import type { ThreadAnchor } from "../diff-rows/thread-lines"
 import type { MarkSign } from "../features/marks/signs"
 import type { Mark } from "../features/marks/types"
 import type { Comment, FileReviewStatus } from "../types"
@@ -22,6 +23,8 @@ export interface SplitDiffViewProps {
   highlightVersion: number
   comments: readonly Comment[]
   marks: readonly Mark[]
+  /** The thread the comments panel has highlighted, whose lines the gutter lights; none when left out. */
+  thread?: ThreadAnchor | null
   /** Files whose blame column is on (spec 103); none when left out. */
   blameColumns?: BlameColumns
   fileStatuses: ReadonlyMap<string, FileReviewStatus>
@@ -77,6 +80,7 @@ export interface SplitEnv extends RowEnv {
   gutter: () => number
   panes: () => { left: number; right: number }
   signs: () => ReadonlyMap<number, CommentSign>
+  threadLines: () => ReadonlyMap<number, Side>
   words: () => ReadonlyMap<number, readonly WordSpan[]>
   searchHits: () => ReadonlyMap<number, readonly SearchHit[]>
   /** The blame column's cells beside a line, 0 where its file has no column. */

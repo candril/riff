@@ -1,6 +1,7 @@
 /**
  * The thread panel's keys in view mode (spec 039): `j/k` highlight,
- * `Ctrl-d`/`Ctrl-u` half a page, `gg`/`G` the ends, `r/R` reply, `e/E`
+ * `Ctrl-d`/`Ctrl-u` half a page, `gg`/`G` the ends, Enter the code, `za`
+ * folds the thread, `r/R` reply, `e/E`
  * edit, `d` delete, `x` resolve, `H` open threads only, `S` submit,
  * `J`/`Ctrl-n` the next thread, `K` the previous one, `Esc` closes. While
  * the panel has focus it owns the keyboard, bar the few keys
@@ -169,7 +170,7 @@ export function registerThreadPanelKeys(riffKeymap: RiffKeymap, deps: ThreadPane
       afterChords("armG", "Start a g chord", () => chords.armG()),
       afterChords("openOnly", "Show open threads only", () => act.toggleOpenOnly(deps), "H (comments panel)"),
       afterChords("end", "Last comment", () => act.jumpToEnd(deps)),
-      afterChords("thread", "Open or fold the thread", () => act.toggleHighlightedThread(deps)),
+      afterChords("goToCode", "Go to the comment's code", () => act.goToCode(deps)),
       afterChords("react", "React to the comment", prevented(() => act.react(deps)), "+"),
       afterChords("down", "Next comment", () => act.moveHighlight(deps, 1)),
       afterChords("up", "Previous comment", () => act.moveHighlight(deps, -1)),
@@ -210,8 +211,8 @@ export function registerThreadPanelKeys(riffKeymap: RiffKeymap, deps: ThreadPane
       ...without(["ctrl", "shift"], anyModifiers("g", "threadPanel.armG")),
       ...without(["ctrl", "meta"], anyModifiers("shift+h", "threadPanel.openOnly")),
       ...without(["ctrl"], anyModifiers("shift+g", "threadPanel.end")),
-      ...anyModifiers("return", "threadPanel.thread"),
-      ...anyModifiers("enter", "threadPanel.thread"),
+      ...anyModifiers("return", "threadPanel.goToCode"),
+      ...anyModifiers("enter", "threadPanel.goToCode"),
       ...anyModifiers("+", "threadPanel.react"),
       ...without(["shift"], anyModifiers("j", "threadPanel.down")),
       ...without(["shift"], anyModifiers("down", "threadPanel.down")),

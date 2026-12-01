@@ -75,7 +75,8 @@ export function Half(props: {
     // An empty half is shaded, so it reads as the absence of a line rather than a blank one.
     return tintOf(line()) ?? (line() ? undefined : theme.mantle)
   }
-  const gutterBg = () => (lineSelected() ? theme.surface1 : undefined)
+  const inThread = createMemo(() => props.index !== undefined && env.threadLines().get(props.index) === props.side)
+  const gutterBg = () => (lineSelected() ? theme.surface1 : inThread() ? colors.threadGutterBg : undefined)
   const width = () => env.panes()[props.side]
   const blameWidth = () => (props.index === undefined ? 0 : env.blameWidthOf(props.index))
   const mark = () =>
@@ -117,7 +118,12 @@ export function Half(props: {
             {env.blameCells()[props.side].get(props.index!) ?? " ".repeat(blameWidth())}
           </text>
         </Show>
-        <text wrapMode="none" flexShrink={0} fg={outerChangeFg(line()) ?? theme.overlay0} bg={gutterBg()}>
+        <text
+          wrapMode="none"
+          flexShrink={0}
+          fg={outerChangeFg(line()) ?? (inThread() ? colors.threadLineNumber : theme.overlay0)}
+          bg={gutterBg()}
+        >
           {`${lineNumber(line()!, props.side).padStart(env.gutter())}${outerChangeBar(line())}`}
         </text>
         <SegmentTexts segments={segments()} />

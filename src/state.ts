@@ -74,7 +74,7 @@ export interface InlineCommentOverlayState {
    *  (toggle with Ctrl-e, mirrors the file tree's expand). */
   expanded: boolean
   /** Root comment ids the user has explicitly expanded. Resolved threads
-   *  collapse to a single header row by default; `za`/Enter toggles a
+   *  collapse to a single header row by default; `za` toggles a
    *  thread into this set, revealing its body + replies. Outdated
    *  threads use the same set to reveal the original diff hunk. Cleared
    *  when the panel closes. */
@@ -963,7 +963,7 @@ export function getInlineCommentOverlayDisplayOrder(state: AppState): Comment[] 
 
 /**
  * Toggle a thread's "expanded" state in the inline comment overlay.
- * `za`/Enter folds/unfolds the thread. Resolved threads default to
+ * `za` folds/unfolds the thread. Resolved threads default to
  * collapsed (a one-line header); everything else defaults to expanded —
  * the set flips that default. Outdated threads use the same flag to reveal
  * the original `diffHunk`.

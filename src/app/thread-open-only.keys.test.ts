@@ -7,6 +7,8 @@ import { createFlashState } from "../vim-diff/flash-state"
 import { createSearchState } from "../vim-diff/search-state"
 import { getInlineCommentOverlayDisplayOrder, startInlineCompose, toggleThreadPanelOpenOnly } from "../state"
 import type { Comment } from "../types"
+import { bgAt, ints } from "../testing/frame"
+import { colors } from "../theme"
 
 const FILE = `diff --git a/src/greet.ts b/src/greet.ts
 new file mode 100644
@@ -267,6 +269,40 @@ describe("Ctrl-n and K in the thread panel", () => {
     expect(mounted.ctx.getState().inlineCommentOverlay.line).toBe(3)
     expect(highlightedId()).toBe("r1")
     expect(cursorLine()).toBe(3)
+  })
+})
+
+describe("Enter in the thread panel", () => {
+  /** Whether the gutter beside new line `n` is lit as the panel's thread. */
+  const lit = async (n: number) => {
+    const rows = (await app!.frame()).split("\n")
+    const y = rows.findIndex((row) => row.includes(`export const line${n} = ${n}`))
+    const x = rows[y]!.indexOf(`${n} export`)
+    return String(bgAt(app!.setup.captureSpans(), x, y)) === String(ints(colors.threadGutterBg))
+  }
+
+  test("the highlighted thread's line is lit in the diff, and Enter hands the diff focus there with the panel open and the thread unfolded as it was", async () => {
+    const mounted = await panelApp(140)
+    await mounted.setup.mockInput.typeText("G")
+    expect(highlightedId()).toBe("o2")
+    expect(await lit(7)).toBe(true)
+    expect(await lit(1)).toBe(false)
+
+    mounted.setup.mockInput.pressEnter()
+    const state = mounted.ctx.getState()
+    expect(state.focusedPanel).toBe("diff")
+    expect(state.inlineCommentOverlay.open).toBe(true)
+    expect(state.inlineCommentOverlay.expandedThreadIds.size).toBe(0)
+    expect(mounted.ctx.getLineMapping().getLine(mounted.ctx.getVimState().line)?.newLineNum).toBe(7)
+    expect(await lit(7)).toBe(true)
+  })
+
+  test("closing the panel puts the gutter out", async () => {
+    const mounted = await panelApp(140)
+    await mounted.setup.mockInput.typeText("G")
+    await mounted.setup.mockInput.typeText("q")
+    expect(mounted.ctx.getState().inlineCommentOverlay.open).toBe(false)
+    expect(await lit(7)).toBe(false)
   })
 })
 

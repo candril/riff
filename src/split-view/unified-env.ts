@@ -1,5 +1,7 @@
 import type { LineSpans } from "../diff-rows/line-spans"
 import type { CommentSign } from "../diff-rows/signs"
+import type { Side } from "../diff-rows/rows"
+import type { ThreadAnchor } from "../diff-rows/thread-lines"
 import type { Mark } from "../features/marks/types"
 import type { VisualRows } from "../diff-rows/visual-rows"
 import type { Comment, FileReviewStatus } from "../types"
@@ -21,6 +23,8 @@ export interface UnifiedDiffViewProps {
   highlightVersion: number
   comments: readonly Comment[]
   marks: readonly Mark[]
+  /** The thread the comments panel has highlighted, whose lines the gutter lights; none when left out. */
+  thread?: ThreadAnchor | null
   /** Files whose blame column is on (spec 103); none when left out. */
   blameColumns?: BlameColumns
   fileStatuses: ReadonlyMap<string, FileReviewStatus>
@@ -50,6 +54,7 @@ export interface UnifiedDiffViewProps {
 export interface UnifiedEnv extends RowEnv {
   props: UnifiedDiffViewProps
   signs: () => ReadonlyMap<number, CommentSign>
+  threadLines: () => ReadonlyMap<number, Side>
   words: () => ReadonlyMap<number, readonly WordSpan[]>
   searchHits: () => ReadonlyMap<number, readonly SearchHit[]>
   /** The blame column's cells beside a line, 0 where its file has no column. */

@@ -58,13 +58,24 @@ describe("the thread panel in view mode", () => {
     expect(keys.calls).toEqual(["sync", "sync", "openOnly"])
   })
 
-  test("Enter and za fold the highlighted thread open and shut", async () => {
+  test("za folds the highlighted thread open and shut", async () => {
     const keys = await threadPanelKeys(panelState(1))
-    keys.press(ENTER)
+    keys.press("z")
+    keys.press("a")
     expect(keys.overlay().expandedThreadIds.has("a")).toBe(true)
     keys.press("z")
     keys.press("a")
     expect(keys.overlay().expandedThreadIds.has("a")).toBe(false)
+  })
+
+  test("Enter brings the diff cursor to the comment and hands the diff focus, leaving the panel open and the thread as it was", async () => {
+    const keys = await threadPanelKeys(panelState(1))
+    keys.press(ENTER)
+    expect(keys.calls).toEqual(["sync"])
+    expect(keys.state().focusedPanel).toBe("diff")
+    expect(keys.overlay().open).toBe(true)
+    expect(keys.overlay().expandedThreadIds.size).toBe(0)
+    expect(keys.leftKeys).toEqual([])
   })
 
   test("a bare a with no z before it does nothing and goes nowhere", async () => {

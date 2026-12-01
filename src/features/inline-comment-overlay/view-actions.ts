@@ -141,6 +141,16 @@ export function focusDiff(deps: Deps): void {
   update(deps, (s) => ({ ...s, focusedPanel: "diff" }))
 }
 
+/**
+ * Enter — the highlighted comment's code, with focus. The cursor usually
+ * sits there already, but not when the panel was opened over the overview
+ * or the feed, which the sync brings the diff back from.
+ */
+export function goToCode(deps: Deps): void {
+  deps.syncCursorToHighlight()
+  focusDiff(deps)
+}
+
 /** Ctrl-e — toggle expanded width (mirror of file tree's Ctrl-e). */
 export function toggleExpanded(deps: Deps): void {
   update(deps, (s) => ({
@@ -195,7 +205,7 @@ export function moveHighlight(deps: Deps, delta: 1 | -1): void {
 }
 
 /**
- * `za` and Enter: resolved threads reveal their body and replies,
+ * `za`: resolved threads reveal their body and replies,
  * outdated threads the original diff hunk.
  */
 export function toggleHighlightedThread(deps: Deps): void {

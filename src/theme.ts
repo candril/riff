@@ -88,6 +88,12 @@ export const colors = {
   commentSynced: theme.green,
   commentResolved: theme.overlay1,
 
+  // The gutter beside the lines of the thread the comments panel has
+  // highlighted: lit, so the code under discussion stands out while focus
+  // sits in the panel and the diff draws no cursor block.
+  threadGutterBg: theme.surface1,
+  threadLineNumber: theme.text,
+
   // A mark's letter in the diff's gutter (spec 101), in none of the comment signs'
   // colours, so a sign and a letter side by side read as two things.
   markLetter: theme.mauve,

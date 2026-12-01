@@ -6,7 +6,7 @@ import type { Comment, FileReviewStatus } from "../types"
 import { revealColumn } from "../app/split-columns"
 import { cellOfColumn } from "../diff-rows/cells"
 import { SYNTAX_PALETTE } from "../diff-rows/syntax-palette"
-import { theme } from "../theme"
+import { colors, theme } from "../theme"
 import { createComment } from "../types"
 import { parseDiff } from "../utils/diff-parser"
 import { DiffLineMapping } from "../vim-diff/line-mapping"
@@ -151,6 +151,21 @@ describe("signs", () => {
 
     expect(half(row(frame, 5)!, "left")).toBe("●   4 export const version = 1")
     expect(half(row(frame, 5)!, "right")).toBe("    5 export const version = 1")
+  })
+})
+
+describe("the comments panel's thread", () => {
+  test("lights the gutter of the lines it covers in the half of its side only", async () => {
+    const view = await mount({ raw: TWO_FILES, thread: { filename: "src/greet.ts", line: 2, startLine: 1, side: "RIGHT" } })
+    await view.frame()
+    const spans = () => view.setup.captureSpans()
+    const lit = String(ints(colors.threadGutterBg))
+    const LEFT_NUMBER = 4
+    const RIGHT_NUMBER = 64
+    // Rows 1 to 3: context 1, the changed 2, context 3.
+    expect([1, 2, 3].map((y) => String(bgAt(spans(), RIGHT_NUMBER, y)) === lit)).toEqual([true, true, false])
+    expect([1, 2, 3].map((y) => String(bgAt(spans(), LEFT_NUMBER, y)) === lit)).toEqual([false, false, false])
+    expect(fgAt(spans(), RIGHT_NUMBER, 2)).toEqual(ints(colors.threadLineNumber))
   })
 })
 

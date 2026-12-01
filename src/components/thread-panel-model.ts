@@ -69,7 +69,7 @@ export interface ThreadPanelInput {
   symbolPicker: SymbolPickerState | null
   /** The diff's names, filtered against `symbolPicker.query`; empty with no picker open. */
   symbolCandidates: readonly string[]
-  /** Root comment ids the user has expanded (`za`/Enter). Resolved
+  /** Root comment ids the user has expanded (`za`). Resolved
    *  threads expand to show body + replies; outdated threads expand to
    *  reveal the stored diff hunk. */
   expandedThreadIds: ReadonlySet<string>

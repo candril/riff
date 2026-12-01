@@ -98,7 +98,14 @@ spec 010; that panel is retired.
 - Overlay displays all comments in the thread (root + replies) vertically,
   with inline reaction summary per comment.
 - Navigation inside the overlay:
-  - `j` / `k` — move highlight between comments in the thread
+  - `j` / `k` — move highlight between comments in the thread; the diff
+    cursor follows to the highlighted comment's line
+  - The highlighted thread's lines, its whole range for a multi-line
+    comment, have their gutter lit in the diff (`surface1`, the number in
+    `text`) while the panel is open, so the code under discussion shows
+    while focus sits in the panel and the diff draws no cursor block
+  - `Enter` — go to the code: the diff takes focus on the highlighted
+    comment's line and the panel stays open. `za` folds a thread
   - `Ctrl-d` / `Ctrl-u` — half the panel's height in drawn rows, to the
     comment holding that row (at least one); `gg` / `G` — first / last comment
   - `Ctrl-n` / `Ctrl-p` — close this overlay and open the next/previous

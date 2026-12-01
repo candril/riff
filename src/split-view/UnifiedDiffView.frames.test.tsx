@@ -5,7 +5,7 @@ import { SYNTAX_PALETTE } from "../diff-rows/syntax-palette"
 import { FAR_HUNK, MANY_WRAPPED_LINES, MIXED_DIGITS, ONE_LONG_LINE, ONE_WIDE_LINE, THREE_FILES, TWO_FILES } from "../testing/diffs"
 import { bgAt, fgAt, ints } from "../testing/split-frame"
 import { mountUnified, type MountUnifiedOptions } from "../testing/unified-frame"
-import { theme } from "../theme"
+import { colors, theme } from "../theme"
 import type { Comment, FileReviewStatus } from "../types"
 import { FILE_LABEL_PATH_X } from "./FullRow"
 
@@ -105,6 +105,29 @@ describe("signs", () => {
     expect(rows[2]).toBe(`●   2   return "Hello " + name`)
     expect(rows[3]).toBe("●   2   return `Hello ${name}`")
     expect(rows[9]).toBe(" ▼ ✓ src/farewell.ts +3 -0")
+  })
+})
+
+describe("the comments panel's thread", () => {
+  const thread = { filename: "src/greet.ts", line: 2, startLine: 1, side: "RIGHT" as const }
+  const NUMBER = 4
+
+  test("lights the gutter of every line it covers, and leaves the removal between them dark", async () => {
+    await frameOf({ raw: TWO_FILES, thread })
+    const spans = () => mounted!.setup.captureSpans()
+    const lit = ints(colors.threadGutterBg)
+    // Rows 1 to 4: context 1, the removed 2, the added 2, context 3.
+    expect([1, 2, 3, 4].map((y) => bgAt(spans(), NUMBER, y)).map((bg) => String(bg) === String(lit))).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ])
+    expect(fgAt(spans(), NUMBER, 3)).toEqual(ints(colors.threadLineNumber))
+
+    mounted!.set("thread", null)
+    await mounted!.frame()
+    expect(bgAt(spans(), NUMBER, 1)).not.toEqual(lit)
   })
 })
 

@@ -1,5 +1,6 @@
 import { For, createMemo } from "solid-js"
 import { commentSigns } from "../diff-rows/signs"
+import { threadLines } from "../diff-rows/thread-lines"
 import { markSigns } from "../features/marks/signs"
 import { blameWidthIn, splitBlameCells, type BlameColumns } from "./blame-cells"
 import type { SplitDiffViewProps, SplitEnv } from "./env"
@@ -44,6 +45,7 @@ export function SplitDiffView(props: SplitDiffViewProps) {
     headerCursor: () => (props.focused ? props.cursor.col : undefined),
     panes: createMemo(() => paneWidths(props.width)),
     signs: createMemo(() => commentSigns(props.mapping, props.comments)),
+    threadLines: createMemo(() => threadLines(props.mapping, props.thread ?? null)),
     marks: createMemo(() => markSigns(props.mapping, props.marks)),
     words: createMemo(() => wordsOf(props.mapping)),
     files: createMemo(() => new Map(props.files.map((file) => [file.filename, file]))),

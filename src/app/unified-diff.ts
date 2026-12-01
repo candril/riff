@@ -12,6 +12,7 @@ import { diffPaneHeight, diffPaneWidthOf } from "./diff-layout"
 import { searchOf } from "./diff-search"
 import { unifiedSelection } from "./split-selection"
 import { createUnifiedIsland } from "./unified-island"
+import { highlightedThread } from "../features/inline-comment-overlay/highlighted-thread"
 import type { DiffOptionsState } from "../features/diff-view/options-state"
 import type { FileContentState } from "../features/file-content/state"
 import type { ChatColumnState } from "../features/chat/column-state"
@@ -92,6 +93,7 @@ export function createUnifiedDiff(deps: UnifiedDiffDeps) {
       lineSpans: deps.highlights.lineSpans,
       highlightVersion: deps.highlights.version(),
       comments: state.comments,
+      thread: highlightedThread(state),
       marks,
       blameColumns,
       fileStatuses: state.fileStatuses,

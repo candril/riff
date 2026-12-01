@@ -17,6 +17,7 @@ import { searchOf } from "./diff-search"
 import { selectionStatus } from "./selection-status"
 import { paneOfLine, toRowSelection } from "./split-cursor"
 import { createSplitIsland } from "./split-island"
+import { highlightedThread } from "../features/inline-comment-overlay/highlighted-thread"
 import { splitSelection } from "./split-selection"
 import type { DiffOptionsState } from "../features/diff-view/options-state"
 import type { FileContentState } from "../features/file-content/state"
@@ -128,6 +129,7 @@ export function createSplitDiff(deps: SplitDiffDeps) {
       lineSpans: deps.highlights.lineSpans,
       highlightVersion: deps.highlights.version(),
       comments: state.comments,
+      thread: highlightedThread(state),
       marks,
       blameColumns,
       fileStatuses: state.fileStatuses,
