@@ -344,6 +344,14 @@ export const actions: Action[] = [
     available: (state) => state.viewMode === "diff" && state.files.length > 0,
   },
   {
+    id: "toggle-structural-diff",
+    label: "Toggle difftastic Diff",
+    description: "Show files as difftastic aligns them, or as git does; files difftastic cannot parse stay git's",
+    command: "zchord.toggleStructuralDiff",
+    category: "view",
+    available: (state) => state.viewMode === "diff" && state.files.length > 0,
+  },
+  {
     id: "toggle-split",
     label: "Toggle Side by Side",
     description: "Show the old file beside the new, where the diff pane is 120 columns or wider",

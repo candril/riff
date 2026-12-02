@@ -30,6 +30,8 @@ export interface ZChordDeps {
   linePeek: Pick<LinePeekState, "open">
   /** Whether the blame peek is up, under which no `z` chord acts. */
   blamePeek: Pick<BlamePeekState, "open">
+  /** `zd`: difftastic's rows or git's (spec 120). */
+  toggleStructuralDiff: () => void
 }
 
 // Both spellings of a shifted letter are accepted because terminals differ
@@ -45,6 +47,7 @@ export const Z_SEQUENCES = {
   "zm!": "collapseAllFolds",
   zm: "collapseAllFolds",
   zw: "toggleWrap",
+  zd: "toggleStructuralDiff",
   // Bound to nothing, but taken: a z sequence that breaks off hands its
   // second key on, and this one would reach the diff as `B`, WORD back.
   "zB!": "swallow",
@@ -78,6 +81,7 @@ export const Z_PALETTE_KEYS: Partial<Record<ZCommand, string>> = {
   expandAllFolds: "zR",
   collapseAllFolds: "zM",
   toggleWrap: "zw",
+  toggleStructuralDiff: "zd",
 }
 
 /** Every command takes its key: no `z` chord leaves one to the layers behind. */
@@ -131,6 +135,7 @@ export function zChordCommands(deps: ZChordDeps): Record<ZCommand, () => boolean
       deps.rebuildLineMapping()
       deps.render()
     }),
+    toggleStructuralDiff: taking(() => deps.toggleStructuralDiff()),
     swallow: taking(() => {}),
     scrollRight: taking(() => scrollColumns(1)),
     scrollLeft: taking(() => scrollColumns(-1)),

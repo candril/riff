@@ -18,6 +18,7 @@ interface Answer {
 
 export function createStructuralDiffState(options: { enabled: boolean; onLanded: () => void; run?: RunDifft }) {
   const run = options.run ?? runDifft
+  let enabled = options.enabled
   const answers = new Map<string, Answer>()
   const asking = new Map<string, Answer>()
   // Landing ends in a render, not in a rebuild of the mapping; this is how
@@ -41,7 +42,7 @@ export function createStructuralDiffState(options: { enabled: boolean; onLanded:
 
   /** Ask about every file whose two versions are in hand and have no answer yet. */
   function request(contents: FileContentCache): void {
-    if (!options.enabled) return
+    if (!enabled) return
     for (const [filename, entry] of Object.entries(contents)) {
       // An added or deleted file has one side: nothing structural to say.
       if (entry.newContent == null || entry.oldContent == null) continue
@@ -52,12 +53,18 @@ export function createStructuralDiffState(options: { enabled: boolean; onLanded:
   }
 
   return {
-    enabled: () => options.enabled,
+    enabled: () => enabled,
+    /** Answers already in hand are kept: toggling back draws them at once. */
+    toggle(): boolean {
+      enabled = !enabled
+      return enabled
+    },
     /** The answers for the versions in hand. */
     filesFor(contents: FileContentCache): Map<string, StructuralFile> {
       landed = false
-      request(contents)
       const files = new Map<string, StructuralFile>()
+      if (!enabled) return files
+      request(contents)
       for (const [filename, entry] of Object.entries(contents)) {
         const answer = answers.get(filename)
         if (answer?.file && same(answer, entry.oldContent ?? "", entry.newContent ?? "")) files.set(filename, answer.file)

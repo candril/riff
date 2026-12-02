@@ -66,6 +66,7 @@ import type { BlockFoldsState } from "../features/folds/block-folds-state"
 import type { FileFoldsState } from "../features/folds/file-folds-state"
 import type { RenderedMarkdownState } from "../features/rendered-markdown/state"
 import type { NestedDiffState } from "../features/nested-diff/state"
+import type { StructuralDiffState } from "../features/structural-diff/state"
 import type { FileContentState } from "../features/file-content/state"
 
 export interface AppKeyContext {
@@ -197,6 +198,8 @@ export interface AppKeyContext {
   renderedMarkdown: RenderedMarkdownState
   /** The nested files shown raw, the same instance the line mapping reads (spec 116). */
   nestedDiff: NestedDiffState
+  /** Whether files show as difftastic aligns them, and its answers (spec 120). */
+  structuralDiff: StructuralDiffState
   /** Both versions of each loaded file, the same instance the line mapping reads. */
   fileContent: Pick<FileContentState, "entry" | "generation">
   /** Fetch a file's versions into fileContent; settles once they are there. */

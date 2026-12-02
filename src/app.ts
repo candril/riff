@@ -1509,6 +1509,7 @@ export async function createApp(options: AppOptions = {}) {
     fileFolds,
     renderedMarkdown,
     nestedDiff,
+    structuralDiff,
     fileContent,
     loadFileContent,
     activityFeed,

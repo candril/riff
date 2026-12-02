@@ -65,6 +65,7 @@ const SHOWN: Record<string, string> = {
   "toggle-file-panel-expanded": "Ctrl+e",
   "toggle-open-threads-only": "H (comments panel)",
   "toggle-rendered-markdown": "gR",
+  "toggle-structural-diff": "zd",
   refresh: "gr",
   quit: "q",
   "search-diff": "/",
