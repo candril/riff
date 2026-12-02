@@ -104,6 +104,35 @@ describe("structuralFile", () => {
     expect(structural().newSpans.get(1)).toEqual([{ startCol: 24, endCol: 37 }])
   })
 
+  // Recorded from difftastic 0.69.0: a word changed inside a template literal, which is one token to it.
+  const TEMPLATE_OLD = "q(\n  graphql`\n    street\n    street countryId\n  `,\n)\n"
+  const TEMPLATE_NEW = "q(\n  graphql`\n    street\n    street country\n  `,\n)\n"
+  const whole = (line: number, text: string) => ({ line_number: line, changes: [{ start: 0, end: Buffer.byteLength(text) }] })
+  const TEMPLATE = readDifft({
+    language: "TypeScript TSX",
+    status: "changed",
+    aligned_lines: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]],
+    chunks: [
+      [
+        { lhs: whole(1, "  graphql`"), rhs: whole(1, "  graphql`") },
+        { lhs: whole(2, "    street"), rhs: whole(2, "    street") },
+        { lhs: whole(3, "    street countryId"), rhs: whole(3, "    street country") },
+        { lhs: whole(4, "  `,"), rhs: whole(4, "  `,") },
+      ],
+    ],
+  })!
+
+  test("a line that says what it said before is unchanged, whatever difftastic marked on it", () => {
+    const lines = structuralFile(TEMPLATE_OLD, TEMPLATE_NEW, TEMPLATE)!.diff.split("\n")
+    expect(lines.filter((line) => line.startsWith("-") || line.startsWith("+"))).toEqual(["-    street countryId", "+    street country"])
+  })
+
+  test("a line difftastic marked whole is narrowed to the words that changed", () => {
+    const file = structuralFile(TEMPLATE_OLD, TEMPLATE_NEW, TEMPLATE)!
+    expect(file.oldSpans.get(4)).toEqual([{ startCol: 11, endCol: 20 }])
+    expect(file.newSpans.get(4)).toEqual([{ startCol: 11, endCol: 18 }])
+  })
+
   test("byte offsets land on characters", () => {
     const old = `const s = "héllo"\n`
     const neu = `const s = "héllo wörld"\n`
@@ -142,13 +171,13 @@ describe("the mapping", () => {
     expect(m.getCommentAnchor(last)?.note).toBe(true)
   })
 
-  test("a changed pair is untinted and says its side in the gutter; a line with no partner keeps its tint", () => {
+  test("every changed line is untinted and says its side in the gutter, paired or not", () => {
     const lines = mapping().allLines
     const before = lines.find((line) => line.content === "  return null")!
     const after = lines.find((line) => line.content === "  return undefined")!
     const tryLine = lines.find((line) => line.content === "  try {")!
-    expect([tintType(before), tintType(after), tintType(tryLine)]).toEqual(["context", "context", "addition"])
-    expect([outerChangeFg(before), outerChangeFg(after), outerChangeFg(tryLine)]).toEqual([theme.red, theme.green, undefined])
+    expect([tintType(before), tintType(after), tintType(tryLine)]).toEqual(["context", "context", "context"])
+    expect([outerChangeFg(before), outerChangeFg(after), outerChangeFg(tryLine)]).toEqual([theme.red, theme.green, theme.green])
   })
 
   test("the painted spans are difftastic's", () => {
@@ -156,8 +185,7 @@ describe("the mapping", () => {
     const spans = computeWordDiff(m)
     const signature = m.allLines.findIndex((line) => line.content === "function load(id: string, retries = 3) {")
     expect(spans.get(signature)).toEqual([{ startCol: 24, endCol: 37 }])
-    // All of it is new, which its tint already says.
     const tryRow = m.allLines.findIndex((line) => line.content === "  try {")
-    expect(spans.get(tryRow)).toBeUndefined()
+    expect(spans.get(tryRow)).toEqual([{ startCol: 2, endCol: 7 }])
   })
 })

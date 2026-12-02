@@ -7,7 +7,7 @@
  * anchoring and search need nothing of their own.
  */
 
-import type { WordSpan } from "../../vim-diff/word-diff"
+import { pairSpans, type WordSpan } from "../../vim-diff/word-diff"
 
 interface DifftChange {
   start: number
@@ -31,9 +31,6 @@ export interface StructuralFile {
   /** 1-based file line → the columns of its changed tokens. */
   oldSpans: ReadonlyMap<number, WordSpan[]>
   newSpans: ReadonlyMap<number, WordSpan[]>
-  /** 1-based lines difftastic matched to a changed version on the other side. */
-  pairedOld: ReadonlySet<number>
-  pairedNew: ReadonlySet<number>
 }
 
 const CONTEXT = 3
@@ -81,15 +78,17 @@ export function structuralFile(oldText: string, newText: string, out: DifftOutpu
   const kinds: RowKind[] = rows.map(([o, n]) => {
     if (n === null) return "deletion"
     if (o === null) return "addition"
-    return oldSpans.has(o + 1) || newSpans.has(n + 1) ? "changed" : "context"
-  })
-
-  const pairedOld = new Set<number>()
-  const pairedNew = new Set<number>()
-  rows.forEach(([o, n], at) => {
-    if (kinds[at] !== "changed") return
-    pairedOld.add(o! + 1)
-    pairedNew.add(n! + 1)
+    if (!oldSpans.has(o + 1) && !newSpans.has(n + 1)) return "context"
+    // A string or template literal is one token to difftastic: change one
+    // word in it and every line of it is reported changed, the lines that
+    // say exactly what they said before included. Those are unchanged.
+    if (oldLines[o]!.trim() === newLines[n]!.trim()) {
+      oldSpans.delete(o + 1)
+      newSpans.delete(n + 1)
+      return "context"
+    }
+    narrowWholeLine(oldLines[o]!, newLines[n]!, o + 1, n + 1, oldSpans, newSpans)
+    return "changed"
   })
 
   const ranges = hunkRanges(kinds)
@@ -116,7 +115,37 @@ export function structuralFile(oldText: string, newText: string, out: DifftOutpu
     }
   }
 
-  return { diff: body.join("\n"), oldSpans, newSpans, pairedOld, pairedNew }
+  return { diff: body.join("\n"), oldSpans, newSpans }
+}
+
+/**
+ * Where difftastic marks all of both lines, the change sat inside one token
+ * it does not look into — a string, a template literal, a comment. Its spans
+ * then point at everything; riff's own word diff (spec 096) points at the
+ * words, and is used instead where it finds them.
+ */
+function narrowWholeLine(
+  oldLine: string,
+  newLine: string,
+  oldNumber: number,
+  newNumber: number,
+  oldSpans: Map<number, WordSpan[]>,
+  newSpans: Map<number, WordSpan[]>,
+): void {
+  if (!coversAllText(oldSpans.get(oldNumber), oldLine) || !coversAllText(newSpans.get(newNumber), newLine)) return
+  const words = pairSpans(oldLine, newLine)
+  if (!words) return
+  oldSpans.set(oldNumber, words.before)
+  newSpans.set(newNumber, words.after)
+}
+
+export function coversAllText(spans: readonly WordSpan[] | undefined, line: string): boolean {
+  if (!spans) return false
+  for (let col = 0; col < line.length; col++) {
+    if (/\s/.test(line[col]!)) continue
+    if (!spans.some((span) => col >= span.startCol && col < span.endCol)) return false
+  }
+  return true
 }
 
 function linesOf(text: string): string[] {
