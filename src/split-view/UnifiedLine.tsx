@@ -8,7 +8,7 @@ import type { FlashMatch } from "../vim-diff/flash-state"
 import type { DiffLine, DiffLineType } from "../vim-diff/types"
 import { SegmentTexts, sameSpan } from "./Half"
 import { isInnerChrome, tintType, wordType } from "../diff-rows/shown-type"
-import { OUTER_CHANGE_BAR, outerChangeFg } from "./outer-change"
+import { OUTER_CHANGE_BAR, outerChangeBarFg, outerChangeFg } from "./outer-change"
 import { SIGN_CELLS } from "./layout"
 import { charSelectionOn, inLineSelection, type SearchHit } from "./overlays"
 import type { UnifiedEnv } from "./unified-env"
@@ -165,7 +165,7 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
             return [...sliceSegments(full(), view.column, width - 1), rightMarker(under, column, flash())]
           }
           const gutterMark = () => (continuation ? "↳" : markers().left ? "‹" : null)
-          const outerChange = () => (gutterMark() ? undefined : outerChangeFg(props.line))
+          const outerChange = () => (gutterMark() ? undefined : outerChangeBarFg(props.line))
           return (
             <box
               flexDirection="row"

@@ -4,7 +4,7 @@ import { computeWordDiff } from "../../vim-diff/word-diff"
 import { parseDiff } from "../../utils/diff-parser"
 import { readDifft, structuralFile } from "./hunks"
 import { tintType } from "../../diff-rows/shown-type"
-import { outerChangeFg } from "../../split-view/outer-change"
+import { outerChangeBar, outerChangeFg } from "../../split-view/outer-change"
 import { theme } from "../../theme"
 
 const OLD = `function load(id: string) {
@@ -171,13 +171,14 @@ describe("the mapping", () => {
     expect(m.getCommentAnchor(last)?.note).toBe(true)
   })
 
-  test("every changed line is untinted and says its side in the gutter, paired or not", () => {
+  test("every changed line is untinted and says its side by its number, paired or not, with no bar", () => {
     const lines = mapping().allLines
     const before = lines.find((line) => line.content === "  return null")!
     const after = lines.find((line) => line.content === "  return undefined")!
     const tryLine = lines.find((line) => line.content === "  try {")!
     expect([tintType(before), tintType(after), tintType(tryLine)]).toEqual(["context", "context", "context"])
     expect([outerChangeFg(before), outerChangeFg(after), outerChangeFg(tryLine)]).toEqual([theme.red, theme.green, theme.green])
+    expect([before, after, tryLine].map(outerChangeBar)).toEqual([" ", " ", " "])
   })
 
   test("the painted spans are difftastic's", () => {
