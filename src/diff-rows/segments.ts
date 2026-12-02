@@ -35,6 +35,13 @@ export interface SegmentInput {
   spans?: readonly CaptureSpan[]
   words?: readonly WordSpan[]
   wordSide: "removed" | "added"
+  /**
+   * How a changed word is marked: a brighter background under its syntax
+   * colours, or, as difftastic draws it (spec 120), the change's colour in
+   * place of them, in bold. The second gives up the syntax colour of the
+   * changed tokens only, and is what makes them the one colour on the line.
+   */
+  wordStyle?: "bg" | "fg"
   baseFg: string
   rowBg: string
   search?: { matches: readonly { startCol: number; endCol: number; current: boolean }[] }
@@ -94,8 +101,13 @@ export function buildSegments(text: string, input: SegmentInput): Segment[] {
     }
   }
 
-  const wordBg = SYNTAX_PALETTE[`diff.word.${input.wordSide}`]!.bg
-  for (const word of input.words ?? []) paint({ from: word.startCol, to: word.endCol, bg: wordBg })
+  if (input.wordStyle === "fg") {
+    const wordFg = input.wordSide === "removed" ? theme.red : theme.green
+    for (const word of input.words ?? []) paint({ from: word.startCol, to: word.endCol, fg: wordFg, bold: true })
+  } else {
+    const wordBg = SYNTAX_PALETTE[`diff.word.${input.wordSide}`]!.bg
+    for (const word of input.words ?? []) paint({ from: word.startCol, to: word.endCol, bg: wordBg })
+  }
 
   for (const overlay of overlays) paint(overlay)
 

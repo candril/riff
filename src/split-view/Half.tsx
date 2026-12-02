@@ -94,6 +94,7 @@ export function Half(props: {
       spans: view.lineSpans.spans(view.mapping.allLines, props.index),
       words: env.words().get(props.index),
       wordSide: wordType(shown) === "deletion" ? "removed" : "added",
+      wordStyle: shown.structural ? "fg" : "bg",
       baseFg: isInnerChrome(shown) ? theme.overlay1 : theme.text,
       rowBg: background() ?? theme.base,
       search: { matches: env.searchHits().get(props.index) ?? [] },

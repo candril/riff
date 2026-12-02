@@ -116,6 +116,7 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
       spans: view.lineSpans.spans(view.mapping.allLines, props.index),
       words: env.words().get(props.index),
       wordSide: wordType(props.line) === "deletion" ? "removed" : "added",
+      wordStyle: props.line.structural ? "fg" : "bg",
       baseFg: isInnerChrome(props.line) ? theme.overlay1 : theme.text,
       rowBg: colors().content ?? theme.base,
       search: { matches: hits() },

@@ -14,6 +14,20 @@ const texts = (segments: { text: string }[]) => segments.map((s) => s.text)
 const added = SYNTAX_PALETTE["diff.word.added"]!.bg
 
 describe("buildSegments", () => {
+  test("difftastic's words take the change's colour in bold, and the rest keeps its syntax colour", () => {
+    const keyword = SYNTAX_PALETTE["keyword"]!.fg!
+    const segments = build("var card = x", {
+      spans: [[0, 3, "keyword"]],
+      words: [{ startCol: 0, endCol: 10 }],
+      wordStyle: "fg",
+    })
+    expect(segments[0]).toMatchObject({ text: "var card =", fg: theme.green, attributes: TextAttributes.BOLD })
+    expect(segments[0]!.bg).toBeUndefined()
+    expect(segments[1]).toMatchObject({ text: " x", fg: theme.text })
+    expect(build("a", { wordSide: "removed", words: [{ startCol: 0, endCol: 1 }], wordStyle: "fg" })[0]!.fg).toBe(theme.red)
+    expect(keyword).not.toBe(theme.green)
+  })
+
   test("plain text is one segment", () => {
     expect(build("const a = 1")).toEqual([{ text: "const a = 1", fg: theme.text, attributes: 0 }])
   })
