@@ -31,6 +31,9 @@ export interface StructuralFile {
   /** 1-based file line → the columns of its changed tokens. */
   oldSpans: ReadonlyMap<number, WordSpan[]>
   newSpans: ReadonlyMap<number, WordSpan[]>
+  /** 1-based lines difftastic matched to a changed version on the other side. */
+  pairedOld: ReadonlySet<number>
+  pairedNew: ReadonlySet<number>
 }
 
 const CONTEXT = 3
@@ -43,9 +46,10 @@ const CONTEXT = 3
 export function readDifft(json: unknown): DifftOutput | null {
   if (!json || typeof json !== "object") return null
   const out = json as Record<string, unknown>
-  // `Text` is the fallback for no parser and for a parse it gave up on: it
-  // reports every token of a changed line, which git's rows already say better.
-  if (typeof out.language !== "string" || out.language === "Text") return null
+  // `Text` is the fallback for no parser and for a parse it gave up on, the
+  // latter spelled `Text (6 C# parse errors, exceeded DFT_PARSE_ERROR_LIMIT)`:
+  // it reports every token of a changed line, which git's rows already say better.
+  if (typeof out.language !== "string" || out.language.startsWith("Text")) return null
   if (out.status !== "changed") return null
   if (!Array.isArray(out.aligned_lines) || !Array.isArray(out.chunks)) return null
   return {
@@ -80,6 +84,14 @@ export function structuralFile(oldText: string, newText: string, out: DifftOutpu
     return oldSpans.has(o + 1) || newSpans.has(n + 1) ? "changed" : "context"
   })
 
+  const pairedOld = new Set<number>()
+  const pairedNew = new Set<number>()
+  rows.forEach(([o, n], at) => {
+    if (kinds[at] !== "changed") return
+    pairedOld.add(o! + 1)
+    pairedNew.add(n! + 1)
+  })
+
   const ranges = hunkRanges(kinds)
   if (ranges.length === 0) return null
 
@@ -104,7 +116,7 @@ export function structuralFile(oldText: string, newText: string, out: DifftOutpu
     }
   }
 
-  return { diff: body.join("\n"), oldSpans, newSpans }
+  return { diff: body.join("\n"), oldSpans, newSpans, pairedOld, pairedNew }
 }
 
 function linesOf(text: string): string[] {

@@ -59,6 +59,8 @@ export interface DiffLine {
   structural?: true
   /** The tokens difftastic says changed on this line, as columns. */
   structuralSpans?: { startCol: number; endCol: number }[]
+  /** One version of a line difftastic matched to the other: drawn untinted, its tokens carrying the change. */
+  structuralPaired?: true
 
   /** Which file this belongs to (for all-files view) */
   fileIndex?: number

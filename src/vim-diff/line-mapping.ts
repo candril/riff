@@ -389,10 +389,19 @@ export class DiffLineMapping implements LineSource {
           : line.type === "addition"
             ? covers(cover.new, line.newLineNum)
             : covers(cover.new, line.newLineNum) && covers(cover.old, line.oldLineNum)
+      const paired =
+        line.type === "deletion"
+          ? structural.pairedOld.has(line.oldLineNum!)
+          : line.type === "addition" && structural.pairedNew.has(line.newLineNum!)
+      // A line with no partner is all new or all gone, and its tint says so;
+      // a span over the whole of it says it again, brighter. Only a line
+      // that kept some tokens — a brace that moved — has spans worth drawing.
+      const shown = spans && (paired || !coversAllText(spans, line.content)) ? spans : undefined
       return {
         ...line,
         structural: true,
-        ...(spans ? { structuralSpans: spans } : {}),
+        ...(shown ? { structuralSpans: shown } : {}),
+        ...(paired ? { structuralPaired: true as const } : {}),
         ...(anchorable ? {} : { expanded: true }),
       }
     })
@@ -730,6 +739,14 @@ export class DiffLineMapping implements LineSource {
     
     return null
   }
+}
+
+function coversAllText(spans: readonly { startCol: number; endCol: number }[], content: string): boolean {
+  for (let col = 0; col < content.length; col++) {
+    if (/\s/.test(content[col]!)) continue
+    if (!spans.some((span) => col >= span.startCol && col < span.endCol)) return false
+  }
+  return true
 }
 
 /** The new-side lines a file's hunks show, added or context: where GitHub can anchor. */

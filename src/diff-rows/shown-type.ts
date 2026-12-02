@@ -27,6 +27,8 @@ export function shownType(line: DiffLine): DiffLineType {
 /** The type a line is tinted as: a nested file's header pair sits in a half but is no change. */
 export function tintType(line: DiffLine | undefined): DiffLineType | undefined {
   if (line?.inner === "old-header" || line?.inner === "new-header") return "context"
+  // difftastic paired it with its other version: what changed is its tokens, painted on their own (spec 120).
+  if (line?.structuralPaired) return "context"
   return line && shownType(line)
 }
 

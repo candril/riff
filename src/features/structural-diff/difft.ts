@@ -19,7 +19,12 @@ export const runDifft: RunDifft = async (filename, oldText, newText) => {
     await Promise.all([mkdir(join(dir, "old")), mkdir(join(dir, "new"))])
     await Promise.all([Bun.write(oldPath, oldText), Bun.write(newPath, newText)])
     const proc = Bun.spawn(["difft", "--display", "json", oldPath, newPath], {
-      env: { ...process.env, DFT_UNSTABLE: "yes" },
+      // difftastic's grammars lag their languages — C# 12's `[a, b]` collection
+      // expressions are a parse error in 0.69 — and past its default limit
+      // of errors the whole file falls back to text. tree-sitter keeps an
+      // error to the node it is in, so the rest of the file is still worth
+      // its structural diff.
+      env: { ...process.env, DFT_UNSTABLE: "yes", DFT_PARSE_ERROR_LIMIT: process.env.DFT_PARSE_ERROR_LIMIT ?? "20" },
       stdout: "pipe",
       stderr: "ignore",
     })

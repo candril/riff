@@ -3,6 +3,9 @@ import { DiffLineMapping } from "../../vim-diff/line-mapping"
 import { computeWordDiff } from "../../vim-diff/word-diff"
 import { parseDiff } from "../../utils/diff-parser"
 import { readDifft, structuralFile } from "./hunks"
+import { tintType } from "../../diff-rows/shown-type"
+import { outerChangeFg } from "../../split-view/outer-change"
+import { theme } from "../../theme"
 
 const OLD = `function load(id: string) {
   const reply = api.get(id)
@@ -78,6 +81,7 @@ const structural = () => structuralFile(OLD, NEW, readDifft(DIFFT)!)!
 describe("readDifft", () => {
   test("declines the textual fallback, a one-sided file and anything not in its shape", () => {
     expect(readDifft({ ...DIFFT, language: "Text" })).toBeNull()
+    expect(readDifft({ ...DIFFT, language: "Text (6 C# parse errors, exceeded DFT_PARSE_ERROR_LIMIT)" })).toBeNull()
     expect(readDifft({ language: "TypeScript", status: "created", path: "a.ts" })).toBeNull()
     expect(readDifft("nope")).toBeNull()
   })
@@ -138,10 +142,22 @@ describe("the mapping", () => {
     expect(m.getCommentAnchor(last)?.note).toBe(true)
   })
 
+  test("a changed pair is untinted and says its side in the gutter; a line with no partner keeps its tint", () => {
+    const lines = mapping().allLines
+    const before = lines.find((line) => line.content === "  return null")!
+    const after = lines.find((line) => line.content === "  return undefined")!
+    const tryLine = lines.find((line) => line.content === "  try {")!
+    expect([tintType(before), tintType(after), tintType(tryLine)]).toEqual(["context", "context", "addition"])
+    expect([outerChangeFg(before), outerChangeFg(after), outerChangeFg(tryLine)]).toEqual([theme.red, theme.green, undefined])
+  })
+
   test("the painted spans are difftastic's", () => {
     const m = mapping()
     const spans = computeWordDiff(m)
+    const signature = m.allLines.findIndex((line) => line.content === "function load(id: string, retries = 3) {")
+    expect(spans.get(signature)).toEqual([{ startCol: 24, endCol: 37 }])
+    // All of it is new, which its tint already says.
     const tryRow = m.allLines.findIndex((line) => line.content === "  try {")
-    expect(spans.get(tryRow)).toEqual([{ startCol: 2, endCol: 7 }])
+    expect(spans.get(tryRow)).toBeUndefined()
   })
 })
