@@ -61,6 +61,8 @@ import { createBlockFoldsState } from "./features/folds/block-folds-state"
 import { createFileFoldsState } from "./features/folds/file-folds-state"
 import { createRenderedMarkdownState } from "./features/rendered-markdown/state"
 import { createNestedDiffState } from "./features/nested-diff/state"
+import { createStructuralDiffState } from "./features/structural-diff/state"
+import { captureAnchor, relocate } from "./features/refresh/position"
 import { createChatColumnState } from "./features/chat/column-state"
 import { loadFileContent as loadFileContentInto } from "./features/file-content/load"
 import { createFileVersionsReader, liveFileVersionSources } from "./features/file-content/versions"
@@ -237,9 +239,10 @@ export async function createApp(options: AppOptions = {}) {
   fileFolds.collapse(initialFoldedFiles)
   const renderedMarkdown = createRenderedMarkdownState()
   const nestedDiff = createNestedDiffState()
+  const structuralDiff = createStructuralDiffState({ enabled: initialConfig.diff.structural, onLanded: () => render() })
   const chatColumnState = createChatColumnState()
   const commitDiffs = createCommitDiffsState()
-  let lineMapping: DiffLineMapping = buildLineMapping(initialState, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff)
+  let lineMapping: DiffLineMapping = buildLineMapping(initialState, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
   // be spotted from the panel update every filter path already goes through.
   let mappedTreeFilter: string = initialState.treeFilter
@@ -357,7 +360,7 @@ export async function createApp(options: AppOptions = {}) {
 
   function createLineMapping() {
     requestFileModeContent()
-    lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff)
+    lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
     mappedTreeFilter = state.treeFilter
     // Refresh search matches for the new line mapping
     // This ensures search results are updated when switching files
@@ -504,6 +507,12 @@ export async function createApp(options: AppOptions = {}) {
   // ===== RENDER =====
   function render(): void {
     if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) createLineMapping()
+    // difftastic answers after the file is on screen; the cursor stays on its line as the rows around it change.
+    if (structuralDiff.stale(fileContent.contents())) {
+      const anchor = captureAnchor(lineMapping, vimState)
+      createLineMapping()
+      if (anchor) vimState = { ...vimState, line: relocate(lineMapping, anchor).line }
+    }
     renderFrame()
     proposals.afterRender()
   }
@@ -1215,7 +1224,7 @@ export async function createApp(options: AppOptions = {}) {
     setVimState: (s) => { vimState = s },
     setSearchState: (s) => { searchState = s },
     setHeadSha: (sha) => { currentHeadSha = sha },
-    rebuildLineMapping: () => { lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff) },
+    rebuildLineMapping: () => { lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff) },
     forgetBaseLookups: () => baseLookups.state.forget(),
     render,
     toast,

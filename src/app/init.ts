@@ -49,6 +49,7 @@ import type { FileFoldsState } from "../features/folds/file-folds-state"
 import type { RenderedMarkdownState } from "../features/rendered-markdown/state"
 import type { RenderedRow } from "../features/rendered-markdown/render"
 import type { NestedDiffState } from "../features/nested-diff/state"
+import type { StructuralDiffState } from "../features/structural-diff/state"
 
 export interface InitOptions {
   mode: AppMode
@@ -266,6 +267,7 @@ export function buildLineMapping(
   fileFolds: Pick<FileFoldsState, "collapsed">,
   rendered?: Pick<RenderedMarkdownState, "files" | "rowsFor">,
   nested?: Pick<NestedDiffState, "raw">,
+  structural?: Pick<StructuralDiffState, "filesFor">,
 ): DiffLineMapping {
   const mappingMode = state.selectedFileIndex === null ? "all" : "single"
 
@@ -292,6 +294,7 @@ export function buildLineMapping(
     outsideDiff: state.fileMode,
     renderedFiles,
     ...(nested ? { rawNestedFiles: nested.raw() } : {}),
+    ...(structural ? { structuralFiles: structural.filesFor(fileContent.contents()) } : {}),
     // Wrapped, the padding is worse than useless: it is the widest cell in
     // the table spent on every row, wrapping into blank lines, and the
     // column it was lining up has been broken across rows anyway.

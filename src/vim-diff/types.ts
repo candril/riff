@@ -3,6 +3,7 @@
  */
 
 import type { CaptureSpan } from "../diff-rows/segments"
+import type { StructuralFile } from "../features/structural-diff/hunks"
 
 /**
  * Type of line in a diff
@@ -53,6 +54,11 @@ export interface DiffLine {
    *  hunk. GitHub can't resolve a comment anchor here — verified against the
    *  API, which answers 422 "line could not be resolved". */
   expanded?: boolean
+
+  /** A row of difftastic's diff rather than git's (spec 120). */
+  structural?: true
+  /** The tokens difftastic says changed on this line, as columns. */
+  structuralSpans?: { startCol: number; endCol: number }[]
 
   /** Which file this belongs to (for all-files view) */
   fileIndex?: number
@@ -238,4 +244,6 @@ export interface DiffLineMappingOptions {
   /** `.diff` and `.patch` files, and deleted files paired with one, shown
    *  as their plain diff rather than read nested (spec 116). */
   rawNestedFiles?: ReadonlySet<string>
+  /** Files drawn as difftastic aligns them, in place of git's hunks (spec 120). */
+  structuralFiles?: ReadonlyMap<string, StructuralFile>
 }

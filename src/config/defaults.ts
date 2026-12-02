@@ -36,6 +36,7 @@ export const defaultConfig: Config = {
   diff: {
     wrap: false,
     alignMarkdownTables: true,
+    structural: false,
   },
   storage: {
     repos: {},

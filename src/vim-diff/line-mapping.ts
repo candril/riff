@@ -11,6 +11,7 @@ import type { DiffLine, CommentAnchor, DiffLineMappingOptions, RenderedLine } fr
 import type { LineSource } from "./line-source"
 import { isNestedDiffFile, nestLines } from "../features/nested-diff/nest"
 import { findPairs, pairedLines, pairedRows, type PairedFile } from "../features/nested-diff/pairing"
+import { covers, hunkCover, type StructuralFile } from "../features/structural-diff/hunks"
 
 export function anchorSide(type: DiffLine["type"], pane: "left" | "right" | undefined): CommentAnchor["side"] | null {
   if (type === "deletion") return pane === "right" ? null : "LEFT"
@@ -36,6 +37,7 @@ export class DiffLineMapping implements LineSource {
   private renderedFiles: ReadonlyMap<string, readonly RenderedLine[]>
   private rawNested: ReadonlySet<string>
   private paired: ReadonlyMap<string, PairedFile>
+  private structuralFiles: ReadonlyMap<string, StructuralFile>
 
   constructor(
     files: DiffFile[],
@@ -51,6 +53,7 @@ export class DiffLineMapping implements LineSource {
     this.outsideDiff = options?.outsideDiff ?? false
     this.renderedFiles = options?.renderedFiles ?? new Map()
     this.rawNested = options?.rawNestedFiles ?? new Set()
+    this.structuralFiles = options?.structuralFiles ?? new Map()
     this.paired = this.pairsOf(files)
 
     if (mode === "single" && fileIndex !== undefined && files[fileIndex]) {
@@ -354,7 +357,52 @@ export class DiffLineMapping implements LineSource {
     if (rendered) return this.parseRendered(content, rendered, fileIndex, filename)
     const paired = this.paired.get(filename)
     if (paired) return pairedLines(paired, fileIndex, filename)
+    const structural = this.structuralFiles.get(filename)
+    if (structural) return this.parseStructural(content, structural, fileIndex, filename)
+    return this.parseHunks(content, fileIndex, filename)
+  }
 
+  /**
+   * difftastic's rows in place of git's (spec 120). They carry the file's
+   * line numbers as git's do, so a comment anchors the same way; what
+   * GitHub can take is still git's hunks, and a row outside them is a note,
+   * as expanded context is.
+   */
+  private parseStructural(
+    gitDiff: string,
+    structural: StructuralFile,
+    fileIndex: number,
+    filename: string
+  ): DiffLine[] {
+    const cover = hunkCover(gitDiff)
+    return this.parseHunks(structural.diff, fileIndex, filename).map((line) => {
+      if (line.type !== "addition" && line.type !== "deletion" && line.type !== "context") return line
+      const spans =
+        line.type === "deletion"
+          ? structural.oldSpans.get(line.oldLineNum!)
+          : line.type === "addition"
+            ? structural.newSpans.get(line.newLineNum!)
+            : undefined
+      const anchorable =
+        line.type === "deletion"
+          ? covers(cover.old, line.oldLineNum)
+          : line.type === "addition"
+            ? covers(cover.new, line.newLineNum)
+            : covers(cover.new, line.newLineNum) && covers(cover.old, line.oldLineNum)
+      return {
+        ...line,
+        structural: true,
+        ...(spans ? { structuralSpans: spans } : {}),
+        ...(anchorable ? {} : { expanded: true }),
+      }
+    })
+  }
+
+  private parseHunks(
+    content: string,
+    fileIndex: number,
+    filename: string
+  ): DiffLine[] {
     const lines: DiffLine[] = []
     const rawLines = content.split("\n")
     

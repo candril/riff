@@ -323,6 +323,14 @@ export function computeWordDiff(mapping: DiffLineMapping): Map<number, WordSpan[
   // never with an inner removal beside it.
   const typeAt = (at: number) => wordType(mapping.getLine(at))
   const levelAt = (at: number) => (mapping.getLine(at)?.outerChange ? "outer" : "inner")
+
+  // difftastic has said which tokens changed (spec 120); its rows are not
+  // git's runs, and the gates below are for guessing what it already knows.
+  for (let at = 0; at < count; at++) {
+    const line = mapping.getLine(at)
+    if (line?.structuralSpans && readsAsSource(line)) spans.set(at, line.structuralSpans)
+  }
+
   while (row < count) {
     if (typeAt(row) !== "deletion") {
       row++
@@ -347,6 +355,7 @@ export function computeWordDiff(mapping: DiffLineMapping): Map<number, WordSpan[
       const before = mapping.getLine(deletions[at]!)!
       const after = mapping.getLine(additions[at]!)!
       if (before.fileIndex !== after.fileIndex) continue
+      if (before.structural || after.structural) continue
       if (!readsAsSource(before) || !readsAsSource(after)) continue
 
       const found = pairSpans(before.content, after.content)

@@ -68,6 +68,11 @@ export interface DiffConfig {
    * the file is untouched, and `y` still yanks its text.
    */
   alignMarkdownTables: boolean
+  /**
+   * Show a file as difftastic aligns it, where difftastic can parse it
+   * (spec 120). Needs `difft` on the PATH; every other file keeps git's diff.
+   */
+  structural: boolean
 }
 
 /**

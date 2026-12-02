@@ -76,6 +76,9 @@ export function mergeConfig(parsed: Record<string, unknown>): Config {
     if (typeof diff.alignMarkdownTables === "boolean") {
       config.diff.alignMarkdownTables = diff.alignMarkdownTables
     }
+    if (typeof diff.structural === "boolean") {
+      config.diff.structural = diff.structural
+    }
   }
 
   // Merge storage section

@@ -1,6 +1,8 @@
 # The Diff Difftastic Sees
 
-**Status**: Draft
+**Status**: In Progress
+
+**Not built**: the file header's marker; a context row's old side shows the new text; divider keys shared with git's rows; P2 and P3
 
 ## Description
 
