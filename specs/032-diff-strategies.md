@@ -2,7 +2,7 @@
 
 **Status**: Done — the spec has no P1; split view (P3) is built in the Solid migration ([100](./100-solid-migration.md)) on rows of its own rather than on `VimDiffView`
 
-**Not built**: difftastic as a span provider (P2).
+**Not built**: difftastic as a span provider (P2) — [120](./120-structural-diff.md) takes difftastic further, as the row model.
 
 ## Description
 
