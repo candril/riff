@@ -20,6 +20,7 @@ export interface CliArgs {
   help?: boolean
   version?: boolean
   demo?: boolean
+  render?: boolean
   // Ask which PR to open, even with changes to review (spec 112)
   open?: boolean
 }
@@ -129,6 +130,7 @@ export function parseArgs(
       target,
       type: "files",
       filesTarget: { path: target, directory: kind === "directory" },
+      ...(kind === "file" && args.includes("--render") ? { render: true } : {}),
     }
   }
 

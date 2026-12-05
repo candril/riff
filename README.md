@@ -32,9 +32,14 @@ riff HEAD~3             # the last three commits
 riff main..feature      # a branch comparison
 riff @-                 # a jj revset
 riff gh:facebook/react#1234
+riff specs/design.md     # read a file as source
+riff --render specs/design.md  # start with rendered markdown; gR toggles source
 ```
 
 Local and PR mode are the same app. Every motion, fold and comment key works in both; PR mode just has GitHub on the other end.
+
+`--render` applies only to a single markdown file (`.md`, `.markdown`, `.mdx`),
+not directories, PRs or revisions. Absolute paths work too.
 
 ### The diff reads like a buffer
 

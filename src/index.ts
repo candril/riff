@@ -85,6 +85,9 @@ const HELP_TEXT = `
     $ riff src/
     $ riff src/app.ts
 
+    \x1b[2m# Read a markdown file rendered immediately; gR returns to source\x1b[0m
+    $ riff --render specs/design.md
+
     \x1b[2m# Review PR from any repo\x1b[0m
     $ riff gh:facebook/react#1234
     $ riff https://github.com/facebook/react/pull/1234
@@ -96,6 +99,7 @@ const HELP_TEXT = `
 \x1b[1mOPTIONS\x1b[0m
     \x1b[33m-o, --open\x1b[0m                Ask for a PR to open: a link, 123, repo#123, repo/123 or owner/repo#123
     \x1b[33m--demo\x1b[0m                    Review a repository riff generates: no network, no gh
+    \x1b[33m--render\x1b[0m                  Open a single markdown file rendered (no effect on other targets)
     \x1b[33m-r, --revision <rev>\x1b[0m      Read <rev> as a revision, even where a path of that name exists
     \x1b[33m-h, --help\x1b[0m                Show this help message
     \x1b[33m-v, --version\x1b[0m             Show version number
@@ -486,6 +490,7 @@ async function main() {
       await createApp({
         mode: "local",
         filesTarget: args.filesTarget,
+        render: args.render,
         demo: args.demo,
       })
     } else {

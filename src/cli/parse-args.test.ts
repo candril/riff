@@ -44,6 +44,27 @@ describe("parseArgs", () => {
     })
   })
 
+  test("--render opens a single file, before or after its path, including absolute paths", () => {
+    const paths = fs({ "spec.md": "file", "/tmp/a spec.md": "file" })
+    for (const args of [["--render", "spec.md"], ["spec.md", "--render"], ["--render", "/tmp/a spec.md"]]) {
+      expect(parseArgs(args, paths)).toMatchObject({
+        type: "files",
+        render: true,
+        filesTarget: { directory: false },
+      })
+    }
+    expect(parseArgs(["spec.md"], paths)).not.toHaveProperty("render")
+  })
+
+  test("--render does not change directory, PR, revision or default targets", () => {
+    for (const target of [".", "123", "pr", "main"]) {
+      expect(parseArgs(["--render", target], fs({ ".": "directory" }))).not.toHaveProperty("render")
+    }
+    expect(parseArgs(["--render"], noPaths)).toEqual({ type: "local" })
+    expect(parseArgs(["--render", "-r", "spec.md"], fs({ "spec.md": "file" })).type).toBe("local")
+    expect(parseArgs(["--render", "--help"], noPaths).help).toBe(true)
+  })
+
   test("-r forces the revision where both a path and a bookmark exist", () => {
     const both = fs({ main: "directory" })
     expect(parseArgs(["-r", "main"], both)).toEqual({ target: "main", type: "local" })

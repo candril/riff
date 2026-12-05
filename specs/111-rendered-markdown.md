@@ -36,6 +36,12 @@ the chat already use.
 
 ### P1 - The rendered file
 
+- **`riff --render <file>`** opens a single markdown path (`.md`,
+  `.markdown`, `.mdx`) rendered from the first view, including absolute
+  paths. Only that file starts rendered; `gR` returns to source. Without
+  the flag the source opens as usual. The flag has no effect on directories,
+  non-markdown files, PRs or revision targets. Empty or unreadable files
+  keep their ordinary file-mode view.
 - **`gR` toggles a markdown file** (`.md`, `.markdown`, `.mdx`) between its
   diff and its rendered new version, in single-file and all-files mode,
   per file. The file header says "rendered". The toggle is remembered for

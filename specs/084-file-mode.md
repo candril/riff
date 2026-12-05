@@ -38,6 +38,9 @@ publish path could honour.
 - `riff src/app.ts` opens that file with the repository listed around it — a
   tree of one file is a tree you cannot leave. `riff src/` and `riff .` list
   what they scope and open the first file of it.
+- `riff --render specs/design.md` opens the named markdown file rendered
+  rather than as source ([111](./111-rendered-markdown.md)); `gR` toggles it
+  back.
 - The tree opens folded, except the path down to the open file. Eight hundred
   files listed flat is not a tree. Reaching a file — through the tree, the
   picker, anything — opens the path to it.

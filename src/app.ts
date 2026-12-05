@@ -60,6 +60,7 @@ import { createFileContentState } from "./features/file-content/state"
 import { createBlockFoldsState } from "./features/folds/block-folds-state"
 import { createFileFoldsState } from "./features/folds/file-folds-state"
 import { createRenderedMarkdownState } from "./features/rendered-markdown/state"
+import { openRenderedMarkdown } from "./features/rendered-markdown/startup"
 import { createNestedDiffState } from "./features/nested-diff/state"
 import { createStructuralDiffState } from "./features/structural-diff/state"
 import { captureAnchor, relocate } from "./features/refresh/position"
@@ -186,6 +187,7 @@ export interface AppOptions {
   target?: string
   // For file mode - the path riff was pointed at (spec 084)
   filesTarget?: FilesTarget
+  render?: boolean
   // For PR mode - pre-loaded data
   diff?: string
   comments?: Comment[]
@@ -218,11 +220,6 @@ export async function createApp(options: AppOptions = {}) {
     headSha: options.headSha,
   })
 
-  const { renderer, fileTreePanel, parses } = await initializeRenderer()
-  const treeHighlight = createTreeHighlightSync(fileTreePanel)
-
-  let stopFocusReporting: (() => void) | null = null
-
   // ===== MUTABLE STATE =====
   let state: AppState = initialState
   const toast = createToastState()
@@ -238,11 +235,17 @@ export async function createApp(options: AppOptions = {}) {
   const fileFolds = createFileFoldsState()
   fileFolds.collapse(initialFoldedFiles)
   const renderedMarkdown = createRenderedMarkdownState()
+  state = await openRenderedMarkdown(state, options.render === true && options.filesTarget?.directory === false, fileContent, renderedMarkdown)
+
+  const { renderer, fileTreePanel, parses } = await initializeRenderer()
+  const treeHighlight = createTreeHighlightSync(fileTreePanel)
+  let stopFocusReporting: (() => void) | null = null
+
   const nestedDiff = createNestedDiffState()
   const structuralDiff = createStructuralDiffState({ enabled: initialConfig.diff.structural, onLanded: () => render() })
   const chatColumnState = createChatColumnState()
   const commitDiffs = createCommitDiffsState()
-  let lineMapping: DiffLineMapping = buildLineMapping(initialState, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
+  let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
   // be spotted from the panel update every filter path already goes through.
   let mappedTreeFilter: string = initialState.treeFilter
@@ -335,7 +338,7 @@ export async function createApp(options: AppOptions = {}) {
    * read happens here rather than at startup so `riff .` is a list rather
    * than a thousand files off the disk.
    */
-  const fileModeRead = new Set<string>()
+  const fileModeRead = new Set<string>(renderedMarkdown.files())
   function requestFileModeContent(): void {
     if (!state.fileMode || state.selectedFileIndex === null) return
     const file = state.files[state.selectedFileIndex]
