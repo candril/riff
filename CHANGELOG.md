@@ -7,6 +7,44 @@ release, so write it before tagging.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-06
+
+### Added
+
+- **Structural diff (experimental)** — with `[diff] structural` set, riff draws each file
+  from difftastic's rows instead of git's: changed tokens coloured and bold as difftastic
+  shows them, a changed line's side told by its number's colour. A file difftastic gives up
+  on falls back to git's diff. `zd` (also in the palette) switches between the two.
+- **Nested diffs** — a `.diff` or `.patch` file in the change is read as the diff it holds:
+  its own markers tint the lines, the review's change sits in the gutter, and split view
+  pairs its two sides. An outer change that leaves the inner diff unchanged reads as
+  context. `gN` shows the plain diff again.
+- **The PR conversation in the thread panel** — the all-files thread panel opens with the
+  PR's conversation, bots left out. `Enter` on a thread jumps to its code, and the diff tints
+  the highlighted thread's lines.
+- **`riff --render <file.md>`** opens a markdown file already rendered.
+- **`riff recent`** lists the reviews riff has opened.
+- **`riff usage`** reports which commands and palette entries you use, counted in
+  `~/.riff/usage.json`.
+- **`Y` in the comments panel** copies the highlighted comment's body.
+- riff reports its status to Rex, so Rex shows riff's icon on the tab.
+
+### Changed
+
+- `Esc` in the diff or the overview closes the thread panel, then the chat column, even
+  when they don't have the focus.
+- After any PR action (review, comment, edit, merge, auto-merge, queue, ready/draft, branch
+  update) the info panel refetches over the next 30 seconds until GitHub's verdict settles,
+  so a fresh approval shows in the merge status without `gr`.
+- On a base with a merge queue, merge and auto-merge go through the queue.
+
+### Fixed
+
+- Resolving a thread that was published from riff now reaches GitHub.
+- A reply to a thread whose file has left the diff is saved, not dropped.
+- A removed line starting with `--` or `++` inside a hunk no longer disappears or is taken
+  for a file header.
+
 ## [0.4.0] — 2026-11-11
 
 ### Added
@@ -309,7 +347,8 @@ First release.
 - Prebuilt binaries for macOS (arm64, x64) and Linux (x64, arm64), a curl installer, a
   Homebrew formula and a Nix package via [candril/homebrew-tap](https://github.com/candril/homebrew-tap).
 
-[Unreleased]: https://github.com/candril/riff/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/candril/riff/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/candril/riff/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/candril/riff/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/candril/riff/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/candril/riff/compare/v0.1.0...v0.2.0
