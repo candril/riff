@@ -4,7 +4,8 @@ import type { Side } from "../diff-rows/rows"
 import { buildSegments, type Segment } from "../diff-rows/segments"
 import { colors, theme } from "../theme"
 import { isInnerChrome, tintType, wordType } from "../diff-rows/shown-type"
-import { outerChangeBar, outerChangeFg } from "./outer-change"
+import { lineNumberStyle } from "./line-number"
+import { outerChangeBar } from "./outer-change"
 import type { FlashMatch } from "../vim-diff/flash-state"
 import type { DiffLine } from "../vim-diff/types"
 import type { SplitEnv } from "./env"
@@ -76,6 +77,7 @@ export function Half(props: {
     return tintOf(line()) ?? (line() ? undefined : theme.mantle)
   }
   const inThread = createMemo(() => props.index !== undefined && env.threadLines().get(props.index) === props.side)
+  const numberStyle = createMemo(() => lineNumberStyle(line(), inThread(), props.active))
   const gutterBg = () => (lineSelected() ? theme.surface1 : inThread() ? colors.threadGutterBg : undefined)
   const width = () => env.panes()[props.side]
   const blameWidth = () => (props.index === undefined ? 0 : env.blameWidthOf(props.index))
@@ -122,7 +124,8 @@ export function Half(props: {
         <text
           wrapMode="none"
           flexShrink={0}
-          fg={outerChangeFg(line()) ?? (inThread() ? colors.threadLineNumber : theme.overlay0)}
+          fg={numberStyle().fg}
+          attributes={numberStyle().attributes}
           bg={gutterBg()}
         >
           {`${lineNumber(line()!, props.side).padStart(env.gutter())}${outerChangeBar(line())}`}

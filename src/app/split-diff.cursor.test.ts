@@ -4,7 +4,9 @@ import { diffFile } from "../diff-rows/fixtures"
 import { CURSOR_ADDITION_BG, CURSOR_LINE_BG } from "../diff-rows/line-colors"
 import { contentOrigin, gutterWidth, paneWidths } from "../split-view/layout"
 import { createInitialState, type AppState } from "../state"
-import { bgAt, ints } from "../testing/split-frame"
+import { TextAttributes } from "@opentui/core"
+import { attributesAt } from "../testing/frame"
+import { bgAt, fgAt, ints } from "../testing/split-frame"
 import { theme } from "../theme"
 import { createCursorState } from "../vim-diff/cursor-state"
 import { FileParses } from "../vim-diff/file-parses"
@@ -121,6 +123,19 @@ test("the help open over split hands the island an unfocused view, so no block i
 
   toggleHelp()
   expect(bgAt(await spans(), blockX, row)).toEqual(ints(theme.rosewater))
+})
+
+test("the cursor's half has its number in bold lavender; the half beside it and the row below keep the dim number", async () => {
+  const { line, codeX, moveTo, spans } = await mount()
+  moveTo(line("kept"))
+  const drawn = await spans()
+  const rightNumber = codeX - 2
+  const leftNumber = rightNumber - RIGHT_X
+  expect(fgAt(drawn, rightNumber, 2)).toEqual(ints(theme.lavender))
+  expect(attributesAt(drawn, rightNumber, 2)! & TextAttributes.BOLD).toBe(TextAttributes.BOLD)
+  expect(fgAt(drawn, leftNumber, 2)).toEqual(ints(theme.overlay0))
+  expect(fgAt(drawn, leftNumber, 3)).toEqual(ints(theme.overlay0))
+  expect(attributesAt(drawn, leftNumber, 3)! & TextAttributes.BOLD).toBe(0)
 })
 
 // tenor decided the same: motions move by rows, and only flash or a search names a pane to switch to.

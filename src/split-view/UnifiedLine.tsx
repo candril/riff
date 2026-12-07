@@ -8,7 +8,8 @@ import type { FlashMatch } from "../vim-diff/flash-state"
 import type { DiffLine, DiffLineType } from "../vim-diff/types"
 import { SegmentTexts, sameSpan } from "./Half"
 import { isInnerChrome, tintType, wordType } from "../diff-rows/shown-type"
-import { OUTER_CHANGE_BAR, outerChangeBarFg, outerChangeFg } from "./outer-change"
+import { lineNumberStyle } from "./line-number"
+import { OUTER_CHANGE_BAR, outerChangeBarFg } from "./outer-change"
 import { SIGN_CELLS } from "./layout"
 import { charSelectionOn, inLineSelection, type SearchHit } from "./overlays"
 import type { UnifiedEnv } from "./unified-env"
@@ -87,6 +88,7 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
   const inThread = createMemo(() => env.threadLines().has(props.index))
   const lineColors = createMemo(() => unifiedLineColors(tintType(props.line) ?? props.line.type, selected(), props.atCursor))
   const colors = createMemo(() => (inThread() ? { ...lineColors(), gutter: themeColors.threadGutterBg } : lineColors()))
+  const numberStyle = createMemo(() => lineNumberStyle(props.line, inThread(), props.atCursor))
   const origin = () => env.originOf(props.index)
   const blameWidth = () => env.blameWidthOf(props.index)
   const sign = () => env.signs().get(props.index)
@@ -190,7 +192,8 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
               <text
                 wrapMode="none"
                 flexShrink={0}
-                fg={outerChangeFg(props.line) ?? (inThread() ? themeColors.threadLineNumber : theme.overlay0)}
+                fg={numberStyle().fg}
+                attributes={numberStyle().attributes}
                 bg={colors().gutter}
               >
                 {(continuation ? "" : lineNumber(props.line)).padStart(origin() - SIGN_CELLS - blameWidth() - 1)}
