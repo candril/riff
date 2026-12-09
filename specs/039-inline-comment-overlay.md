@@ -88,17 +88,6 @@ spec 010; that panel is retired.
   what comes next; `x` on a thread the shelf lists brings it back among the
   open ones, and the highlight goes with it. Shelves close when the panel
   does, and `H` hides them with everything else that is closed.
-- **The highlighted thread shows the code it is on**, between its first
-  row and its comments: the last rows of the hunk stored with its first
-  comment, one for a comment on a line and up to three for one on a block,
-  each with its line number and `+`/`-` in the diff's colours, on `base`
-  ([106](./106-borderless-ui.md)) and cut at the panel's edge rather than
-  wrapped. A thread with no stored hunk shows none; `c` still opens the
-  whole hunk ([060](./060-code-under-an-outdated-comment.md)). The thread's
-  line number is lavender and bold, as the diff's cursor line number is.
-  The highlighted thread is the one the highlight is in, or the one
-  answered or edited while the composer is open; while a new comment is
-  written there is none.
 - **A reply's composer says what it answers**: its label names the thread
   by who started it and where, `↳ alice's thread · greet.ts:10` (`your
   thread` for one written here), over one row quoting the thread's last

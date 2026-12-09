@@ -1,4 +1,3 @@
-import { anchoredLines } from "../features/inline-comment-overlay/hunk"
 import type { Comment } from "../types"
 import { panelItems, panelStops, type PanelItem, type ThreadFolds } from "../utils/threads"
 import {
@@ -67,12 +66,11 @@ export function pickVisibleItems(
   displayOrder: Comment[],
   highlightedIndex: number,
   windowSize: number,
-  budget: ThreadRowBudget,
-  codeShown: boolean
+  budget: ThreadRowBudget
 ): ThreadPanelWindow {
   const highlightedId = displayOrder[highlightedIndex]?.id
   const highlightedItemIdx = highlightedId ? items.findIndex((item) => holds(item, highlightedId)) : 0
-  const start = Math.max(0, highlightedItemIdx - leadAbove(items, highlightedItemIdx, budget, codeShown))
+  const start = Math.max(0, highlightedItemIdx - leadAbove(items, highlightedItemIdx, budget))
   const end = Math.min(items.length, start + windowSize)
   return {
     items: items.slice(start, end),
@@ -81,30 +79,22 @@ export function pickVisibleItems(
   }
 }
 
-/**
- * The rows each item of a stack takes, what leads it included, guessed
- * where a body wraps. The thread at `codeItemIdx` also draws the code it is
- * on; -1 when none does.
- */
-export function estimatedItemRows(items: readonly PanelItem[], codeItemIdx: number, budget: ThreadRowBudget): number[] {
+function leadAbove(items: PanelItem[], highlightedItemIdx: number, budget: ThreadRowBudget): number {
+  if (budget.viewportRows <= 0) return WINDOW_LEAD
   const leads = threadLeads(items.map(stackItem), budget.grouped)
-  return items.map((item, index) => {
+  const rowsOf = (index: number) => {
+    const item = items[index]!
     const own = item.kind === "shelf"
       ? FOLDED_THREAD_ROWS
-      : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth) +
-        (index === codeItemIdx ? anchoredLines(item.thread.comments[0]!).length : 0)
+      : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth)
     return leadRows(leads[index]!) + own
-  })
-}
-
-function leadAbove(items: PanelItem[], highlightedItemIdx: number, budget: ThreadRowBudget, codeShown: boolean): number {
-  if (budget.viewportRows <= 0) return WINDOW_LEAD
-  const itemRows = estimatedItemRows(items, codeShown ? highlightedItemIdx : -1, budget)
-  const room = Math.max(Math.floor(budget.viewportRows / 3), budget.viewportRows - (itemRows[highlightedItemIdx] ?? 0))
+  }
+  const highlightedRows = items[highlightedItemIdx] ? rowsOf(highlightedItemIdx) : 0
+  const room = Math.max(Math.floor(budget.viewportRows / 3), budget.viewportRows - highlightedRows)
   let lead = 0
   let rows = 0
   while (lead < WINDOW_LEAD && highlightedItemIdx - lead - 1 >= 0) {
-    rows += itemRows[highlightedItemIdx - lead - 1]!
+    rows += rowsOf(highlightedItemIdx - lead - 1)
     if (rows > room) break
     lead++
   }
@@ -115,21 +105,17 @@ function leadAbove(items: PanelItem[], highlightedItemIdx: number, budget: Threa
  * The panel's items, the entries j/k step through, and the window of items
  * drawn. `getInlineCommentOverlayDisplayOrder` builds the same entries from
  * the same `panelItems`, so j/k indices align with what is drawn.
- * `codeShown` says the highlighted thread draws the code it is on, which
- * it does but while a new comment is written, when no thread is the
- * reader's.
  */
 export function windowThreads(
   comments: Comment[],
   folds: ThreadFolds,
   highlightedIndex: number,
   expanded: boolean,
-  budget: ThreadRowBudget,
-  codeShown = true
+  budget: ThreadRowBudget
 ) {
   const items = panelItems(comments, folds)
   const displayOrder = panelStops(items)
-  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget, codeShown)
+  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget)
   return { displayOrder, window, items }
 }
 

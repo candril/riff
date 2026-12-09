@@ -193,9 +193,7 @@ current file — or the one you opened — as a conversation:
 author, age, resolution state, replies, reactions. Each thread is headed by one row that says where
 it is, its state (`●` open, `✓` resolved, `⊘` outdated, `◌` not yet on GitHub), who started it and
 how long ago it was last written to. With every file in view the threads are grouped under their
-file's path, which counts the open and the resolved ones. The thread you are on also shows the
-line it is anchored to — up to three for a range — under its first row, coloured as the diff
-colours it, so what the comment is about is in view even when the diff has scrolled past it.
+file's path, which counts the open and the resolved ones.
 
 The panel's header counts the threads still open and the resolved ones. Its last row names the
 keys that fit and ends with `g? more`, which draws the rest.

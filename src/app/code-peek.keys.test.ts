@@ -14,9 +14,8 @@ afterEach(async () => {
   app = null
 })
 
-// Only in the stored hunk, never in the diff, and above the one row of it the
-// panel draws under the thread, so it is on screen only while the peek is.
-const PEEKED_CODE = "// what the reviewer saw"
+// Only in the stored hunk, never in the diff, so it is on screen only while the peek is.
+const PEEKED_CODE = "return 'what the reviewer saw'"
 
 const COMMENTED: Comment = {
   id: "c1",
@@ -26,7 +25,7 @@ const COMMENTED: Comment = {
   body: "Why the change?",
   createdAt: "2026-01-01T00:00:00Z",
   status: "local",
-  diffHunk: `@@ -1,3 +1,3 @@\n ${PEEKED_CODE}\n-  return "hi"\n+  return "hello"`,
+  diffHunk: `@@ -1,3 +1,3 @@\n export function greet() {\n-  ${PEEKED_CODE}`,
 }
 
 /** riff on a commented line, its thread panel opened by Enter and focused, the peek not yet up. */

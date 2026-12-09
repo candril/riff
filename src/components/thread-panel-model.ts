@@ -11,7 +11,6 @@ import { stackItem, windowThreads } from "./thread-panel-window"
 import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { displayAuthor } from "./display-author"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
-import { anchoredLines } from "../features/inline-comment-overlay/hunk"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 
@@ -147,21 +146,12 @@ export interface ThreadHeaderModel {
   label: string | null
   /** `:10`, or `:10-14` for a range; null on a conversation entry. */
   line: string | null
-  /** The highlight is in this thread: its line is drawn as the diff draws its cursor line's number. */
-  lit: boolean
   author: string
   /** `+2` for the replies; null without any. */
   replies: string | null
   preview: string | null
   age: string | null
   unseen: boolean
-}
-
-/** The code the highlighted thread is on, drawn under its first row. */
-export interface ThreadCodeModel {
-  /** The columns the line numbers are right-aligned in. */
-  numberWidth: number
-  lines: { number: string; sign: "+" | "-" | " "; text: string }[]
 }
 
 export interface ThreadCommentModel {
@@ -190,8 +180,6 @@ export interface ThreadModel {
   /** Set on the first thread of a file's group. */
   file: FileHeaderModel | null
   header: ThreadHeaderModel
-  /** Only on the thread the highlight is in, and only where its code was stored. */
-  code: ThreadCodeModel | null
   /** Empty while the thread is collapsed. */
   comments: ThreadCommentModel[]
 }
@@ -221,19 +209,12 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     { toggledThreadIds: input.expandedThreadIds, openShelves: input.openShelves },
     input.highlightedIndex,
     input.expanded,
-    { textWidth, viewportRows: input.viewportRows, grouped },
-    mode !== "compose" || input.replyTarget !== null
+    { textWidth, viewportRows: input.viewportRows, grouped }
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
   const all = groupIntoThreads(comments)
   const writing = writingIn(input)
-  // The thread the reader is on: the one written in while the composer is open, else the highlight's.
-  const currentRootId = writing
-    ? writing.rootId
-    : highlighted && !highlighted.shelf && !highlighted.conversation
-      ? threadRootId(comments, highlighted.id)
-      : null
   const leads = threadLeads(window.items.map(stackItem), grouped)
   const threads = window.items.map((item, i) => {
     const lead = leads[i]!
@@ -243,7 +224,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     const highlightedId = isComposing ? undefined : highlighted?.id
     return item.kind === "shelf"
       ? shelfModel(item, input, highlightedId, led)
-      : threadModel(item, input, highlightedId, led, writing, item.thread.id === currentRootId)
+      : threadModel(item, input, highlightedId, led, writing)
   })
 
   return {
@@ -299,20 +280,9 @@ function threadCounts(threads: readonly Thread[]): string {
   return resolved > 0 ? `${open} · ${resolved} resolved` : open
 }
 
-/** How many of the stack's children a thread takes: its file's header, its own first row, its code and its comments. */
+/** How many of the stack's rows a thread takes: its file's header, its own first row and its comments. */
 export function threadRowCount(thread: ThreadModel): number {
-  return (thread.file ? 1 : 0) + 1 + (thread.code ? 1 : 0) + thread.comments.length
-}
-
-function codeModel(root: Comment): ThreadCodeModel | null {
-  const lines = anchoredLines(root)
-  if (lines.length === 0) return null
-  const numbers = lines.map((line) => (line.number === null ? "" : String(line.number)))
-  return {
-    numberWidth: Math.max(...numbers.map((number) => number.length)),
-    // A tab has no width of its own in a cell grid.
-    lines: lines.map((line, i) => ({ number: numbers[i]!, sign: line.sign, text: line.text.replaceAll("\t", "  ") })),
-  }
+  return (thread.file ? 1 : 0) + 1 + thread.comments.length
 }
 
 function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLead, textWidth: number): FileHeaderModel {
@@ -416,14 +386,12 @@ function shelfModel(
       glyph: null,
       label: null,
       line: null,
-      lit: false,
       author: "",
       replies: null,
       preview: null,
       age: null,
       unseen: shelf.threads.some((thread) => thread.comments.some((comment) => input.unseenIds.has(comment.id))),
     },
-    code: null,
     comments: [],
   }
 }
@@ -433,8 +401,7 @@ function threadModel(
   input: ThreadPanelInput & { now: number },
   highlightedId: string | undefined,
   lead: { file: FileHeaderModel | null; gap: 0 | 1; textWidth: number },
-  writing: Writing | null,
-  current: boolean
+  writing: Writing | null
 ): ThreadModel {
   const root = thread.comments[0]!
   const last = thread.comments[thread.comments.length - 1]!
@@ -479,14 +446,12 @@ function threadModel(
       glyph,
       label,
       line,
-      lit: current,
       author,
       replies,
       preview: collapsed ? fitText(previewOf(root), lead.textWidth - taken) : null,
       age: collapsed || replying ? null : formatTimeAgo(last.createdAt, input.now),
       unseen,
     },
-    code: current && !root.conversation ? codeModel(root) : null,
     comments: collapsed
       ? []
       : thread.comments.map((comment, i) =>
