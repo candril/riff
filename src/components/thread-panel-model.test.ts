@@ -490,15 +490,17 @@ describe("the thread panel while a reply is written", () => {
     expect(byKey(folded, "t1").row).toMatchObject({ highlighted: true, caret: "▸ ", dim: false })
   })
 
-  test("a new comment is in no thread: all of them are dimmed and nothing is highlighted", () => {
+  test("a new comment is in no thread: none is dimmed, and the highlight stays where it was", () => {
     const m = replying({ replyTarget: null })
     expect(m.composer!.quote).toBeNull()
     expect(m.header.right).toBe("Composing")
-    expect(m.threads.flatMap((t) => t.comments.map((c) => [c.dim, c.highlighted]))).toEqual([
-      [true, false],
-      [true, false],
-      [true, false],
+    expect(m.threads.flatMap((t) => t.comments.map((c) => [c.key, c.dim, c.highlighted]))).toEqual([
+      ["t1", false, false],
+      ["t2", false, true],
+      ["u1", false, false],
     ])
+    const reading = replying({ mode: "view", replyTarget: null })
+    expect(m.threads).toEqual(reading.threads)
   })
 
   test("an edit keeps its comment highlighted in its thread, and dims the others", () => {

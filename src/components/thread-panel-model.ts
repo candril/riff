@@ -213,8 +213,8 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     const lead = leads[i]!
     const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth) : null
     const led = { file, gap: lead.gap, textWidth, gutter: gutters.get(stackItem(item).filename) ?? 0 }
-    // Nothing in the list is the highlight's while the composer has the keys.
-    const highlightedId = isComposing ? undefined : highlighted?.id
+    // While a thread is written in, the mark is on what is written, not on where the highlight was left.
+    const highlightedId = writing ? undefined : highlighted?.id
     return item.kind === "shelf"
       ? shelfModel(item, input, highlightedId, led)
       : threadModel(item, input, highlightedId, led, writing)
@@ -324,22 +324,21 @@ function previewOf(comment: Comment): string {
 }
 
 /**
- * What the composer is written in, while it is open: the thread a reply
- * answers or an edited comment sits in, which keeps its colours while the
- * rest of the panel is dimmed. A new comment is in none of them.
+ * The thread the composer is written in, while it is open on one: the
+ * thread a reply answers or an edited comment sits in, which keeps its
+ * shades while the rest of the panel is dimmed. A new comment is written
+ * in no thread, so it dims none and the list stays as it was.
  */
 interface Writing {
-  rootId: string | null
+  rootId: string
   /** The thread is being answered, so it is the thread that is marked, not one comment of it. */
   replying: boolean
 }
 
 function writingIn(input: ThreadPanelInput): Writing | null {
-  if (input.mode === "compose") return { rootId: input.replyTarget?.root.id ?? null, replying: input.replyTarget !== null }
-  if (input.mode === "edit") {
-    return { rootId: input.editingId ? threadRootId(input.comments, input.editingId) : null, replying: false }
-  }
-  return null
+  if (input.mode === "compose") return input.replyTarget ? { rootId: input.replyTarget.root.id, replying: true } : null
+  const edited = input.mode === "edit" && input.editingId ? threadRootId(input.comments, input.editingId) : null
+  return edited === null ? null : { rootId: edited, replying: false }
 }
 
 function shelfModel(

@@ -112,10 +112,12 @@ spec 010; that panel is retired.
   comment, cut at the composer's edge; the panel's header reads `Replying`.
   A reply joins the thread whichever of its comments `r` was pressed on, so
   while it is written the thread is what is marked: every row of it is on
-  `surface0`, with the caret once on its first comment. While anything is
-  written, every thread it is not written in is dimmed to `overlay0`,
-  bodies included: all but the answered thread for a reply, all but the
-  edited comment's thread for an edit, every thread for a new comment.
+  `surface0`, with the caret once on its first comment. While a reply or
+  an edit is written, every thread it is not written in is dimmed to
+  `overlay0`, bodies included: all but the answered thread for a reply,
+  all but the edited comment's thread for an edit. A new comment is
+  written in no thread: it dims none, and the list stays as it was, the
+  highlight included.
 - **One rhythm.** One blank row parts two threads, and a file's header
   from its first thread; two part a file's header from the file above, so
   a header reads with what is under it. None parts the comments of one

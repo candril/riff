@@ -659,6 +659,18 @@ describe("the thread panel while a reply is written", () => {
     expect(fgOf(rows, spans, "body of t1")).toEqual(ints(theme.text))
   })
 
+  test("a new comment dims nothing and leaves the highlight where it was", async () => {
+    const composing = await mountPanel({ ...replying, replyTarget: null })
+    const reading = await mountPanel({ ...replying, mode: "view", replyTarget: null })
+    const threads = (rows: string[]) => rows.slice(1, rowWith(rows, "body of u1") + 1)
+    expect(threads(composing.rows)).toEqual(threads(reading.rows))
+    for (const text of [":20 ", "carol", "body of u1", "▸"]) {
+      expect(fgOf(composing.rows, composing.spans, text)).toEqual(fgOf(reading.rows, reading.spans, text))
+    }
+    const highlighted = rowWith(composing.rows, "bob")
+    expect(bgAt(composing.spans, composing.rows[highlighted]!.indexOf("bob"), highlighted)).toEqual(ints(theme.surface0))
+  })
+
   test("dims the other threads to overlay0, what they say included", async () => {
     const { rows, spans } = await mountPanel(replying)
     const from = rowWith(rows, ":20  carol")
