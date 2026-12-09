@@ -144,7 +144,7 @@ describe("the composer and its pickers", () => {
     }
 
     const view = await step({})
-    expect(view).toContain("4 comments")
+    expect(view).toContain("2 open · 1 resolved")
     expect(view).toContain("j/k nav")
     expect(view).not.toContain("New thread @")
 
@@ -322,7 +322,7 @@ test("a panel hidden by a close shows the new model, not the last one, when it o
   expect(island.host.visible).toBe(false)
   island.update(input(64, { comments: COMMENTS.slice(3) }))
   const { frame } = await draw(setup)
-  expect(frame).toContain("1 comment")
+  expect(frame).toContain("1 open")
   expect(frame).not.toContain("Fixed in the next commit")
 })
 

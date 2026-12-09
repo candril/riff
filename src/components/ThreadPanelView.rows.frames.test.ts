@@ -9,7 +9,7 @@ import type { Comment } from "../types"
 
 const WIDTH = 64
 const HEIGHT = 34
-// The full focused hint set runs past any panel the diff leaves room for; a wide one keeps it whole.
+// The full focused hint set runs past any panel the diff leaves room for; a wide one shows all of it.
 const WIDE = 160
 
 type Spans = ReturnType<TestRendererSetup["captureSpans"]>
@@ -93,6 +93,8 @@ function fgOf(rows: string[], spans: Spans, text: string, from = 0) {
 }
 
 const hintRow = (rows: string[]) => rows[rows.length - 1]!.trim()
+/** The shelf's row, which the header's count of resolved threads is not. */
+const shelfRow = (rows: string[]) => rows.findIndex((row, y) => y > 0 && /✓ \d+ resolved/.test(row))
 
 describe("the thread panel's expanded thread", () => {
   const thread = [
@@ -285,7 +287,7 @@ describe("the thread panel's shelf of resolved threads", () => {
 
   test("is one row under the file's open threads, which says how many it holds and nothing of them", async () => {
     const { rows, spans } = await mountPanel({ comments })
-    const shelf = rowWith(rows, "resolved")
+    const shelf = shelfRow(rows)
     expect(rows[shelf]!.slice(3)).toBe("▸ ✓ 2 resolved")
     expect(rows[shelf - 1]!.trim()).toBe("")
     expect(rows[shelf - 2]).toContain("body of c1")
@@ -298,14 +300,14 @@ describe("the thread panel's shelf of resolved threads", () => {
 
   test("is surface0 with its marker in blue while highlighted", async () => {
     const { rows, spans } = await mountPanel({ comments, highlightedIndex: 1 })
-    const shelf = rowWith(rows, "resolved")
+    const shelf = shelfRow(rows)
     expect(fgAt(spans, 3, shelf)).toEqual(ints(theme.blue))
     expect(bgAt(spans, rows[shelf]!.indexOf("resolved"), shelf)).toEqual(ints(theme.surface0))
   })
 
   test("opens to its threads, a row each with no blank row between them", async () => {
     const { rows } = await mountPanel({ comments, openShelves })
-    const shelf = rowWith(rows, "resolved")
+    const shelf = shelfRow(rows)
     expect(rows.slice(shelf, shelf + 3).map((row) => row.slice(3))).toEqual([
       "▾ ✓ 2 resolved",
       "  ✓ greet.ts:1  @alice  body of a1",
@@ -315,7 +317,7 @@ describe("the thread panel's shelf of resolved threads", () => {
 
   test("parts a thread opened on it from the rows around by a blank row", async () => {
     const { rows } = await mountPanel({ comments, openShelves, expandedThreadIds: new Set(["a1"]) })
-    const shelf = rowWith(rows, "resolved")
+    const shelf = shelfRow(rows)
     expect(rows.slice(shelf, shelf + 7).map((row) => row.slice(3).replace(/\s+5m$/, ""))).toEqual([
       "▾ ✓ 2 resolved",
       "",
@@ -329,7 +331,7 @@ describe("the thread panel's shelf of resolved threads", () => {
 
   test("marks something unseen on it at its right edge", async () => {
     const { rows } = await mountPanel({ comments, unseenIds: new Set(["b1"]) })
-    expect(rows[rowWith(rows, "resolved")]).toMatch(/✓ 2 resolved\s+●$/)
+    expect(rows[shelfRow(rows)]).toMatch(/✓ 2 resolved\s+●$/)
   })
 
   test("comes under its own file's header and threads when the panel shows all files", async () => {
@@ -362,7 +364,7 @@ describe("the thread panel's flash labels", () => {
     expect(rows[reply]!.slice(5)).toMatch(/^f @bob/)
     expect(fgAt(spans, 5, reply)).toEqual(ints(colors.flashLabel))
 
-    const shelf = rowWith(rows, "resolved")
+    const shelf = shelfRow(rows)
     expect(rows[shelf]!.slice(3)).toBe("j ✓ 1 resolved")
     expect(fgAt(spans, 3, shelf)).toEqual(ints(colors.flashLabel))
 
@@ -376,21 +378,21 @@ describe("the thread panel's flash labels", () => {
 })
 
 describe("the thread panel's header", () => {
-  test("names the file and counts its comments", async () => {
-    const one = await mountPanel({ comments: [comment("a1", 1)] })
-    expect(one.rows[0]!.trim()).toMatch(/^greet\.ts\s+1 comment$/)
-    expect(fgAt(one.spans, one.rows[0]!.indexOf("1 comment"), 0)).toEqual(ints(theme.overlay0))
+  test("names the file and counts its open and its resolved threads", async () => {
+    const one = await mountPanel({ comments: [comment("a1", 1), comment("a2", 1, { inReplyTo: "a1" })] })
+    expect(one.rows[0]!.trim()).toMatch(/^greet\.ts\s+1 open$/)
+    expect(fgAt(one.spans, one.rows[0]!.indexOf("1 open"), 0)).toEqual(ints(theme.overlay0))
 
-    const two = await mountPanel({ comments: [comment("a1", 1), comment("b1", 2)] })
-    expect(two.rows[0]!.trim()).toMatch(/^greet\.ts\s+2 comments$/)
+    const mixed = await mountPanel({ comments: [comment("a1", 1), comment("b1", 2), comment("c1", 3, { isThreadResolved: true })] })
+    expect(mixed.rows[0]!.trim()).toMatch(/^greet\.ts\s+2 open · 1 resolved$/)
 
     const none = await mountPanel({ comments: [] })
-    expect(none.rows[0]!.trim()).toMatch(/^greet\.ts\s+0 comments$/)
+    expect(none.rows[0]!.trim()).toMatch(/^greet\.ts\s+0 open$/)
   })
 
   test("keeps an accepted filter beside the name", async () => {
     const { rows } = await mountPanel({ comments: [comment("a1", 1)], filter: "nit" })
-    expect(rows[0]!.trim()).toMatch(/^greet\.ts {2}\/nit\s+1 comment$/)
+    expect(rows[0]!.trim()).toMatch(/^greet\.ts {2}\/nit\s+1 open$/)
   })
 
   test("says Composing or Editing in place of the count", async () => {
@@ -415,18 +417,18 @@ describe("the thread panel's key hints", () => {
 
   test("offer a new comment and the way out on an empty panel", async () => {
     const { rows } = await mountPanel({ focused: true }, WIDE)
-    expect(hintRow(rows)).toBe("n new  Ctrl-h diff  Ctrl-e expand  q close")
+    expect(hintRow(rows)).toBe("n new  Ctrl-h diff  Ctrl-e expand  q close  g? more")
   })
 
   test("offer resuming a draft", async () => {
     const { rows } = await mountPanel({ focused: true, draft: "half a thought" }, WIDE)
-    expect(hintRow(rows)).toBe("n draft  Ctrl-h diff  Ctrl-e expand  q close")
+    expect(hintRow(rows)).toBe("n draft  Ctrl-h diff  Ctrl-e expand  q close  g? more")
   })
 
   test("offer the thread keys, with code and image only when the highlighted comment has them", async () => {
     const bare = await mountPanel({ focused: true, comments: [plain] }, WIDE)
     expect(hintRow(bare.rows)).toBe(
-      "n new  j/k nav  za fold  r reply  e edit  d del  x resolve  o open  Ctrl-h diff  Ctrl-e expand  q close"
+      "n new  j/k nav  za fold  r reply  e edit  d del  x resolve  o open  Ctrl-h diff  Ctrl-e expand  q close  g? more"
     )
 
     const rich = await mountPanel(
@@ -437,8 +439,16 @@ describe("the thread panel's key hints", () => {
       WIDE
     )
     expect(hintRow(rich.rows)).toBe(
-      "n new  j/k nav  za fold  r reply  e edit  d del  x resolve  o open  c code  O image  Ctrl-h diff  Ctrl-e expand  q close"
+      "n new  j/k nav  za fold  r reply  e edit  d del  x resolve  o open  c code  O image  Ctrl-h diff  Ctrl-e expand  q close  g? more"
     )
+  })
+
+  test("cut no hint short on a panel too narrow for them all: whole hints, then where the rest are", async () => {
+    const { rows, spans } = await mountPanel({ focused: true, comments: [plain] }, 48)
+    const y = rows.length - 1
+    expect(rows[y]!.slice(2)).toBe("n new  j/k nav  za fold  r reply  g? more")
+    expect(fgAt(spans, rows[y]!.indexOf("g?"), y)).toEqual(ints(theme.yellow))
+    expect(fgAt(spans, rows[y]!.indexOf("more"), y)).toEqual(ints(theme.subtext0))
   })
 
   test("offer submit only in a PR, on a local or edited comment", async () => {

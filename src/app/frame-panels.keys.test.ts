@@ -50,7 +50,7 @@ test("Ctrl-t draws the thread panel and q takes it away; a and d draw the feed a
   ctrl(app, "t")
   expect(app.ctx.threadPanel.host.visible).toBe(true)
   let drawn = await app.frame()
-  expect(drawn).toMatch(/all files\s+1 comment/)
+  expect(drawn).toMatch(/all files\s+1 open/)
   expect(drawn).toContain("say hello to the reader")
 
   await app.setup.mockInput.typeText("q")

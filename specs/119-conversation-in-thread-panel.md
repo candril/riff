@@ -33,8 +33,9 @@ out: their comments are deploy notices and reports, not conversation.
   `PR comment`, or `review · approved`, `changes requested`, `commented` or
   `dismissed`, in place of a file and line.
 - They are panel entries like any other: `j`/`k`, `gg`/`G`, `Ctrl-d`/`Ctrl-u`,
-  flash, `/` and the count in the header take them in; `H` keeps them, as
-  none is resolved or outdated.
+  flash and `/` take them in; `H` keeps them, as none is resolved or
+  outdated. The header counts open and resolved threads, which they are
+  not, so it counts them only where the panel holds nothing else.
 - Moving onto one leaves the diff where it is, and the diff lights no
   line for it.
 - `Enter` on one opens the PR overview on it, as a link to it does (spec 115).

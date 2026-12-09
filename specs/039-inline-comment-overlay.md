@@ -39,6 +39,13 @@ spec 010; that panel is retired.
   composing, the panel's hint row is not drawn and its row goes to the
   threads; in view mode the hint row stays, at the panel's foot whether
   the panel has threads or none.
+- **The hint row never cuts a hint short.** A focused panel has more keys
+  than its row holds, so the row shows the hints that fit whole, in their
+  order, and ends with `g? more`; at 48 columns that is `n new  j/k nav
+  za fold  r reply  g? more`.
+- **The header counts threads, not comments**: `2 open · 3 resolved`, the
+  resolved part left out when there are none. The PR's conversation is in
+  neither count; a panel holding only that counts its comments.
 - **The composer sits at the panel's foot**, even with no threads, so its
   mention or emoji picker opens above it inside the panel. Where the panel
   is too short for the whole list, the picker shows the rows around its

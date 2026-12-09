@@ -2,10 +2,52 @@ import type { Comment } from "../types"
 import { extractCommentImages } from "../utils/comment-images"
 import { commentHunk } from "../features/inline-comment-overlay/hunk"
 import type { ThreadPanelInput } from "./thread-panel-model"
+import { PANEL_PADDING_X } from "./thread-rows-estimate"
 
 export type Hint = readonly [string, string]
 
+/**
+ * Where the rest of the panel's keys are listed: the hint a focused panel's
+ * row always ends with. Made afresh for each model: the island's store
+ * reconciles into the hints it holds, and would write the next row's hints
+ * into one shared by every model.
+ */
+const more = (): Hint => ["g?", "more"]
+const HINT_GAP = 2
+/** The hint row's own inset, a column either side (`ThreadPanelView.tsx`). */
+const HINT_ROW_PADDING_X = 1
+
+const hintWidth = ([key, label]: Hint) => Bun.stringWidth(key) + 1 + Bun.stringWidth(label)
+
+/**
+ * The hints that fit `room` columns whole, in their order, which is how
+ * much each matters here. A focused panel has more keys than any row holds,
+ * so its row gives up hints from the end rather than cut one mid-word, and
+ * always ends by saying where the rest are.
+ */
+export function fitHints(hints: readonly Hint[], room: number): Hint[] {
+  const fitted: Hint[] = []
+  let width = hintWidth(more())
+  for (const hint of hints) {
+    width += hintWidth(hint) + HINT_GAP
+    if (width > room) break
+    fitted.push(hint)
+  }
+  return [...fitted, more()]
+}
+
+/** The key hints for a panel `input.width` columns wide. */
 export function threadPanelHints(
+  input: Pick<ThreadPanelInput, "comments" | "focused" | "appMode" | "draft" | "openShelves" | "width">,
+  highlighted: Comment | undefined
+): Hint[] {
+  const hints = hintsFor(input, highlighted)
+  // Unfocused, the two hints are all the panel's keys there are.
+  if (!input.focused) return hints
+  return fitHints(hints, input.width - 2 * (PANEL_PADDING_X + HINT_ROW_PADDING_X))
+}
+
+function hintsFor(
   input: Pick<ThreadPanelInput, "comments" | "focused" | "appMode" | "draft" | "openShelves">,
   highlighted: Comment | undefined
 ): Hint[] {

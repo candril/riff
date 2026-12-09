@@ -169,9 +169,10 @@ describe("H in the thread panel", () => {
     expect(filtered).not.toContain("about code since moved")
     // The resolved thread is behind its shelf's row; neither that nor the outdated thread is drawn.
     expect(before).toContain("▸ ✓ 1 resolved")
+    expect(before).toContain("3 open · 1 resolved")
     expect(filtered).not.toContain("resolved")
     expect(filtered).not.toContain("greet.ts:5")
-    expect(filtered).toContain("3 comments")
+    expect(filtered).toMatch(/2 hidden\s+2 open\n/)
 
     await mounted.setup.mockInput.typeText("H")
     expect(mounted.ctx.getState().threadPanelOpenOnly).toBe(false)
@@ -201,10 +202,10 @@ describe("H in the thread panel", () => {
     await mounted.setup.mockInput.typeText("H")
     const header = async () => {
       const lines = (await mounted.frame()).split("\n")
-      return lines.find((line) => line.includes("greet.ts  ") && line.includes("comments"))!
+      return lines.find((line) => line.includes("greet.ts  ") && line.trimEnd().endsWith(" open"))!
     }
     expect(await header()).toContain("open only · 2 hidden")
-    expect((await header()).trimEnd().endsWith("3 comments")).toBe(true)
+    expect((await header()).trimEnd().endsWith("2 open")).toBe(true)
 
     // An accepted `/` filter widens the label until the note no longer fits.
     const s = mounted.ctx.getState()
@@ -212,7 +213,7 @@ describe("H in the thread panel", () => {
     const narrow = await header()
     expect(narrow).toContain("greet.ts  /src/greet  open only")
     expect(narrow).not.toContain("2 hidden")
-    expect(narrow.trimEnd().endsWith("3 comments")).toBe(true)
+    expect(narrow.trimEnd().endsWith("2 open")).toBe(true)
   })
 
   test("while composing, H is a letter in the comment and leaves the toggle alone", async () => {

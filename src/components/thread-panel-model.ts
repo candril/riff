@@ -101,7 +101,7 @@ export interface ThreadPanelHeader {
   /** Says the open-only toggle is on; it is cut before the count is. */
   note: string | null
   noteFg: string
-  /** The count, or what the composer is doing; null while the prompt is open. */
+  /** How many threads are open and how many resolved, or what the composer is doing; null while the prompt is open. */
   right: string | null
   labelFg: string
   rightFg: string
@@ -226,6 +226,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
+  const all = groupIntoThreads(comments)
   const writing = writingIn(input)
   // The thread the reader is on: the one written in while the composer is open, else the highlight's.
   const currentRootId = writing
@@ -233,7 +234,6 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     : highlighted && !highlighted.shelf && !highlighted.conversation
       ? threadRootId(comments, highlighted.id)
       : null
-  const all = groupIntoThreads(comments)
   const leads = threadLeads(window.items.map(stackItem), grouped)
   const threads = window.items.map((item, i) => {
     const lead = leads[i]!
@@ -261,7 +261,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
             : input.replyTarget
               ? "Replying"
               : "Composing"
-          : `${comments.length} comment${comments.length !== 1 ? "s" : ""}`,
+          : threadCounts(all),
       labelFg: input.focused ? colors.primary : colors.textMuted,
       rightFg: theme.overlay0,
     },
@@ -283,6 +283,20 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     picker: isComposing ? fitPicker(threadPanelPicker(input), input.pickerRoom) : null,
     hints: isComposing ? null : threadPanelHints(input, highlighted),
   }
+}
+
+/**
+ * What the panel holds, for its header: the threads still open and the
+ * resolved ones, which is what a reviewer has left and has done. The PR's
+ * conversation has neither (spec 119), so a panel of only that counts its
+ * comments.
+ */
+function threadCounts(threads: readonly Thread[]): string {
+  const onCode = threads.filter((thread) => !thread.comments[0]!.conversation)
+  if (onCode.length === 0 && threads.length > 0) return `${threads.length} comment${threads.length !== 1 ? "s" : ""}`
+  const resolved = onCode.filter((thread) => thread.resolved).length
+  const open = `${onCode.length - resolved} open`
+  return resolved > 0 ? `${open} · ${resolved} resolved` : open
 }
 
 /** How many of the stack's children a thread takes: its file's header, its own first row, its code and its comments. */

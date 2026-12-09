@@ -331,16 +331,36 @@ describe("the thread panel's header", () => {
       filterInput: false,
       note: null,
       noteFg: colors.secondary,
-      right: "1 comment",
+      right: "1 open",
       labelFg: colors.textMuted,
       rightFg: theme.overlay0,
     })
     expect(model({ comments: many(2), focused: true, scopeFilename: null }).header).toMatchObject({
       label: "all files",
       filterText: null,
-      right: "2 comments",
+      right: "2 open",
       labelFg: colors.primary,
     })
+  })
+
+  test("counts the threads still open and the resolved ones, not their comments", () => {
+    const right = (comments: Comment[], input: Partial<ThreadPanelInput> = {}) => model({ comments, ...input }).header.right
+    const open = [comment("o1", 1), comment("o2", 1, { inReplyTo: "o1" }), comment("p1", 2, { outdated: true })]
+    const resolved = [comment("r1", 3, { isThreadResolved: true }), comment("r2", 3, { inReplyTo: "r1" })]
+    expect(right([])).toBe("0 open")
+    expect(right(open)).toBe("2 open")
+    expect(right([...open, ...resolved])).toBe("2 open · 1 resolved")
+    expect(right(resolved)).toBe("0 open · 1 resolved")
+    // The same whether the shelf is open or shut.
+    expect(right([...open, ...resolved], { openShelves: SHELF_OPEN })).toBe("2 open · 1 resolved")
+  })
+
+  test("leaves the PR's conversation out of the threads it counts, and counts its comments where there is nothing else", () => {
+    const entry = (id: string) => comment(id, 0, { filename: "", conversation: { kind: "comment", githubId: 1 } })
+    const right = (comments: Comment[]) => model({ comments, scopeFilename: null }).header.right
+    expect(right([entry("conversation-1"), comment("o1", 1)])).toBe("1 open")
+    expect(right([entry("conversation-1")])).toBe("1 comment")
+    expect(right([entry("conversation-1"), entry("conversation-2")])).toBe("2 comments")
   })
 
   test("drops the count while the filter is typed, and says what the composer does", () => {
@@ -355,7 +375,7 @@ describe("the thread panel's header", () => {
     expect(header.noteFg).toBe(colors.secondary)
     expect(header.filterText).toBe("nit")
     // The count is what is shown, not what there is.
-    expect(header.right).toBe("2 comments")
+    expect(header.right).toBe("2 open")
     expect(model({ comments: many(2), openOnly: { hidden: 0 } }).header.note).toBe("open only · 0 hidden")
     expect(model({ comments: many(2) }).header.note).toBeNull()
   })
@@ -541,9 +561,14 @@ describe("the code a thread is on", () => {
   })
 })
 
+const fitted48 = () => model({ focused: true, comments: many(1) }).hints!
+
 describe("the thread panel's hints", () => {
   const hunk = "@@ -1,1 +1,1 @@\n-a\n+b"
-  const hintKeys = (input: Partial<ThreadPanelInput>) => model({ focused: true, ...input }).hints!.map(([key]) => key)
+  // Wide enough for every hint; what a narrow panel keeps is its own test.
+  const WIDE = 200
+  const hints = (input: Partial<ThreadPanelInput>) => model({ focused: true, width: WIDE, ...input }).hints!
+  const hintKeys = (input: Partial<ThreadPanelInput>) => hints(input).map(([key]) => key)
 
   test("are absent while composing", () => {
     expect(model({ mode: "compose" }).hints).toBeNull()
@@ -555,26 +580,47 @@ describe("the thread panel's hints", () => {
   })
 
   test("offer new or draft, and the way out, on an empty panel", () => {
-    expect(model({ focused: true }).hints).toEqual([["n", "new"], ["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"]])
-    expect(model({ focused: true, draft: "wip" }).hints![0]).toEqual(["n", "draft"])
+    expect(hints({})).toEqual([["n", "new"], ["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"], ["g?", "more"]])
+    expect(hints({ draft: "wip" })[0]).toEqual(["n", "draft"])
+  })
+
+  test("keep only the hints that fit the panel whole, in their order, and always end with where the rest are", () => {
+    const fitted = (width: number) => model({ focused: true, comments: many(1), width }).hints!
+    // 48 columns leave the row 44: four hints and the last one.
+    expect(fitted(48)).toEqual([["n", "new"], ["j/k", "nav"], ["za", "fold"], ["r", "reply"], ["g?", "more"]])
+    expect(fitted(48 + 8).map(([key]) => key)).toEqual(["n", "j/k", "za", "r", "e", "g?"])
+    expect(fitted(12)).toEqual([["g?", "more"]])
+    for (const width of [20, 48, 64, 90, 140]) {
+      const row = fitted(width).map(([key, label]) => `${key} ${label}`).join("  ")
+      expect(row.length).toBeLessThanOrEqual(width - 4)
+      expect(row.endsWith("g? more")).toBe(true)
+    }
+  })
+
+  test("are a fresh list each time, so a store that reconciles into one never writes into the next", () => {
+    const first = fitted48()
+    const second = fitted48()
+    expect(first.at(-1)).toEqual(second.at(-1)!)
+    expect(first.at(-1)).not.toBe(second.at(-1))
   })
 
   test("offer only to open or close a shelf, and the ways on, while the highlight is on its row", () => {
     const resolved = [comment("a1", 1, { isThreadResolved: true })]
-    expect(model({ focused: true, comments: resolved }).hints).toEqual([
+    expect(hints({ comments: resolved })).toEqual([
       ["n", "new"],
       ["j/k", "nav"],
       ["za", "open"],
       ["Ctrl-h", "diff"],
       ["Ctrl-e", "expand"],
       ["q", "close"],
+      ["g?", "more"],
     ])
-    expect(hintKeys({ comments: resolved, openShelves: SHELF_OPEN })).toEqual(["n", "j/k", "za", "Ctrl-h", "Ctrl-e", "q"])
-    expect(model({ focused: true, comments: resolved, openShelves: SHELF_OPEN }).hints![2]).toEqual(["za", "close"])
+    expect(hintKeys({ comments: resolved, openShelves: SHELF_OPEN })).toEqual(["n", "j/k", "za", "Ctrl-h", "Ctrl-e", "q", "g?"])
+    expect(hints({ comments: resolved, openShelves: SHELF_OPEN })[2]).toEqual(["za", "close"])
   })
 
   test("offer code, image and submit only when the highlighted comment allows them", () => {
-    const base = ["n", "j/k", "za", "r", "e", "d", "x", "o", "Ctrl-h", "Ctrl-e", "q"]
+    const base = ["n", "j/k", "za", "r", "e", "d", "x", "o", "Ctrl-h", "Ctrl-e", "q", "g?"]
     expect(hintKeys({ comments: many(1) })).toEqual(base)
     expect(hintKeys({ comments: [comment("a1", 1, { diffHunk: hunk })] })).toContain("c")
     expect(hintKeys({ comments: [comment("a1", 1, { body: "![x](https://example.com/x.png)" })] })).toContain("O")
@@ -742,8 +788,8 @@ describe("the PR's conversation in the panel", () => {
   })
 
   test("its hints leave out what needs code, a thread or a local comment", () => {
-    const hintKeys = (comments: Comment[]) => unscoped({ comments, focused: true }).hints!.map(([key]) => key)
-    expect(hintKeys([prComment])).toEqual(["j/k", "Enter", "r", "+", "Ctrl-h", "Ctrl-e", "q"])
+    const hintKeys = (comments: Comment[]) => unscoped({ comments, focused: true, width: 200 }).hints!.map(([key]) => key)
+    expect(hintKeys([prComment])).toEqual(["j/k", "Enter", "r", "+", "Ctrl-h", "Ctrl-e", "q", "g?"])
     expect(hintKeys([review])).toContain("O")
   })
 })

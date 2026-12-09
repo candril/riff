@@ -197,6 +197,9 @@ file's path, which counts the open and the resolved ones. The thread you are on 
 line it is anchored to — up to three for a range — under its first row, coloured as the diff
 colours it, so what the comment is about is in view even when the diff has scrolled past it.
 
+The panel's header counts the threads still open and the resolved ones. Its last row names the
+keys that fit and ends with `g? more`, which draws the rest.
+
 Opened from the PR overview or the feed, the panel appears beside them and they stay put — you
 asked to read what was said, not to leave. Moving to a comment with `j`/`k` is the moment you
 asked to see the code, so the diff comes back then, scrolled to that comment's line; `Ctrl+o`
