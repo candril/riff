@@ -4,7 +4,7 @@ import { colors, theme } from "../theme"
 import { REACTION_META, type ReactionSummary } from "../types"
 import type { CommentImage } from "../utils/comment-images"
 import { PanelMarkdown, type PanelMarkdownStyle } from "./PanelMarkdown"
-import type { FileHeaderModel, ThreadCommentModel, ThreadModel } from "./thread-panel-model"
+import type { FileHeaderModel, ThreadCodeModel, ThreadCommentModel, ThreadModel } from "./thread-panel-model"
 
 /** The header a file's threads sit under, its counts kept whole at the right edge. */
 export function FileHeader(props: { file: FileHeaderModel }) {
@@ -31,7 +31,13 @@ export function ThreadHeader(props: { thread: ThreadModel }) {
   const where = () => (
     <>
       <Show when={header().label}>{(label: () => string) => <text fg={fg(theme.subtext1)}>{label()}</text>}</Show>
-      <Show when={header().line}>{(line: () => string) => <text fg={fg(theme.lavender)}>{line()}</text>}</Show>
+      <Show when={header().line}>
+        {(line: () => string) => (
+          <text fg={header().lit ? theme.lavender : fg(theme.lavender)} attributes={header().lit ? TextAttributes.BOLD : 0}>
+            {line()}
+          </text>
+        )}
+      </Show>
     </>
   )
   const glyph = (lead: string, trail: string) => (
@@ -79,6 +85,30 @@ export function ThreadHeader(props: { thread: ThreadModel }) {
     </box>
   )
 }
+
+/**
+ * The code a thread is on, under its first row. It is on `base`, the
+ * diff's own shade, because it is the diff's content shown here (spec 106);
+ * a line is cut at the panel's edge rather than wrapped, since it is there
+ * to be recognised and the diff beside it has the whole of it.
+ */
+export function CodeRows(props: { code: ThreadCodeModel }) {
+  return (
+    <box flexDirection="column" backgroundColor={theme.base} paddingLeft={2} overflow="hidden">
+      <For each={props.code.lines}>
+        {(line) => (
+          <box flexDirection="row" height={1}>
+            <text fg={theme.overlay0} flexShrink={0}>{line.number.padStart(props.code.numberWidth)}</text>
+            <text fg={SIGN_FG[line.sign]} flexShrink={0}>{` ${line.sign} `}</text>
+            <text fg={SIGN_FG[line.sign]} wrapMode="none">{line.text}</text>
+          </box>
+        )}
+      </For>
+    </box>
+  )
+}
+
+const SIGN_FG = { "+": colors.addedFg, "-": colors.removedFg, " ": theme.subtext1 } as const
 
 /**
  * Each visual line is its own box with `height: 1` (PRInfoPanel pattern).

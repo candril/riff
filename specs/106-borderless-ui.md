@@ -24,6 +24,8 @@ thing calmly: what is content, what surrounds it, and where you type.
   notifications separate by background.
 - **Exactly three levels, and no more:**
   1. `base` (#1e1e2e): the content, i.e. the diff and the PR description.
+     The diff's code shown inside a panel is content too and keeps `base`:
+     the thread panel draws the lines its highlighted thread is on that way.
   2. `mantle` (#181825): everything around it. That's the file tree, the
      thread panel, the chat column, header, status bar, pickers, modals
      and toasts.

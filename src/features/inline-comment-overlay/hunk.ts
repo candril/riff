@@ -46,3 +46,40 @@ export function commentHunk(comments: readonly Comment[], id: string): CommentHu
     fromRoot: source !== comment,
   }
 }
+
+/** One row of the code a thread is on, as its hunk has it. */
+export interface AnchoredLine {
+  /** The line's number on the comment's side; null for a row of the other side. */
+  number: number | null
+  sign: "+" | "-" | " "
+  text: string
+}
+
+/** The most rows of code the panel draws under a thread: a longer range shows its end. */
+export const ANCHORED_LINES = 3
+
+/**
+ * The lines a thread is anchored on, read off the hunk stored with its
+ * first comment: the hunk ends at the commented line, so they are its last
+ * rows, one for a comment on a line and as many as the range for one on a
+ * block, up to `ANCHORED_LINES`. Empty when no hunk was stored.
+ */
+export function anchoredLines(root: Comment): AnchoredLine[] {
+  const hunk = (root.diffHunk ?? "").replace(/\n+$/, "")
+  if (hunk === "") return []
+  const rows = hunk.split("\n").filter((row) => !row.startsWith("@@") && !row.startsWith("\\"))
+  const span = root.startLine !== undefined && root.startLine < root.line ? root.line - root.startLine + 1 : 1
+  const own = root.side === "LEFT" ? "-" : "+"
+  const lines: AnchoredLine[] = []
+  let number = root.line
+  // Upward from the commented line: a row of the other side lies between
+  // two of the range without being one of them.
+  for (let i = rows.length - 1, onSide = 0; i >= 0 && lines.length < ANCHORED_LINES && onSide < span; i--) {
+    const row = rows[i]!
+    const sign = row[0] === "+" || row[0] === "-" ? row[0] : " "
+    const counts = sign === " " || sign === own
+    lines.unshift({ number: counts ? number-- : null, sign, text: row.slice(1) })
+    if (counts) onSide++
+  }
+  return lines
+}

@@ -1,9 +1,9 @@
 import { test, expect, describe, afterEach } from "bun:test"
-import type { CliRenderer } from "@opentui/core"
+import { TextAttributes, type CliRenderer } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { createThreadPanelIsland } from "../app/thread-panel"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import { bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
+import { attributesAt, bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
 import { colors, theme } from "../theme"
 import type { Comment } from "../types"
 
@@ -468,6 +468,70 @@ describe("the thread panel's composer label", () => {
       const { rows } = await mountPanel({ comments: [onLine3], ...props }, WIDE)
       expect(rows[rowWith(rows, label)]!.trim()).toBe(label)
     }
+  })
+})
+
+describe("the code under the highlighted thread", () => {
+  const hunk = "@@ -8,3 +8,3 @@\n context\n   return now\n-  const old = 1\n+  const now = 2"
+  const coded = [comment("c1", 10, { startLine: 9, diffHunk: hunk }), comment("c2", 10, { inReplyTo: "c1" })]
+  const plain = comment("p1", 20)
+
+  test("is drawn between its anchor and its first comment, on base across the stack, signed and numbered as the diff is", async () => {
+    const { rows, spans } = await mountPanel({ comments: [...coded, plain] })
+    const anchor = rowWith(rows, "greet.ts:9-10")
+    expect(rows.slice(anchor + 1, anchor + 5).map((row) => row.slice(3))).toEqual([
+      "   9     return now",
+      "     -   const old = 1",
+      "  10 +   const now = 2",
+      expect.stringMatching(/^▸ @alice\s+5m$/),
+    ])
+    for (const y of [anchor + 1, anchor + 2, anchor + 3]) {
+      expect(bgAt(spans, 3, y)).toEqual(ints(theme.base))
+      expect(bgAt(spans, WIDTH - 4, y)).toEqual(ints(theme.base))
+      // The panel's own inset stays mantle either side of the band.
+      expect(bgAt(spans, 2, y)).toEqual(ints(theme.mantle))
+      expect(bgAt(spans, WIDTH - 3, y)).toEqual(ints(theme.mantle))
+    }
+    expect(bgAt(spans, 3, anchor)).toEqual(ints(theme.mantle))
+    expect(fgOf(rows, spans, "const old")).toEqual(ints(colors.removedFg))
+    expect(fgOf(rows, spans, "- ")).toEqual(ints(colors.removedFg))
+    expect(fgOf(rows, spans, "const now")).toEqual(ints(colors.addedFg))
+    expect(fgOf(rows, spans, "return now")).toEqual(ints(theme.subtext1))
+    expect(fgOf(rows, spans, " 9  ")).toEqual(ints(theme.overlay0))
+  })
+
+  test("cuts a long line at the stack's edge rather than wrapping it", async () => {
+    const long = comment("l1", 4, { diffHunk: `@@ -4 +4 @@\n+${"wide ".repeat(40)}` })
+    const { rows } = await mountPanel({ comments: [long] })
+    const code = rowWith(rows, "4 + wide")
+    expect(rows[code]!.length).toBeLessThanOrEqual(WIDTH - 3)
+    expect(rows[code + 1]).toMatch(/▸ @alice/)
+  })
+
+  test("moves with the highlight, and the thread's line number is lavender and bold only while it is there", async () => {
+    const on = await mountPanel({ comments: [...coded, plain] })
+    const anchor = rowWith(on.rows, "greet.ts:9-10")
+    const line = on.rows[anchor]!.indexOf(":9-10")
+    expect(fgAt(on.spans, line, anchor)).toEqual(ints(theme.lavender))
+    expect(attributesAt(on.spans, line, anchor)! & TextAttributes.BOLD).toBe(TextAttributes.BOLD)
+    const otherAnchor = rowWith(on.rows, "greet.ts:20")
+    expect(attributesAt(on.spans, on.rows[otherAnchor]!.indexOf(":20"), otherAnchor)! & TextAttributes.BOLD).toBe(0)
+
+    const off = await mountPanel({ comments: [...coded, plain], highlightedIndex: 2 })
+    expect(off.rows.join("\n")).not.toContain("const now")
+    const moved = rowWith(off.rows, "greet.ts:9-10")
+    expect(attributesAt(off.spans, off.rows[moved]!.indexOf(":9-10"), moved)! & TextAttributes.BOLD).toBe(0)
+    const lit = rowWith(off.rows, "greet.ts:20")
+    expect(fgAt(off.spans, off.rows[lit]!.indexOf(":20"), lit)).toEqual(ints(theme.lavender))
+    expect(attributesAt(off.spans, off.rows[lit]!.indexOf(":20"), lit)! & TextAttributes.BOLD).toBe(TextAttributes.BOLD)
+  })
+
+  test("lights a dim resolved thread's line too while the highlight is on its row", async () => {
+    const resolved = comment("s1", 3, { isThreadResolved: true })
+    const { rows, spans } = await mountPanel({ comments: [resolved], openShelves: new Set(["src/greet.ts"]), highlightedIndex: 1 })
+    const row = rowWith(rows, "greet.ts:3")
+    expect(fgAt(spans, rows[row]!.indexOf(":3"), row)).toEqual(ints(theme.lavender))
+    expect(fgAt(spans, rows[row]!.indexOf("greet.ts"), row)).toEqual(ints(theme.overlay0))
   })
 })
 

@@ -4,16 +4,9 @@ import { createThreadPanelIsland } from "../app/thread-panel"
 import { mountRenderable } from "../testing/frame"
 import type { Comment } from "../types"
 import { panelItems } from "../utils/threads"
-import { stackItem } from "./thread-panel-window"
+import { estimatedItemRows } from "./thread-panel-window"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import {
-  estimatedCommentRows,
-  estimatedThreadRows,
-  FOLDED_THREAD_ROWS,
-  leadRows,
-  threadLeads,
-  threadTextWidth,
-} from "./thread-rows-estimate"
+import { estimatedCommentRows, threadTextWidth } from "./thread-rows-estimate"
 
 const WIDTH = 60
 const HEIGHT = 60
@@ -33,7 +26,7 @@ const COMMENTS = [
   comment("a2", "src/a.ts", 1, { inReplyTo: "a1", body: "three\n\nfour" }),
   comment("b1", "src/a.ts", 4, { isThreadResolved: true }),
   comment("c1", "src/a.ts", 6, { isThreadResolved: true }),
-  comment("d1", "src/a.ts", 9),
+  comment("d1", "src/a.ts", 9, { startLine: 8, diffHunk: "@@ -7,2 +7,3 @@\n context\n+one\n+two" }),
   comment("e1", "src/b.ts", 2, { isThreadResolved: true }),
   comment("f1", "src/b.ts", 3, { body: "a line\n\nand another" }),
 ]
@@ -95,17 +88,13 @@ describe("the rows the thread window is chosen by", () => {
       test(`are the rows the stack draws, ${title}`, async () => {
         const comments = grouped ? COMMENTS : COMMENTS.filter((each) => each.filename === "src/a.ts")
         const openShelves = new Set(shelves)
-        const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts", openShelves })
-        const textWidth = threadTextWidth(WIDTH)
+        // The highlight is on `d1`, the one thread with code stored, which is drawn under its anchor.
+        const highlightedIndex = 2
+        const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts", openShelves, highlightedIndex })
         const items = panelItems(comments, { toggledThreadIds: new Set(), openShelves })
-        const leads = threadLeads(items.map(stackItem), grouped)
-        const estimated = items.reduce((rows, item, i) => {
-          const own = item.kind === "shelf"
-            ? FOLDED_THREAD_ROWS
-            : estimatedThreadRows(item.thread.comments, item.collapsed, textWidth)
-          return rows + leadRows(leads[i]!) + own
-        }, 0)
-        expect(estimated).toBe(stackRows)
+        const estimated = estimatedItemRows(items, 1, { textWidth: threadTextWidth(WIDTH), viewportRows: 0, grouped })
+        expect(items[1]).toMatchObject({ kind: "thread", thread: { id: "d1" } })
+        expect(estimated.reduce((rows, each) => rows + each, 0)).toBe(stackRows)
       })
     }
   }

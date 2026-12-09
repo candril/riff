@@ -485,6 +485,62 @@ describe("the thread panel while a reply is written", () => {
   })
 })
 
+describe("the code a thread is on", () => {
+  const hunk = "@@ -8,2 +8,3 @@\n context\n-\told()\n+\tfresh()"
+  const coded = [comment("c1", 9, { diffHunk: hunk }), comment("c2", 9, { inReplyTo: "c1" })]
+  const plain = comment("p1", 20)
+
+  test("is drawn for the thread the highlight is in, whichever of its comments that is on", () => {
+    for (const highlightedIndex of [0, 1]) {
+      const m = model({ comments: [...coded, plain], highlightedIndex })
+      expect(byKey(m, "c1").code).toEqual({ numberWidth: 1, lines: [{ number: "9", sign: "+", text: "  fresh()" }] })
+      expect(byKey(m, "c1").header.lit).toBe(true)
+      expect(byKey(m, "p1")).toMatchObject({ code: null, header: { lit: false } })
+    }
+    expect(model({ comments: [...coded, plain], highlightedIndex: 0 }).threadSizes).toEqual([4, 2])
+  })
+
+  test("is not drawn for any other thread, and a thread without stored code only has its line lit", () => {
+    const m = model({ comments: [...coded, plain], highlightedIndex: 2 })
+    expect(byKey(m, "c1")).toMatchObject({ code: null, header: { lit: false } })
+    expect(byKey(m, "p1")).toMatchObject({ code: null, header: { lit: true } })
+  })
+
+  test("leaves an unnumbered row its cell, the numbers aligned to the widest", () => {
+    const range = comment("r1", 100, { startLine: 99, diffHunk: "@@ -99,2 +99,2 @@\n first\n-old\n+new" })
+    expect(model({ comments: [range] }).threads[0]!.code).toEqual({
+      numberWidth: 3,
+      lines: [
+        { number: "99", sign: " ", text: "first" },
+        { number: "", sign: "-", text: "old" },
+        { number: "100", sign: "+", text: "new" },
+      ],
+    })
+  })
+
+  test("is drawn under a folded thread the highlight is on", () => {
+    const m = model({ comments: coded, expandedThreadIds: new Set(["c1"]) })
+    expect(m.threads[0]).toMatchObject({ header: { folded: true, lit: true }, code: { lines: [{ number: "9" }] } })
+    expect(m.threadSizes).toEqual([2])
+  })
+
+  test("follows what is written: the answered thread while replying, none for a new comment", () => {
+    const replying = model({ comments: [...coded, plain], mode: "compose", replyTarget: { root: coded[0]!, last: coded[1]! }, highlightedIndex: 2 })
+    expect(byKey(replying, "c1")).toMatchObject({ code: { numberWidth: 1 }, header: { lit: true } })
+    expect(byKey(replying, "p1").header.lit).toBe(false)
+
+    const composing = model({ comments: [...coded, plain], mode: "compose" })
+    expect(composing.threads.map((thread) => [thread.code, thread.header.lit])).toEqual([[null, false], [null, false]])
+  })
+
+  test("is none on a shelf's row or a conversation entry", () => {
+    const resolved = comment("s1", 3, { isThreadResolved: true, diffHunk: hunk })
+    expect(model({ comments: [resolved] }).threads[0]).toMatchObject({ key: SHELF, code: null, header: { lit: false } })
+    const entry = comment("conversation-1", 0, { filename: "", conversation: { kind: "comment", githubId: 1 }, diffHunk: hunk })
+    expect(model({ comments: [entry], scopeFilename: null }).threads[0]!.code).toBeNull()
+  })
+})
+
 describe("the thread panel's hints", () => {
   const hunk = "@@ -1,1 +1,1 @@\n-a\n+b"
   const hintKeys = (input: Partial<ThreadPanelInput>) => model({ focused: true, ...input }).hints!.map(([key]) => key)

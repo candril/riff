@@ -4,8 +4,16 @@ import { colors, theme } from "../theme"
 import type { PanelMarkdownStyle } from "./PanelMarkdown"
 import { BottomThreadHint, TopThreadHint } from "./ThreadEdgeHints"
 import { ThreadPanelPickerView, type Picker } from "./ThreadPanelPicker"
-import { CommentRow, FileHeader, ThreadHeader } from "./ThreadPanelRows"
-import type { FileHeaderModel, Hint, ThreadCommentModel, ThreadModel, ThreadPanelHeader, ThreadPanelModel } from "./thread-panel-model"
+import { CodeRows, CommentRow, FileHeader, ThreadHeader } from "./ThreadPanelRows"
+import type {
+  FileHeaderModel,
+  Hint,
+  ThreadCodeModel,
+  ThreadCommentModel,
+  ThreadModel,
+  ThreadPanelHeader,
+  ThreadPanelModel,
+} from "./thread-panel-model"
 import { COMPOSER_PADDING_X, COMPOSER_PADDING_Y, COMPOSER_SURFACE_PADDING_X, VIEWPORT_PADDING_X } from "./thread-rows-estimate"
 
 /**
@@ -121,7 +129,8 @@ function PanelHeader(props: { header: ThreadPanelHeader; field: JSX.Element }) {
  *    giving the panel more rows).
  *
  * The stack's children are flat, each thread's file header where it has
- * one, its first row and then its comments, and come first in the viewport:
+ * one, its first row, its code where that is drawn and then its comments,
+ * and come first in the viewport:
  * the bottom hint counts threads by walking them. Each row brings the blank
  * row above it, so the stack has no gap of its own.
  */
@@ -131,9 +140,10 @@ function Threads(props: {
   viewportRef?: (viewport: BoxRenderable) => void
 }) {
   const rows = createMemo(() =>
-    props.model.threads.flatMap((thread): (FileHeaderModel | ThreadModel | ThreadCommentModel)[] => [
+    props.model.threads.flatMap((thread): (FileHeaderModel | ThreadModel | ThreadCodeModel | ThreadCommentModel)[] => [
       ...(thread.file ? [thread.file] : []),
       thread,
+      ...(thread.code ? [thread.code] : []),
       ...thread.comments,
     ])
   )
@@ -156,6 +166,8 @@ function Threads(props: {
               <FileHeader file={row} />
             ) : "header" in row ? (
               <ThreadHeader thread={row} />
+            ) : "lines" in row ? (
+              <CodeRows code={row} />
             ) : (
               <CommentRow comment={row} markdown={props.markdown} />
             )
