@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "fs"
 import { join } from "path"
 import { homedir } from "os"
-import type { Config } from "./schema"
+import type { Config, HookCommand } from "./schema"
 import { defaultConfig } from "./defaults"
 
 /**
@@ -54,6 +54,7 @@ export function mergeConfig(parsed: Record<string, unknown>): Config {
     editor: { ...defaultConfig.editor },
     board: { ...defaultConfig.board },
     browser: { ...defaultConfig.browser },
+    hooks: { ...defaultConfig.hooks },
   }
 
   // Merge ignore section
@@ -165,5 +166,21 @@ export function mergeConfig(parsed: Record<string, unknown>): Config {
     if (typeof browser.app === "string") config.browser.app = browser.app
   }
 
+  if (parsed.hooks && typeof parsed.hooks === "object") {
+    const hooks = parsed.hooks as Record<string, unknown>
+    const afterReview = readHookCommand(hooks.after_review)
+    const afterMerge = readHookCommand(hooks.after_merge)
+    const afterAction = readHookCommand(hooks.after_action)
+    if (afterReview) config.hooks.afterReview = afterReview
+    if (afterMerge) config.hooks.afterMerge = afterMerge
+    if (afterAction) config.hooks.afterAction = afterAction
+  }
+
   return config
+}
+
+function readHookCommand(value: unknown): HookCommand | undefined {
+  if (typeof value === "string") return value.trim() === "" ? undefined : value
+  if (Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === "string")) return value
+  return undefined
 }

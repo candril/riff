@@ -25,6 +25,7 @@ function harness(pr: PrInfo, sources: Partial<MergeSources> = {}) {
   const sent: string[] = []
   const refetched: string[] = []
   const settles: string[] = []
+  const hooked: string[] = []
   const toast = createToastState()
   const confirm = createConfirmState()
   const recording: MergeSources = {
@@ -36,6 +37,7 @@ function harness(pr: PrInfo, sources: Partial<MergeSources> = {}) {
       refetched.push(`${owner}/${repo}#${n}`)
       return { ...state.prInfo!, title: "Fresh from GitHub" }
     },
+    notifyHooks: (event, pr) => { hooked.push(`${event} ${pr.url}`) },
   }
   const ctx = {
     sources: { ...recording, ...sources },
@@ -56,6 +58,7 @@ function harness(pr: PrInfo, sources: Partial<MergeSources> = {}) {
     sent,
     refetched,
     settles,
+    hooked,
   }
 }
 
@@ -167,6 +170,16 @@ describe("merging a pull request", () => {
     expect(h.toast.current()).toMatchObject({ message: "Error: Base branch was modified", type: "error" })
     expect(h.refetched).toEqual([])
     expect(h.settles).toEqual([])
+    expect(h.hooked).toEqual([])
+  })
+
+  test("a merge gh accepts tells the hooks, with the PR's URL", async () => {
+    const h = harness(mergeable())
+    h.merge()
+    expect(h.hooked).toEqual([])
+    h.confirm.dialog()!.onConfirm()
+    await settle()
+    expect(h.hooked).toEqual(["merge https://github.com/owner/repo/pull/1259"])
   })
 
   test("success refetches the PR's info and patches it in", async () => {

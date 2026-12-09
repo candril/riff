@@ -131,6 +131,10 @@ url = "http://localhost:4477"                        # where riff board listens 
 
 [browser]
 app = "Firefox"                                      # macOS: open links here instead of the default handler
+
+[hooks]
+after_review = ["my-inbox", "refresh"]               # after approve / request changes / comment; PR URL appended
+after_merge = ["my-inbox", "refresh"]
 ```
 
 The [configuration reference](https://candril.github.io/riff/reference/configuration/) has the rest.

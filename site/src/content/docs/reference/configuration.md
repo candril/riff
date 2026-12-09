@@ -204,6 +204,38 @@ app = "Firefox"
 | --- | --- | --- |
 | `app` | none | macOS only. The application riff opens web links in, as `open -a <app>`, whatever handles them by default. Without it the desktop decides. A `riff-board:` link still goes to the board app. |
 
+## hooks
+
+```toml
+[hooks]
+after_review = ["cardo", "refresh-pr"]
+after_merge  = ["cardo", "refresh-pr"]
+after_action = "notify-send riff"
+```
+
+Commands riff starts after it changed a PR on GitHub, so another tool — an inbox, a dashboard —
+can refresh that PR at once instead of on its next poll.
+
+| Key | Default | Runs after |
+| --- | --- | --- |
+| `after_review` | none | A review GitHub accepted: approve, request changes or comment. |
+| `after_merge` | none | A merge GitHub accepted. |
+| `after_action` | none | Any of the above, in addition to the specific hook. |
+
+Each is an argv array or a string. A string is split on whitespace and is never handed to a
+shell, so an argument with spaces needs the array form. riff appends the PR's URL as the last
+argument and sets:
+
+| Variable | Example |
+| --- | --- |
+| `RIFF_EVENT` | `approve`, `request_changes`, `comment` or `merge` |
+| `RIFF_PR_URL` | `https://github.com/owner/repo/pull/1259` |
+| `RIFF_PR_NUMBER` | `1259` |
+| `RIFF_REPO` | `owner/repo` |
+
+The command runs detached with its output discarded; riff neither waits for it nor reports
+whether it failed. A failed action runs no hook.
+
 ## Environment
 
 | Variable | What |

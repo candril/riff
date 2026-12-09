@@ -122,6 +122,22 @@ export interface BrowserConfig {
   app?: string
 }
 
+/** A program and its arguments; a string is split on whitespace, never run by a shell. */
+export type HookCommand = string | string[]
+
+/**
+ * Commands riff starts after it changed a PR on GitHub, so another tool can
+ * pick the change up. Each runs detached with the PR's URL appended and
+ * RIFF_EVENT, RIFF_PR_URL, RIFF_PR_NUMBER and RIFF_REPO in its environment.
+ */
+export interface HooksConfig {
+  /** After a review is submitted: approve, request changes or comment. */
+  afterReview?: HookCommand
+  afterMerge?: HookCommand
+  /** After any of the above, in addition to the specific hook. */
+  afterAction?: HookCommand
+}
+
 /**
  * Root configuration
  */
@@ -135,4 +151,5 @@ export interface Config {
   editor: EditorConfig
   board: BoardConfig
   browser: BrowserConfig
+  hooks: HooksConfig
 }

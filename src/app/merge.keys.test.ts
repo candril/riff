@@ -92,6 +92,7 @@ test("the dialog shows both commands, and d merges and deletes the branch, and t
       return { success: true }
     },
     fetchPrInfo: async () => ({ ...fullPr(), state: "merged" }),
+    notifyHooks: () => {},
   }
   handleMerge(
     {

@@ -68,4 +68,5 @@ export const defaultConfig: Config = {
     url: "http://localhost:4477",
   },
   browser: {},
+  hooks: {},
 }

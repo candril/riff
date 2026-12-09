@@ -60,6 +60,7 @@ function keysOn(mounted: NonNullable<typeof app>, prOperations: Partial<PrOperat
       getCurrentUser: unreachable,
       getPrComments: unreachable,
       saveComment: unreachable,
+      notifyHooks: unreachable,
     },
     ...prOperations,
   }
@@ -226,6 +227,7 @@ test("a submit forgets GitHub's pending review: Submit Review opens again withou
     getCurrentUser: async () => "octo",
     getPrComments: async () => [],
     saveComment: async () => {},
+    notifyHooks: () => {},
   }
   keysOn(app, { reviewCalls })
   const { mockInput } = app.setup

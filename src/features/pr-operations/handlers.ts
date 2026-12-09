@@ -14,7 +14,8 @@ import {
   withPendingCommentsSubmitted,
 } from "../../state"
 import { gatherSyncItems } from "../../components"
-import type { ValidatedComment } from "../../components/review-preview-model"
+import type { ReviewEvent, ValidatedComment } from "../../components/review-preview-model"
+import { notifyHooks, type HookEvent, type NotifyHooks } from "../hooks/run-hooks"
 import { saveComment } from "../../storage/comments"
 import { publishableLocalComments } from "../../utils/publishable"
 import { type Thread } from "../../utils/threads"
@@ -67,9 +68,16 @@ export interface ReviewCalls {
   getCurrentUser: typeof getCurrentUser
   getPrComments: typeof getPrComments
   saveComment: typeof saveComment
+  notifyHooks: NotifyHooks
 }
 
-export const githubReviewCalls: ReviewCalls = { getPrHeadSha, submitReview, getCurrentUser, getPrComments, saveComment }
+export const githubReviewCalls: ReviewCalls = { getPrHeadSha, submitReview, getCurrentUser, getPrComments, saveComment, notifyHooks }
+
+const HOOK_EVENTS: Record<ReviewEvent, HookEvent> = {
+  APPROVE: "approve",
+  REQUEST_CHANGES: "request_changes",
+  COMMENT: "comment",
+}
 
 /** `calls` is an argument so a test can drive the sync without spawning gh. */
 export async function handleExecuteSync(ctx: PrOperationsContext, calls: SyncCalls = githubSyncCalls): Promise<void> {
@@ -369,6 +377,8 @@ export async function handleConfirmReview(ctx: PrOperationsContext): Promise<voi
   )
 
   if (result.success) {
+    calls.notifyHooks(HOOK_EVENTS[reviewEvent], prInfo)
+
     // Update all submitted comments to synced
     // Get the current user to set as author on synced comments
     let currentUser: string | undefined

@@ -9,17 +9,20 @@ import type { MergeMethod, PrInfo } from "../../providers/github/types"
 import { mergeCommand, mergePullRequest, type MergeOptions } from "../../providers/github/mutations"
 import { fetchPrInfo } from "../../providers/github/session"
 import { mergeReading } from "../../utils/merge-verdict"
+import { notifyHooks, type NotifyHooks } from "../hooks/run-hooks"
 import type { AppState } from "../../state"
 import { flash, patchSamePr, prRef, type PrActionContext } from "./pr-action"
 
 export interface MergeSources {
   mergePullRequest: typeof mergePullRequest
   fetchPrInfo: typeof fetchPrInfo
+  notifyHooks: NotifyHooks
 }
 
 export const liveMergeSources: MergeSources = {
   mergePullRequest,
   fetchPrInfo,
+  notifyHooks,
 }
 
 export type MergeContext = PrActionContext<MergeSources>
@@ -106,6 +109,7 @@ async function sendMerge(ctx: MergeContext, prInfo: PrInfo, options: MergeOption
     return
   }
 
+  ctx.sources.notifyHooks("merge", prInfo)
   flash(ctx, options.deleteBranch ? "PR merged, branch deleted" : "PR merged", "success", 2000)
 
   // The local "merged" already holds, so a refetch that fails changes

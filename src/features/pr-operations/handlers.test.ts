@@ -18,6 +18,7 @@ import { createSyncPreviewState } from "../sync-preview/state"
 import { createReviewPreviewState } from "../review-preview/state"
 import { createPendingReviewState } from "../review-preview/pending-state"
 import { createToastState } from "../toast/state"
+import { runHooks } from "../hooks/run-hooks"
 import {
   handleConfirmReview,
   handleExecuteSync,
@@ -56,6 +57,7 @@ function harness(comments: Comment[]) {
     getCurrentUser: fail,
     getPrComments: fail,
     saveComment: fail,
+    notifyHooks: () => {},
   }
   const toast = createToastState()
   const ctx: PrOperationsContext = {
@@ -156,6 +158,42 @@ describe("handleConfirmReview", () => {
       false,
       "Add a comment or summary to submit",
     ])
+  })
+
+  function approving(submitted: { success: boolean; error?: string }) {
+    const h = harness([])
+    h.reviewPreview.show()
+    h.reviewPreview.setEvent("APPROVE")
+    const runs: { argv: string[]; env: Record<string, string> }[] = []
+    h.reviewCalls.getPrHeadSha = async () => "head"
+    h.reviewCalls.submitReview = async () => submitted
+    h.reviewCalls.getCurrentUser = async () => "octo"
+    h.reviewCalls.getPrComments = async () => []
+    h.reviewCalls.notifyHooks = (event, pr) =>
+      runHooks(event, pr, { afterReview: ["cardo", "refresh-pr"] }, (argv, env) => void runs.push({ argv, env }))
+    return { h, runs }
+  }
+
+  test("an approval GitHub accepts runs after_review with the PR's URL and environment", async () => {
+    const { h, runs } = approving({ success: true })
+    await handleConfirmReview(h.ctx)
+    expect(runs).toEqual([
+      {
+        argv: ["cardo", "refresh-pr", "https://github.com/owner/repo/pull/1259"],
+        env: {
+          RIFF_EVENT: "approve",
+          RIFF_PR_URL: "https://github.com/owner/repo/pull/1259",
+          RIFF_PR_NUMBER: "1259",
+          RIFF_REPO: "owner/repo",
+        },
+      },
+    ])
+  })
+
+  test("an approval GitHub refuses runs no hook", async () => {
+    const { h, runs } = approving({ success: false, error: "nope" })
+    await handleConfirmReview(h.ctx)
+    expect(runs).toEqual([])
   })
 })
 
