@@ -4,16 +4,9 @@ import { createThreadPanelIsland } from "../app/thread-panel"
 import { mountRenderable } from "../testing/frame"
 import type { Comment } from "../types"
 import { panelItems } from "../utils/threads"
-import { stackItem } from "./thread-panel-window"
+import { estimatedItemRows } from "./thread-panel-window"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import {
-  estimatedCommentRows,
-  estimatedThreadRows,
-  FOLDED_THREAD_ROWS,
-  leadRows,
-  threadLeads,
-  threadTextWidth,
-} from "./thread-rows-estimate"
+import { estimatedCommentRows, threadTextWidth } from "./thread-rows-estimate"
 
 const WIDTH = 60
 const HEIGHT = 60
@@ -98,13 +91,7 @@ describe("the rows the thread window is chosen by", () => {
         const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts", openShelves })
         const textWidth = threadTextWidth(WIDTH)
         const items = panelItems(comments, { toggledThreadIds: new Set(), openShelves })
-        const leads = threadLeads(items.map(stackItem), grouped)
-        const estimated = items.reduce((rows, item, i) => {
-          const own = item.kind === "shelf"
-            ? FOLDED_THREAD_ROWS
-            : estimatedThreadRows(item.thread.comments, item.collapsed, textWidth)
-          return rows + leadRows(leads[i]!) + own
-        }, 0)
+        const estimated = estimatedItemRows(items, { textWidth, viewportRows: 0, grouped }).reduce((rows, each) => rows + each, 0)
         expect(estimated).toBe(stackRows)
       })
     }

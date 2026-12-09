@@ -105,15 +105,16 @@ spec 010; that panel is retired.
   thread's first comment.
 - **One blank row parts two threads.** None parts two folded threads, a
   thread from its file's header, or the rows of one thread.
-- **The window keeps the highlighted thread on screen.** It starts a
-  little above the highlighted thread: at most two threads, and only as
-  many as fit, by their estimated height, in the rows the highlighted
-  thread leaves free of the panel's viewport, so a long thread above
-  cannot push the highlighted one past the bottom edge. They always get at
-  least a third of the viewport, so a highlighted thread taller than the
-  panel still has context above it. At 120x24 two ordinary threads fit
-  above. While composing, the composer's rows come off the viewport first:
-  its padding and label, a reply's quote row, and its textarea's lines for
+- **The panel turns a page at a time.** The threads and shelves are dealt
+  into pages, each as many as fit the panel's viewport by their estimated
+  height, and the panel shows the page the highlight is on. Moving the
+  highlight within a page moves nothing else: every row stays where it
+  is. Stepping past a page's last thread turns to the next page, which
+  that thread heads, so where the reader came from is still in view; going
+  back up shows the same pages. A thread taller than the panel is a page
+  of its own, and the last page starts as far up as still fits, so the
+  list ends at the panel's foot. While composing, the composer's rows
+  come off the viewport first: its padding and label, a reply's quote row, and its textarea's lines for
   the draft, wrapped by word to its width as the textarea wraps them, up
   to the twelve rows the textarea grows to.
   Ctrl-d / Ctrl-u move by half a page of drawn rows, and guess the rows of

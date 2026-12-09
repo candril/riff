@@ -125,7 +125,7 @@ test("below two long threads, j keeps the highlighted thread on screen", async (
   expect(frame).toContain("cy on line 6")
 })
 
-test("at 120x24, G on five ordinary threads draws the last one and the two above it", async () => {
+test("at 120x24, G on five ordinary threads draws the last one at the panel's foot, under the three that fit above it", async () => {
   const authors = ["ana", "bo", "cy", "di", "ed"]
   const comments = authors.map((author, i) => comment(`c${i + 1}`, 1 + i * 2, author))
   const { mounted } = await panelApp({ width: 120, height: 24 }, comments)
@@ -134,9 +134,11 @@ test("at 120x24, G on five ordinary threads draws the last one and the two above
 
   const frame = await mounted.frame()
   expect(frame).toContain("▸ @ed")
+  expect(frame).toContain("@bo")
   expect(frame).toContain("@cy")
   expect(frame).toContain("@di")
-  expect(frame).not.toContain("@bo")
+  expect(frame).not.toContain("@ana")
+  expect(frame).toContain("↑ 1")
 })
 
 test("at 120x24, replying to the last of five threads with a twelve-line draft draws the thread and the composer, and counts no thread below it", async () => {

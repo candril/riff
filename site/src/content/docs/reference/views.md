@@ -198,6 +198,10 @@ file's path, which counts the open and the resolved ones.
 The panel's header counts the threads still open and the resolved ones. Its last row names the
 keys that fit and ends with `g? more`, which draws the rest.
 
+A panel with more threads than fit turns a page at a time: moving through the threads on a page
+moves only the highlight, and stepping past the last one brings the next page, headed by the
+thread you came from.
+
 Opened from the PR overview or the feed, the panel appears beside them and they stay put — you
 asked to read what was said, not to leave. Moving to a comment with `j`/`k` is the moment you
 asked to see the code, so the diff comes back then, scrolled to that comment's line; `Ctrl+o`

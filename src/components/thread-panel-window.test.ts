@@ -62,48 +62,92 @@ describe("the rows flash can label", () => {
   })
 })
 
-describe("the threads kept above the highlighted one", () => {
+describe("the page the window shows", () => {
   const textWidth = threadTextWidth(48)
+  // A thread of one comment is four rows with the blank row above it, three at the top of a page.
+  const threads = (count: number) => Array.from({ length: count }, (_, i) => comment(`c${i}`, i + 1))
   // One paragraph that wraps to about thirty rows of a root's body column.
   const long = "word ".repeat(Math.ceil((textWidth * 30) / 5))
-  const longThreads = [comment("l1", 1, undefined, long), comment("l2", 2, undefined, long)]
-  const short = [comment("s1", 1), comment("s2", 2)]
-  const target = comment("t", 3)
-  const firstDrawn = (comments: Comment[], viewportRows: number) =>
-    windowThreads(comments, NO_FOLDS, 2, false, { textWidth, viewportRows, grouped: false }).displayOrder.length > 0
-      ? panelStops(windowThreads(comments, NO_FOLDS, 2, false, { textWidth, viewportRows, grouped: false }).window.items)[0]!.id
-      : ""
+  const drawn = (comments: Comment[], highlightedIndex: number, viewportRows: number) =>
+    panelStops(windowThreads(comments, NO_FOLDS, highlightedIndex, false, { textWidth, viewportRows, grouped: false }).window.items).map(
+      (c) => c.id
+    )
+  const first = (comments: Comment[], highlightedIndex: number, viewportRows: number) => drawn(comments, highlightedIndex, viewportRows)[0]
 
-  test("are none when the threads above would push it past the panel's foot", () => {
-    expect(firstDrawn([...longThreads, target], 18)).toBe("t")
+  test("starts at the first thread wherever the highlight is, while every thread fits the panel", () => {
+    for (let highlighted = 0; highlighted < 5; highlighted++) {
+      expect(drawn(threads(5), highlighted, 19)).toEqual(["c0", "c1", "c2", "c3", "c4"])
+    }
   })
 
-  for (const viewportRows of [18, 40]) {
-    test(`are two when two short threads fit in the rows the highlighted one leaves, ${viewportRows} rows`, () => {
-      expect(firstDrawn([...short, target], viewportRows)).toBe("s1")
-    })
-  }
-
-  test("are kept in a third of the panel when the highlighted thread fills it", () => {
-    const tall = comment("t", 3, undefined, long)
-    expect(firstDrawn([...short, tall], 18)).toBe("s2")
+  test("stays put while the highlight moves among the threads that fit, and turns when it steps past the last of them", () => {
+    // Eleven rows hold three threads: 3 + 4 + 4.
+    const comments = threads(8)
+    expect([0, 1, 2].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c0", "c0", "c0"])
+    expect([3, 4].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c2", "c2"])
+    expect([5, 6].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c4", "c4"])
   })
 
-  test("are only the nearer one when two do not fit", () => {
-    expect(firstDrawn([longThreads[0]!, short[1]!, target], 18)).toBe("s2")
+  test("ends the list at the panel's foot: the last page starts as far up as still fits", () => {
+    // The page after `c4 c5 c6` would be `c6 c7` over four empty rows.
+    expect(drawn(threads(8), 7, 11)).toEqual(["c5", "c6", "c7"])
+    // Five threads in a panel that holds four: the last one brings the three before it.
+    expect(drawn(threads(5), 4, 15)).toEqual(["c1", "c2", "c3", "c4"])
+    expect(drawn(threads(5), 3, 15)).toEqual(["c0", "c1", "c2", "c3", "c4"])
   })
 
-  test("are two before the panel's rows are known", () => {
-    expect(firstDrawn([...longThreads, target], 0)).toBe("l1")
+  test("heads a page with the last thread of the one before, so where the reader came from is still in view", () => {
+    const comments = threads(8)
+    const window = windowThreads(comments, NO_FOLDS, 3, false, { textWidth, viewportRows: 11, grouped: false }).window
+    expect(window.before).toBe(2)
+    expect(panelStops(window.items).slice(0, 2).map((c) => c.id)).toEqual(["c2", "c3"])
   })
 
-  test("are the ones flash labels too", () => {
-    const comments = [...longThreads, comment("x1", 10), comment("x2", 11), target]
+  test("comes back to the same pages going up as going down", () => {
+    const comments = threads(8)
+    const down = [0, 1, 2, 3, 4, 5, 6, 7].map((highlighted) => first(comments, highlighted, 11))
+    const up = [7, 6, 5, 4, 3, 2, 1, 0].map((highlighted) => first(comments, highlighted, 11)).reverse()
+    expect(up).toEqual(down)
+  })
+
+  test("gives a thread taller than the panel a page of its own", () => {
+    const comments = [comment("s1", 1), comment("tall", 2, undefined, long), comment("s2", 3), comment("s3", 4)]
+    expect(first(comments, 0, 18)).toBe("s1")
+    expect(first(comments, 1, 18)).toBe("tall")
+    expect(first(comments, 2, 18)).toBe("s2")
+    expect(first(comments, 3, 18)).toBe("s2")
+  })
+
+  test("counts a file's header and the blank rows around it toward the page", () => {
+    const other = (id: string, line: number): Comment => ({ ...comment(id, line), filename: "zeta.ts" })
+    const comments = [comment("a1", 1), comment("a2", 2), other("z1", 1)]
+    const firstOf = (grouped: boolean) =>
+      panelStops(windowThreads(comments, NO_FOLDS, 2, false, { textWidth, viewportRows: 11, grouped }).window.items)[0]!.id
+    // Three threads fit eleven rows; a header over each file's threads takes the third off the page.
+    expect(firstOf(false)).toBe("a1")
+    expect(firstOf(true)).toBe("a2")
+  })
+
+  test("holds no more threads than are mounted at once", () => {
+    const folded = { ...NO_FOLDS, toggledThreadIds: new Set(threads(60).map((c) => c.id)) }
+    const window = (highlighted: number) =>
+      windowThreads(threads(60), folded, highlighted, false, { textWidth, viewportRows: 100, grouped: false }).window
+    expect(window(0).items).toHaveLength(24)
+    expect(window(23).before).toBe(0)
+    expect(window(24).before).toBe(23)
+  })
+
+  test("starts two threads above the highlight before the panel's rows are known", () => {
+    expect(first(threads(8), 5, 0)).toBe("c3")
+    expect(first(threads(8), 1, 0)).toBe("c0")
+  })
+
+  test("is the one flash labels", () => {
+    const comments = [comment("l1", 1, undefined, long), comment("l2", 2, undefined, long), comment("x1", 10), comment("x2", 11), comment("t", 12)]
     for (const viewportRows of [0, 18, 40]) {
       const budget = { textWidth, viewportRows, grouped: false }
       const { window } = windowThreads(comments, NO_FOLDS, 4, false, budget)
-      const drawn = panelStops(window.items).map((c) => c.id)
-      expect(visibleOverlayCommentIds(comments, NO_FOLDS, 4, false, budget)).toEqual(drawn)
+      expect(visibleOverlayCommentIds(comments, NO_FOLDS, 4, false, budget)).toEqual(panelStops(window.items).map((c) => c.id))
     }
   })
 })

@@ -128,13 +128,19 @@ export type StackItemKind = "open" | "folded" | "shelf"
  * file headers, as they do when the panel shows every file.
  */
 export function threadLeads(items: readonly { filename: string; kind: StackItemKind }[], grouped: boolean): ThreadLead[] {
-  return items.map((item, i) => {
-    const above = items[i - 1]
-    const file = grouped && (!above || above.filename !== item.filename)
-    const listed = item.kind === "folded" && above !== undefined && above.kind !== "open"
-    const gap = !above || file || listed ? 0 : 1
-    return { file, fileGap: file && above ? 1 : 0, gap }
-  })
+  return items.map((item, i) => leadOf(item, items[i - 1], grouped))
+}
+
+/** What leads `item` under `above`, or at the top of the stack with nothing above it. */
+export function leadOf(
+  item: { filename: string; kind: StackItemKind },
+  above: { filename: string; kind: StackItemKind } | undefined,
+  grouped: boolean
+): ThreadLead {
+  const file = grouped && (!above || above.filename !== item.filename)
+  const listed = item.kind === "folded" && above !== undefined && above.kind !== "open"
+  const gap = !above || file || listed ? 0 : 1
+  return { file, fileGap: file && above ? 1 : 0, gap }
 }
 
 export function leadRows(lead: ThreadLead): number {
