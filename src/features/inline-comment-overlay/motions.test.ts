@@ -62,32 +62,50 @@ const comment = (id: string, body: string): Comment => ({
 
 describe("entrySpans", () => {
   const order = [comment("a", "one"), comment("b", "one\ntwo"), comment("c", "x"), comment("d", "one\ntwo\nthree")]
+  // The file's threads say their line in four columns: `:1` and the gap after it.
+  const GUTTERS = new Map([["a.ts", 4]])
 
   test("reads a mounted entry's rows off the next entry's top, and the last one's off the stack's bottom", () => {
     const layout = { viewportRows: 20, tops: new Map([["a", 4], ["b", 7], ["c", 15]]), bottom: 19 }
-    expect(entrySpans(order, layout, 80).slice(0, 3)).toEqual([3, 8, 4])
+    expect(entrySpans(order, layout, 80, GUTTERS).slice(0, 3)).toEqual([3, 8, 4])
   })
 
-  test("guesses an unmounted entry's rows from its text, a thread's first comment carrying the blank row and the anchor above it", () => {
-    expect(entrySpans(order, UNLAID, 80)).toEqual([4, 5, 4, 6])
+  test("guesses an unmounted entry's rows from its text, a thread's first comment carrying the blank row above it", () => {
+    expect(entrySpans(order, UNLAID, 80, GUTTERS)).toEqual([3, 4, 3, 5])
     const reply = { ...comment("r", "one\n\ntwo"), inReplyTo: "a" }
-    expect(entrySpans([reply], UNLAID, 80)).toEqual([3])
+    expect(entrySpans([reply], UNLAID, 80, GUTTERS)).toEqual([3])
   })
 
   test("guesses an unmounted shelf's stop as its one row under a blank one, whatever the stand-in holds", () => {
     const shelf = { ...comment("resolved-shelf:a.ts", "one\ntwo\nthree"), shelf: { resolved: 3 } }
-    expect(entrySpans([shelf], UNLAID, 80)).toEqual([2])
+    expect(entrySpans([shelf], UNLAID, 80, GUTTERS)).toEqual([2])
   })
 
-  test("wraps an unmounted entry's long line to the columns its body has", () => {
-    // A root's body starts four columns into the stack, a reply's six.
-    expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 4)).toEqual([3 + 5])
+  test("wraps an unmounted entry's long line to the columns its text has, past the caret and its file's gutter, a reply's as its thread's first", () => {
+    expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 2 + 4, GUTTERS)).toEqual([2 + 5])
     const reply = { ...comment("r", "x".repeat(200)), inReplyTo: "w" }
-    expect(entrySpans([reply], UNLAID, 40 + 6)).toEqual([1 + 5])
+    expect(entrySpans([reply], UNLAID, 40 + 2 + 4, GUTTERS)).toEqual([1 + 5])
+    // A file with no gutter known leaves the text the caret's two columns only.
+    expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 2, new Map())).toEqual([2 + 5])
+  })
+
+  test("wraps by word, as the panel does", () => {
+    // Three words of fifteen in twenty columns: a row each, where their characters alone would fill three rows less one.
+    const words = ["w".repeat(15), "w".repeat(15), "w".repeat(15)].join(" ")
+    expect(entrySpans([comment("w", words)], UNLAID, 20 + 2 + 4, GUTTERS)).toEqual([2 + 3])
   })
 
   test("keeps fenced code to a row a line, as the panel draws it unwrapped", () => {
     const code = ["```", "y".repeat(200), "```"].join("\n")
-    expect(entrySpans([comment("f", code)], UNLAID, 44)).toEqual([3 + 3])
+    expect(entrySpans([comment("f", code)], UNLAID, 46, GUTTERS)).toEqual([2 + 3])
+  })
+
+  test("counts a row for each image a comment names and one for its reactions", () => {
+    const pictured = comment("p", "see\n\n![before](https://example.com/a.png)\n\n![after](https://example.com/b.png)")
+    expect(entrySpans([pictured], UNLAID, 80, GUTTERS)).toEqual([2 + 1 + 2])
+    const reacted = { ...comment("q", "fine"), reactions: [{ content: "+1" as const, count: 2, viewerHasReacted: false }] }
+    expect(entrySpans([reacted], UNLAID, 80, GUTTERS)).toEqual([2 + 1 + 1])
+    const unreacted = { ...comment("q", "fine"), reactions: [{ content: "+1" as const, count: 0, viewerHasReacted: false }] }
+    expect(entrySpans([unreacted], UNLAID, 80, GUTTERS)).toEqual([2 + 1])
   })
 })

@@ -3,7 +3,6 @@ import {
   caretContent,
   displayAuthor,
   formatTimeAgo,
-  getStatusColor,
   threadPanelModel,
   visibleOverlayCommentIds,
   type ThreadPanelInput,
@@ -114,7 +113,7 @@ describe("the thread panel's window", () => {
     const expandedThreadIds = new Set(["t33"])
     const m = model({ comments, highlightedIndex: 50, expandedThreadIds, openShelves: SHELF_OPEN })
     const drawn = m.threads.flatMap((thread) =>
-      thread.header.folded ? [thread.key] : thread.comments.map((c) => c.key)
+      thread.row ? [thread.key] : thread.comments.map((c) => c.key)
     )
     expect(drawn).toContain(SHELF)
     expect(drawn).toContain("t0")
@@ -125,32 +124,36 @@ describe("the thread panel's window", () => {
   })
 })
 
+/** The blank rows over an item: over its one row, or over its first comment. */
+const gapOf = (thread: ReturnType<typeof model>["threads"][number]) => thread.row?.gap ?? thread.comments[0]!.gap
+
 describe("the thread panel's threads", () => {
   const replies = [comment("r1", 3), comment("r2", 3, { inReplyTo: "r1", author: "bob" })]
   const resolved = replies.map((c) => ({ ...c, isThreadResolved: c.id === "r1" }))
 
-  test("an expanded thread lists every comment, root flush and replies indented", () => {
+  test("an open thread is its comments and no row of its own: the first says the line in the gutter, a reply starts in the same column", () => {
     const m = model({ comments: replies })
     const [thread] = m.threads
-    expect(thread!.header).toMatchObject({ folded: false, caret: null, preview: null, age: "5m" })
-    expect(thread!.comments.map((c) => [c.key, c.indent, c.bodyIndent])).toEqual([
-      ["r1", 0, 4],
-      ["r2", 2, 4],
+    expect(thread).toMatchObject({ file: null, row: null })
+    expect(thread!.comments.map((c) => [c.key, c.gap, c.gutter, c.author, c.bodyIndent])).toEqual([
+      ["r1", 0, ":3  ", "alice", 6],
+      ["r2", 0, "    ", "bob", 6],
     ])
-    expect(m.threadSizes).toEqual([3])
+    expect(m.threadSizes).toEqual([2])
   })
 
-  test("a folded thread is its one row alone", () => {
+  test("a folded thread is one row: its line, who started it, how it starts and how many replies the fold hides", () => {
     const m = model({ comments: [comment("x1", 1), ...resolved], openShelves: SHELF_OPEN })
     expect(m.threads.map((thread) => thread.key)).toEqual(["x1", SHELF, "r1"])
     expect(m.threads.map((thread) => thread.comments.length)).toEqual([1, 0, 0])
-    expect(m.threadSizes).toEqual([2, 1, 1])
-    expect(byKey(m, "r1").header).toMatchObject({ folded: true, shelf: null, author: "@alice", preview: "body of r1", age: null })
+    expect(m.threadSizes).toEqual([1, 1, 1])
+    expect(byKey(m, "r1").row).toMatchObject({ shelf: null, gutter: ":3  ", author: "alice", preview: "body of r1", replies: "+1" })
+    expect(byKey(model({ comments: resolved.slice(0, 1), openShelves: SHELF_OPEN }), "r1").row!.replies).toBeNull()
   })
 
   test("expandedThreadIds flips a thread's default fold", () => {
     const unfolded = model({ comments: resolved, expandedThreadIds: new Set(["r1"]), openShelves: SHELF_OPEN })
-    expect(unfolded.threadSizes).toEqual([1, 3])
+    expect(unfolded.threadSizes).toEqual([1, 2])
     expect(model({ comments: replies, expandedThreadIds: new Set(["r1"]) }).threadSizes).toEqual([1])
   })
 
@@ -158,89 +161,123 @@ describe("the thread panel's threads", () => {
     const comments = [comment("x1", 9), ...resolved, comment("s1", 4, { isThreadResolved: true })]
     const closed = model({ comments })
     expect(closed.threads.map((thread) => thread.key)).toEqual(["x1", SHELF])
-    expect(closed.threads[1]!.header).toMatchObject({
-      folded: true,
+    expect(closed.threads[1]!.row).toMatchObject({
       shelf: "✓ 2 resolved",
       caret: "▸ ",
       caretFg: theme.overlay0,
       highlighted: false,
       gap: 1,
+      gutter: "",
     })
-    expect(closed.threadSizes).toEqual([2, 1])
+    expect(closed.threadSizes).toEqual([1, 1])
 
     const opened = model({ comments, openShelves: SHELF_OPEN, highlightedIndex: 1 })
     expect(opened.threads.map((thread) => thread.key)).toEqual(["x1", SHELF, "r1", "s1"])
-    expect(opened.threads[1]!.header).toMatchObject({ caret: "▾ ", caretFg: theme.blue, highlighted: true })
+    expect(opened.threads[1]!.row).toMatchObject({ caret: "▾ ", caretFg: theme.blue, highlighted: true })
     // The threads it lists sit straight under it.
-    expect(opened.threads.map((thread) => thread.header.gap)).toEqual([0, 1, 0, 0])
+    expect(opened.threads.map(gapOf)).toEqual([0, 1, 0, 0])
   })
 
   test("a shelf says when something unseen is on it", () => {
-    expect(model({ comments: resolved, unseenIds: new Set(["r2"]) }).threads[0]!.header.unseen).toBe(true)
-    expect(model({ comments: resolved }).threads[0]!.header.unseen).toBe(false)
+    expect(model({ comments: resolved, unseenIds: new Set(["r2"]) }).threads[0]!.row!.unseen).toBe(true)
+    expect(model({ comments: resolved }).threads[0]!.row!.unseen).toBe(false)
   })
 
-  test("says where it is: the file and line when scoped to a file, the line alone under a file header", () => {
-    expect(model({ comments: replies }).threads[0]).toMatchObject({ file: null, header: { label: "greet.ts", line: ":3" } })
-    expect(model({ comments: replies, scopeFilename: null }).threads[0]).toMatchObject({
-      file: { gap: 0, dir: "src/", name: "greet.ts", counts: "1 open" },
-      header: { label: null, line: ":3" },
-    })
+  test("the gutter is as wide as the file's widest line, in every thread of the file, the shelved ones too", () => {
+    const comments = [
+      comment("a1", 3),
+      comment("b1", 120, { startLine: 110, isThreadResolved: true }),
+      comment("c1", 45),
+      comment("c2", 45, { inReplyTo: "c1" }),
+    ]
+    const m = model({ comments, openShelves: SHELF_OPEN })
+    // `:110-120` and the two columns after it.
+    expect(byKey(m, "a1").comments[0]).toMatchObject({ gutter: ":3        ", bodyIndent: 12 })
+    expect(byKey(m, "c1").comments.map((c) => [c.gutter, c.bodyIndent])).toEqual([
+      [":45       ", 12],
+      ["          ", 12],
+    ])
+    expect(byKey(m, "b1").row!.gutter).toBe(":110-120  ")
+    // The same while the shelf is shut and the widest line is not drawn.
+    expect(byKey(model({ comments }), "a1").comments[0]!.gutter).toBe(":3        ")
+  })
+
+  test("each file has a gutter of its own", () => {
+    const comments = [comment("a1", 1200), comment("z1", 7, { filename: "src/zeta.ts" })]
+    const m = model({ comments, scopeFilename: null })
+    expect(byKey(m, "a1").comments[0]!.gutter).toBe(":1200  ")
+    expect(byKey(m, "z1").comments[0]!.gutter).toBe(":7  ")
   })
 
   test("says a range by both its ends", () => {
-    expect(model({ comments: [comment("m1", 14, { startLine: 10 })] }).threads[0]!.header.line).toBe(":10-14")
-    expect(model({ comments: [comment("m1", 14, { startLine: 14 })] }).threads[0]!.header.line).toBe(":14")
+    expect(model({ comments: [comment("m1", 14, { startLine: 10 })] }).threads[0]!.comments[0]!.gutter).toBe(":10-14  ")
+    expect(model({ comments: [comment("m1", 14, { startLine: 14 })] }).threads[0]!.comments[0]!.gutter).toBe(":14  ")
   })
 
-  test("signs its state: resolved, outdated, not yet on GitHub, or open", () => {
-    const glyph = (fields: Partial<Comment>) =>
-      byKey(model({ comments: [comment("g1", 1, fields)], openShelves: SHELF_OPEN }), "g1").header.glyph
-    expect(glyph({})).toEqual({ text: "●", fg: colors.commentMarker })
-    expect(glyph({ isThreadResolved: true })).toEqual({ text: "✓", fg: theme.green })
-    expect(glyph({ outdated: true })).toEqual({ text: "⊘", fg: theme.peach })
-    expect(glyph({ isThreadResolved: true, outdated: true })).toEqual({ text: "✓", fg: theme.green })
-    expect(glyph({ status: "local" })).toEqual({ text: "◌", fg: colors.commentLocal })
-    expect(glyph({ status: "pending" })).toEqual({ text: "◌", fg: colors.commentPending })
+  test("names an author bare, and one written here as you", () => {
+    const author = (value: string | undefined) => model({ comments: [comment("a1", 1, { author: value })] }).threads[0]!.comments[0]!.author
+    expect(author("alice")).toBe("alice")
+    expect(author("@you")).toBe("you")
+    expect(author(undefined)).toBe("you")
   })
 
-  test("counts the replies, and ages by the last thing written", () => {
+  test("says what is out of the ordinary in words, and nothing of an ordinary comment", () => {
+    const notes = (fields: Partial<Comment>, input: Partial<ThreadPanelInput> = {}) =>
+      byKey(model({ comments: [comment("n1", 1, fields)], ...input }), "n1").comments[0]!.notes
+    expect(notes({})).toBe("")
+    expect(notes({ outdated: true })).toBe("⊘ outdated")
+    expect(notes({ status: "local" })).toBe("◌ local")
+    expect(notes({ status: "pending" })).toBe("◌ pending")
+    expect(notes({ localEdit: "new body" })).toBe("edited")
+    expect(notes({}, { mode: "edit", editingId: "n1" })).toBe("editing")
+    expect(notes({ outdated: true, status: "local", localEdit: "new body" })).toBe("⊘ outdated  ◌ local  edited")
+    const opened = { openShelves: SHELF_OPEN, expandedThreadIds: new Set(["n1"]) }
+    expect(notes({ isThreadResolved: true }, opened)).toBe("✓ resolved")
+  })
+
+  test("says a thread's state once, on its first comment", () => {
+    const outdated = [comment("o1", 7, { outdated: true }), comment("o2", 7, { inReplyTo: "o1", status: "local" })]
+    expect(model({ comments: outdated }).threads[0]!.comments.map((c) => c.notes)).toEqual(["⊘ outdated", "◌ local"])
+  })
+
+  test("times each comment and marks the ones that are unseen", () => {
     const aged = [comment("r1", 3, { createdAt: ago(3 * DAY) }), comment("r2", 3, { inReplyTo: "r1", createdAt: ago(2 * HOUR) })]
-    expect(model({ comments: aged }).threads[0]!.header).toMatchObject({ replies: "+1", age: "2h" })
-    expect(model({ comments: aged.slice(0, 1) }).threads[0]!.header).toMatchObject({ replies: null, age: "3d" })
+    const rows = model({ comments: aged, unseenIds: new Set(["r2"]) }).threads[0]!.comments
+    expect(rows.map((c) => [c.time, c.unseen])).toEqual([["3d", false], ["2h", true]])
   })
 
-  test("only a resolved thread is dim, and only while folded", () => {
+  test("only a resolved thread's row is dim while the panel is read", () => {
     const dim = (comments: Comment[], expanded: string[] = []) =>
-      byKey(model({ comments, expandedThreadIds: new Set(expanded), openShelves: SHELF_OPEN }), "r1").header.dim
+      byKey(model({ comments, expandedThreadIds: new Set(expanded), openShelves: SHELF_OPEN }), "r1").row!.dim
     expect(dim(resolved)).toBe(true)
-    expect(dim(resolved, ["r1"])).toBe(false)
     expect(dim(replies, ["r1"])).toBe(false)
+    expect(byKey(model({ comments: resolved, expandedThreadIds: new Set(["r1"]), openShelves: SHELF_OPEN }), "r1").comments[0]!.dim).toBe(false)
   })
 
   test("a folded thread previews the first line that says anything, cut to the row", () => {
     const preview = (body: string, width = 80) =>
-      model({ comments: [comment("p1", 1, { body })], expandedThreadIds: new Set(["p1"]), width }).threads[0]!.header.preview
+      model({ comments: [comment("p1", 1, { body })], expandedThreadIds: new Set(["p1"]), width }).threads[0]!.row!.preview
     expect(preview("\n\n  nit: trailing space\nmore")).toBe("nit: trailing space")
     expect(preview("![shot](https://example.com/s.png)\nsee above")).toBe("see above")
     const cut = preview("a remark that runs well past what a narrow panel has room for", 48)!
     expect(cut.endsWith("…")).toBe(true)
-    // The stack's 42 columns, less the caret, `● greet.ts:1`, the author and the spaces between.
-    expect(Bun.stringWidth(cut)).toBeLessThanOrEqual(42 - 2 - 12 - 2 - 6 - 2)
+    // The stack's 42 columns, less the caret, the gutter of `:1`, the author and the two spaces after.
+    expect(Bun.stringWidth(cut)).toBeLessThanOrEqual(42 - 2 - 4 - 5 - 2)
   })
 
-  test("flags a thread with something unseen in it", () => {
-    expect(model({ comments: replies, unseenIds: new Set(["r2"]) }).threads[0]!.header.unseen).toBe(true)
-    expect(model({ comments: replies }).threads[0]!.header.unseen).toBe(false)
+  test("flags a folded thread with something unseen in it", () => {
+    const folded = { comments: replies, expandedThreadIds: new Set(["r1"]) }
+    expect(model({ ...folded, unseenIds: new Set(["r2"]) }).threads[0]!.row!.unseen).toBe(true)
+    expect(model(folded).threads[0]!.row!.unseen).toBe(false)
   })
 
-  test("parts threads by a blank row, but not two folded ones", () => {
+  test("parts threads by one blank row, but not a folded one from the folded one above", () => {
     const comments = [comment("a1", 1), comment("b1", 2), comment("c1", 3), comment("d1", 4)]
     const m = model({ comments, expandedThreadIds: new Set(["b1", "c1"]) })
-    expect(m.threads.map((thread) => thread.header.gap)).toEqual([0, 1, 0, 1])
+    expect(m.threads.map(gapOf)).toEqual([0, 1, 0, 1])
   })
 
-  test("heads each file's threads once when unscoped, a blank row above every header but the first", () => {
+  test("heads each file's threads once when unscoped: one blank row under a header, two over every header but the first", () => {
     const comments = [
       comment("a1", 1),
       comment("a2", 9, { isThreadResolved: true }),
@@ -250,13 +287,13 @@ describe("the thread panel's threads", () => {
     expect(m.threads.map((thread) => thread.file)).toEqual([
       { gap: 0, dir: "src/", name: "greet.ts", counts: "1 open · 1 ✓" },
       null,
-      { gap: 1, dir: "src/util/", name: "format.ts", counts: "1 open" },
+      { gap: 2, dir: "src/util/", name: "format.ts", counts: "1 open" },
     ])
-    // A thread sits straight under its file's header, and so does the shelf of a file with nothing open.
-    expect(m.threads.map((thread) => thread.header.gap)).toEqual([0, 1, 0])
-    expect(m.threadSizes).toEqual([3, 1, 3])
+    expect(m.threads.map(gapOf)).toEqual([1, 1, 1])
+    expect(m.threadSizes).toEqual([2, 1, 2])
+    // The shelf of a file with nothing open sits under the header as a thread would.
     const settled = model({ comments: comments.slice(1, 2), scopeFilename: null }).threads[0]!
-    expect(settled).toMatchObject({ key: SHELF, file: { counts: "1 ✓" }, header: { gap: 0 } })
+    expect(settled).toMatchObject({ key: SHELF, file: { counts: "1 ✓" }, row: { gap: 1 } })
   })
 
   test("cuts a file header's directories from the left where the row is too narrow", () => {
@@ -269,10 +306,18 @@ describe("the thread panel's threads", () => {
     expect(file(20)).toMatchObject({ dir: "", name: "greet.ts" })
   })
 
+  test("the highlighted comment carries the caret, and no other", () => {
+    const rows = model({ comments: replies, highlightedIndex: 1 }).threads[0]!.comments
+    expect(rows.map((c) => [c.highlighted, c.caret, c.caretFg])).toEqual([
+      [false, "  ", theme.overlay0],
+      [true, "▸ ", theme.blue],
+    ])
+  })
+
   test("a highlighted folded thread carries the caret", () => {
-    const header = byKey(model({ comments: resolved, openShelves: SHELF_OPEN, highlightedIndex: 1 }), "r1").header
-    expect(header).toMatchObject({ caret: "▸ ", caretFg: theme.blue, highlighted: true })
-    const other = byKey(model({ comments: resolved, openShelves: SHELF_OPEN }), "r1").header
+    const row = byKey(model({ comments: resolved, openShelves: SHELF_OPEN, highlightedIndex: 1 }), "r1").row
+    expect(row).toMatchObject({ caret: "▸ ", caretFg: theme.blue, highlighted: true })
+    const other = byKey(model({ comments: resolved, openShelves: SHELF_OPEN }), "r1").row
     expect(other).toMatchObject({ caret: "  ", caretFg: theme.overlay0, highlighted: false })
   })
 
@@ -282,30 +327,8 @@ describe("the thread panel's threads", () => {
     const m = model({ comments, flashLabels, openShelves: SHELF_OPEN })
     expect(m.threads[0]!.comments[0]).toMatchObject({ caret: "f ", caretFg: colors.flashLabel, highlighted: true })
     expect(m.threads[0]!.comments[1]).toMatchObject({ caret: "  ", caretFg: theme.overlay0 })
-    expect(byKey(m, SHELF).header).toMatchObject({ caret: "j ", caretFg: colors.flashLabel })
-    expect(byKey(m, "z1").header).toMatchObject({ caret: "gh", caretFg: colors.flashLabel })
-  })
-
-  test("a comment row says its status only while GitHub does not have it", () => {
-    const status = (fields: Partial<Comment>) => model({ comments: [comment("a1", 1, fields)] }).threads[0]!.comments[0]!.status
-    expect(status({ status: "synced" })).toBeNull()
-    expect(status({ status: "local" })).toBe("local")
-    expect(status({ status: "pending" })).toBe("pending")
-  })
-
-  test("a comment row says who, when, its status and whether it is edited or being edited", () => {
-    const comments = [comment("a1", 1, { status: "local", localEdit: "new body", author: "@you", createdAt: ago(2 * HOUR) })]
-    const [row] = model({ comments, editingId: "a1" }).threads[0]!.comments
-    expect(row).toMatchObject({
-      author: "@you",
-      time: "2h",
-      status: "local",
-      statusFg: colors.commentLocal,
-      edited: true,
-      editing: true,
-      bodyText: "new body",
-      reactions: null,
-    })
+    expect(byKey(m, SHELF).row).toMatchObject({ caret: "j ", caretFg: colors.flashLabel })
+    expect(byKey(m, "z1").row).toMatchObject({ caret: "gh", caretFg: colors.flashLabel })
   })
 
   test("lifts images out of the body and keeps reactions", () => {
@@ -432,7 +455,7 @@ describe("the thread panel while a reply is written", () => {
     expect(replying().composer).toEqual({
       mode: "compose",
       label: "↳ alice's thread · greet.ts:8-10",
-      quote: "> @bob: Done in the next push.",
+      quote: "> bob: Done in the next push.",
     })
     expect(replying().header.right).toBe("Replying")
   })
@@ -441,67 +464,69 @@ describe("the thread panel while a reply is written", () => {
     const mine = { ...thread[0]!, author: "@you" }
     expect(replying({ replyTarget: { root: mine, last: mine } }).composer).toMatchObject({
       label: "↳ your thread · greet.ts:8-10",
-      quote: "> @you: body of t1",
+      quote: "> you: body of t1",
     })
     const unsigned = { ...thread[0]!, author: undefined }
     expect(replying({ replyTarget: { root: unsigned, last: unsigned } }).composer!.label).toBe("↳ your thread · greet.ts:8-10")
   })
 
-  test("the thread is what is marked, on its first row, and none of its comments", () => {
+  test("the thread is what is marked, every comment of it, with the caret once on its first", () => {
     const answered = byKey(replying(), "t1")
-    expect(answered.header).toMatchObject({
-      folded: false,
-      highlighted: true,
-      caret: "▸ ",
-      caretFg: theme.blue,
-      replying: true,
-      age: null,
-      dim: false,
-    })
+    expect(answered.row).toBeNull()
     expect(answered.comments.map((c) => [c.highlighted, c.caret, c.dim])).toEqual([
-      [false, "  ", false],
-      [false, "  ", false],
+      [true, "▸ ", false],
+      [true, "  ", false],
     ])
   })
 
   test("every other thread is dimmed, and none is highlighted", () => {
     const m = replying()
-    expect(byKey(m, "u1").header).toMatchObject({ dim: true, highlighted: false, replying: false, age: "5m" })
-    expect(byKey(m, "u1").comments.map((c) => [c.highlighted, c.dim])).toEqual([[false, true]])
-    expect(byKey(m, SHELF).header).toMatchObject({ dim: true, highlighted: false })
+    expect(byKey(m, "u1").comments.map((c) => [c.highlighted, c.caret, c.dim])).toEqual([[false, "  ", true]])
+    expect(byKey(m, SHELF).row).toMatchObject({ dim: true, highlighted: false })
   })
 
   test("a thread answered while folded keeps its one row, marked", () => {
     const folded = replying({ expandedThreadIds: new Set(["t1"]), highlightedIndex: 0 })
-    expect(byKey(folded, "t1").header).toMatchObject({ folded: true, highlighted: true, replying: true, dim: false })
+    expect(byKey(folded, "t1").row).toMatchObject({ highlighted: true, caret: "▸ ", dim: false })
   })
 
   test("a new comment is in no thread: all of them are dimmed and nothing is highlighted", () => {
     const m = replying({ replyTarget: null })
     expect(m.composer!.quote).toBeNull()
     expect(m.header.right).toBe("Composing")
-    expect(m.threads.map((t) => [t.header.dim, t.header.highlighted, t.header.replying])).toEqual([
-      [true, false, false],
-      [true, false, false],
-      [true, false, false],
+    expect(m.threads.flatMap((t) => t.comments.map((c) => [c.dim, c.highlighted]))).toEqual([
+      [true, false],
+      [true, false],
+      [true, false],
     ])
   })
 
   test("an edit keeps its comment highlighted in its thread, and dims the others", () => {
     const m = replying({ mode: "edit", replyTarget: null, editingId: "t2" })
-    expect(byKey(m, "t1").header).toMatchObject({ dim: false, highlighted: false, replying: false, age: "5m" })
-    expect(byKey(m, "t1").comments.map((c) => [c.key, c.highlighted, c.editing, c.dim])).toEqual([
-      ["t1", false, false, false],
-      ["t2", true, true, false],
+    expect(byKey(m, "t1").comments.map((c) => [c.key, c.highlighted, c.notes, c.dim])).toEqual([
+      ["t1", false, "", false],
+      ["t2", true, "editing", false],
     ])
-    expect(byKey(m, "u1").header.dim).toBe(true)
+    expect(byKey(m, "u1").comments[0]!.dim).toBe(true)
     expect(m.composer!.quote).toBeNull()
   })
 
-  test("nothing is dimmed while reading", () => {
+  test("nothing is dimmed while reading but the shelf", () => {
     const m = replying({ mode: "view", replyTarget: null })
-    expect(m.threads.map((t) => t.header.dim)).toEqual([false, false, true])
-    expect(byKey(m, "t1").comments.map((c) => c.dim)).toEqual([false, false])
+    expect(m.threads.flatMap((t) => t.comments.map((c) => c.dim))).toEqual([false, false, false])
+    expect(byKey(m, SHELF).row!.dim).toBe(true)
+  })
+
+  test("writing moves nothing: every item keeps its rows and the blank rows over it, whatever is written and wherever the highlight is", () => {
+    const shape = (m: ReturnType<typeof model>) => m.threads.map((t) => [t.key, t.file?.gap ?? null, gapOf(t), t.comments.length])
+    const reading = shape(replying({ mode: "view", replyTarget: null, scopeFilename: null }))
+    for (const highlightedIndex of [0, 1, 2, 3]) {
+      expect(shape(replying({ mode: "view", replyTarget: null, scopeFilename: null, highlightedIndex }))).toEqual(reading)
+      expect(shape(replying({ scopeFilename: null, highlightedIndex }))).toEqual(reading)
+      expect(shape(replying({ replyTarget: null, scopeFilename: null, highlightedIndex }))).toEqual(reading)
+      expect(shape(replying({ mode: "edit", replyTarget: null, editingId: "t2", scopeFilename: null, highlightedIndex }))).toEqual(reading)
+    }
+    expect(replying({ scopeFilename: null }).threadSizes).toEqual(replying({ mode: "view", replyTarget: null, scopeFilename: null }).threadSizes)
   })
 })
 
@@ -667,12 +692,6 @@ describe("the thread panel's text", () => {
     expect(caretContent(undefined, true)).toBe("▸ ")
     expect(caretContent(undefined, false)).toBe("  ")
   })
-
-  test("colours each status", () => {
-    expect(getStatusColor("local")).toBe(colors.commentLocal)
-    expect(getStatusColor("pending")).toBe(colors.commentPending)
-    expect(getStatusColor("synced")).toBe(colors.commentSynced)
-  })
 })
 
 describe("the @mention picker's highlighted matches (spec 007)", () => {
@@ -715,12 +734,13 @@ describe("the PR's conversation in the panel", () => {
   })
   const unscoped = (input: Partial<ThreadPanelInput>) => model({ scopeFilename: null, ...input })
 
-  test("each entry says what it is, not a file and line, under a header of its own", () => {
+  test("each entry is a comment under a header of its own, on no line", () => {
     const threads = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads
-    expect(threads.map((t) => [t.header.label, t.header.line, t.header.glyph?.text ?? null])).toEqual([
-      ["PR comment", null, null],
-      ["review · approved", null, null],
-      [null, ":3", "●"],
+    // An entry is on no line, so its group has no gutter; a review says its verdict beside its author.
+    expect(threads.map((t) => [t.comments[0]!.gutter, t.comments[0]!.notes])).toEqual([
+      ["", ""],
+      ["", "review · approved"],
+      [":3  ", ""],
     ])
     expect(threads.map((t) => t.file?.name ?? null)).toEqual(["PR conversation", null, "greet.ts"])
     expect(threads[0]!.file!.counts).toBe("2")

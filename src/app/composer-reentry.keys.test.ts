@@ -57,7 +57,7 @@ test("editing a comment whose body ends in a mention seeds the composer without 
   // The textarea reports the seeding a tick later, outside any pass.
   await Bun.sleep(10)
   const frame = await mounted.frame()
-  expect(frame).toContain("(editing)")
+  expect(frame).toMatch(/ana {2}◌ local {2}editing\s/)
   expect(frame).toContain("Editing comment")
   expect(frame).not.toContain("@alma")
   expect(mounted.composerPickers.mention()).toBeNull()

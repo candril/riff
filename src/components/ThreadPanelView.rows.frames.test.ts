@@ -1,9 +1,9 @@
 import { test, expect, describe, afterEach } from "bun:test"
-import type { CliRenderer } from "@opentui/core"
+import { TextAttributes, type CliRenderer } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { createThreadPanelIsland } from "../app/thread-panel"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import { bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
+import { attributesAt, bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
 import { colors, theme } from "../theme"
 import type { Comment } from "../types"
 
@@ -38,47 +38,53 @@ function comment(id: string, line: number, fields: Partial<Comment> = {}): Comme
   }
 }
 
-async function mountPanel(props: Partial<ThreadPanelInput> = {}, width = WIDTH) {
+let island: ReturnType<typeof createThreadPanelIsland> | null = null
+
+function panelInput(props: Partial<ThreadPanelInput>, width: number): ThreadPanelInput & { now: number } {
+  return {
+    comments: [],
+    scopeFilename: "src/greet.ts",
+    composeFilename: "src/greet.ts",
+    line: 3,
+    replyTarget: null,
+    note: false,
+    mode: "view",
+    appMode: "local",
+    highlightedIndex: 0,
+    editingId: null,
+    draft: "",
+    focused: false,
+    expanded: false,
+    width,
+    viewportRows: 0,
+    pickerRoom: null,
+    mentionPicker: null,
+    emojiPicker: null,
+    symbolPicker: null,
+    symbolCandidates: [],
+    mentionCandidates: [],
+    mentionSearchQuery: null,
+    expandedThreadIds: new Set(),
+    openShelves: new Set(),
+    unseenIds: new Set(),
+    filter: "",
+    filterInput: false,
+    openOnly: null,
+    flashLabels: new Map(),
+    now: Date.now(),
+    ...props,
+  }
+}
+
+async function mountPanel(props: Partial<ThreadPanelInput> = {}, width = WIDTH, height = HEIGHT) {
   await mounted?.dispose()
   mounted = await mountRenderable(
     (renderer) => {
-      const island = createThreadPanelIsland(renderer as unknown as CliRenderer)
-      island.update({
-        comments: [],
-        scopeFilename: "src/greet.ts",
-        composeFilename: "src/greet.ts",
-        line: 3,
-        replyTarget: null,
-        note: false,
-        mode: "view",
-        appMode: "local",
-        highlightedIndex: 0,
-        editingId: null,
-        draft: "",
-        focused: false,
-        expanded: false,
-        width,
-        viewportRows: 0,
-        pickerRoom: null,
-        mentionPicker: null,
-        emojiPicker: null,
-        symbolPicker: null,
-        symbolCandidates: [],
-        mentionCandidates: [],
-        mentionSearchQuery: null,
-        expandedThreadIds: new Set(),
-        openShelves: new Set(),
-        unseenIds: new Set(),
-        filter: "",
-        filterInput: false,
-        openOnly: null,
-        flashLabels: new Map(),
-        now: Date.now(),
-        ...props,
-      })
+      island = createThreadPanelIsland(renderer as unknown as CliRenderer)
+      island.update(panelInput(props, width))
       return island.host
     },
-    { width, height: HEIGHT }
+    { width, height }
   )
   const rows = (await mounted.frame()).split("\n")
   return { rows, spans: mounted.setup.captureSpans() }
@@ -93,44 +99,38 @@ function fgOf(rows: string[], spans: Spans, text: string, from = 0) {
 }
 
 const hintRow = (rows: string[]) => rows[rows.length - 1]!.trim()
+/** The stack's rows, from under the panel's header to its last row of text, past the panel's inset and with runs of spaces drawn as one. */
+function stack(rows: string[]): string[] {
+  const body = rows.slice(2, rows.length - 1)
+  return body.slice(0, body.findLastIndex((row) => row.trim() !== "") + 1).map((row) => row.slice(3).replace(/\s{2,}/g, " "))
+}
 /** The shelf's row, which the header's count of resolved threads is not. */
 const shelfRow = (rows: string[]) => rows.findIndex((row, y) => y > 0 && /✓ \d+ resolved/.test(row))
 
-describe("the thread panel's expanded thread", () => {
+describe("the thread panel's open thread", () => {
   const thread = [
     comment("r1", 3, { status: "local", localEdit: "body of r1, edited", createdAt: minutesAgo(3 * 24 * 60) }),
     comment("r2", 3, { inReplyTo: "r1", status: "pending", author: "bob", createdAt: minutesAgo(120) }),
     comment("r3", 3, { inReplyTo: "r1", status: "synced", author: "@you" }),
   ]
 
-  test("heads the thread with its anchor row, and each comment with caret, author, an unsynced status and its age", async () => {
+  test("starts on its first comment's row: the line in the gutter, who, what is out of the ordinary, and the age at the right edge", async () => {
     const { rows } = await mountPanel({ comments: thread, editingId: "r1" })
-    const anchor = rowWith(rows, "greet.ts:3")
-    // Where, the state's sign, who started it and how many answered; the last comment's age keeps the right edge.
-    expect(rows[anchor]!.slice(3)).toMatch(/^ {2}greet\.ts:3 {2}◌ @alice \+2\s+5m$/)
-    expect(rows[anchor]!.length).toBe(WIDTH - 3)
+    const first = rowWith(rows, ":3  alice")
+    expect(rows[first]!.slice(3)).toMatch(/^▸ :3 {2}alice {2}◌ local {2}edited {2}editing\s+3d$/)
+    expect(rows[first]!.length).toBe(WIDTH - 3)
+    // What is said starts under who said it, past the caret's cells and the gutter.
+    expect(rows[first + 1]!.slice(3)).toBe("      body of r1, edited")
 
-    // Nothing parts the anchor from the first comment, nor one comment from the next.
-    expect(rows[anchor + 1]!.slice(3)).toMatch(/^▸ @alice \[local\] \*edited \(editing\)\s+3d$/)
-    expect(rows[anchor + 1]!.length).toBe(WIDTH - 3)
-    expect(rows[anchor + 2]!.slice(3).trim()).toBe("body of r1, edited")
-    expect(rows[anchor + 2]!.indexOf("body")).toBe(3 + 4)
-
-    const reply = rowWith(rows, "@bob")
-    expect(reply).toBe(anchor + 3)
-    // A reply is two columns in, with nothing drawn to say so.
-    expect(rows[reply]!.slice(3)).toMatch(/^ {4}@bob \[pending\]\s+2h$/)
-    expect(rows[reply + 1]!.indexOf("body of r2")).toBe(3 + 2 + 4)
-
-    // A synced comment says no status.
-    const own = rowWith(rows, "@you")
-    expect(rows[own]!.slice(3)).toMatch(/^ {4}@you\s+5m$/)
-    expect(rows.join("\n")).not.toContain("[synced]")
-    expect(rows.join("\n")).not.toContain("└")
-    expect(rows.join("\n")).not.toContain("@@you")
+    // A reply follows with no blank row and no further indent: its author row is what parts it.
+    expect(rows[first + 2]!.slice(3)).toMatch(/^ {6}bob {2}◌ pending\s+2h$/)
+    expect(rows[first + 3]!.slice(3)).toBe("      body of r2")
+    // A synced comment has nothing to say of itself.
+    expect(rows[first + 4]!.slice(3)).toMatch(/^ {6}you\s+5m$/)
+    expect(rows.join("\n")).not.toMatch(/[@\[└●]/)
   })
 
-  test("leaves the file to a header when the panel shows all files", async () => {
+  test("comes under its file's header when the panel shows all files", async () => {
     const { rows, spans } = await mountPanel({ comments: thread, scopeFilename: null })
     const file = rowWith(rows, "src/greet.ts")
     expect(rows[file]!.slice(3)).toMatch(/^src\/greet\.ts\s+1 open$/)
@@ -138,62 +138,87 @@ describe("the thread panel's expanded thread", () => {
     expect(fgAt(spans, rows[file]!.indexOf("src/"), file)).toEqual(ints(theme.overlay0))
     expect(fgAt(spans, rows[file]!.indexOf("greet.ts"), file)).toEqual(ints(theme.text))
     expect(fgAt(spans, rows[file]!.indexOf("1 open"), file)).toEqual(ints(theme.overlay0))
-    expect(rows[file + 1]!.slice(3)).toMatch(/^ {2}:3 {2}◌ @alice \+2\s+5m$/)
+    expect(rows[file + 1]!.trim()).toBe("")
+    expect(rows[file + 2]!.slice(3)).toMatch(/^▸ :3 {2}alice/)
     expect(rows[0]).toContain("all files")
   })
 
-  test("parts two threads by one blank row, and a second file's header from the thread above it", async () => {
+  test("keeps one rhythm: a blank row between threads and under a file's header, two over the next file's", async () => {
     const comments = [comment("a1", 1), comment("b1", 2), comment("c1", 4, { filename: "src/util/format.ts" })]
-    const scoped = await mountPanel({ comments: comments.slice(0, 2) })
-    const second = rowWith(scoped.rows, "greet.ts:2")
-    expect(scoped.rows[second - 1]!.trim()).toBe("")
-    expect(scoped.rows[second - 2]).toContain("body of a1")
-
     const all = await mountPanel({ comments, scopeFilename: null })
-    const header = rowWith(all.rows, "src/util/format.ts")
-    expect(all.rows[header - 1]!.trim()).toBe("")
-    expect(all.rows[header - 2]).toContain("body of b1")
-    expect(all.rows[header + 1]).toContain(":4  ● @alice")
+    expect(stack(all.rows)).toEqual([
+      "src/greet.ts 2 open",
+      "",
+      "▸ :1 alice 5m",
+      " body of a1",
+      "",
+      " :2 alice 5m",
+      " body of b1",
+      "",
+      "",
+      "src/util/format.ts 1 open",
+      "",
+      " :4 alice 5m",
+      " body of c1",
+    ])
+    const scoped = await mountPanel({ comments: comments.slice(0, 2) })
+    expect(stack(scoped.rows)).toEqual(["▸ :1 alice 5m", " body of a1", "", " :2 alice 5m", " body of b1"])
   })
 
-  test("colours each status, the edit marks, the authors, the caret and the anchor's parts", async () => {
-    const { rows, spans } = await mountPanel({ comments: thread, editingId: "r1" })
-    expect(fgOf(rows, spans, "[local]")).toEqual(ints(colors.commentLocal))
-    expect(fgOf(rows, spans, "[pending]")).toEqual(ints(colors.commentPending))
-    expect(fgOf(rows, spans, "*edited")).toEqual(ints(colors.commentPending))
-    expect(fgOf(rows, spans, "(editing)")).toEqual(ints(theme.yellow))
-    expect(fgOf(rows, spans, "@alice [local]")).toEqual(ints(theme.blue))
+  test("starts every comment of a file in one column, as wide as the file's widest line asks", async () => {
+    const comments = [comment("a1", 7), comment("a2", 7, { inReplyTo: "a1", author: "bob" }), comment("b1", 1200, { startLine: 1190 })]
+    const { rows } = await mountPanel({ comments })
+    const column = 3 + 2 + ":1190-1200".length + 2
+    for (const text of ["alice", "body of a1", "bob", "body of a2", "body of b1"]) {
+      expect(rows[rowWith(rows, text)]!.indexOf(text)).toBe(column)
+    }
+    expect(rows[rowWith(rows, ":7 ")]!.indexOf(":7")).toBe(3 + 2)
+    expect(rows[rowWith(rows, ":1190-1200")]!.indexOf(":1190-1200")).toBe(3 + 2)
+  })
+
+  test("is drawn in greys, the highlight's caret the one accent", async () => {
+    const { rows, spans } = await mountPanel({ comments: thread, scopeFilename: null })
+    expect(fgOf(rows, spans, ":3 ")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "alice")).toEqual(ints(theme.subtext1))
+    const author = rowWith(rows, "alice")
+    expect(attributesAt(spans, rows[author]!.indexOf("alice"), author)! & TextAttributes.BOLD).toBe(TextAttributes.BOLD)
+    expect(fgOf(rows, spans, "◌ local")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "◌ pending")).toEqual(ints(theme.overlay1))
     expect(fgOf(rows, spans, " 3d")).toEqual(ints(theme.overlay0))
+    expect(fgOf(rows, spans, "body of r1")).toEqual(ints(theme.text))
     expect(fgOf(rows, spans, "▸")).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "greet.ts:3")).toEqual(ints(theme.subtext1))
-    expect(fgOf(rows, spans, ":3 ")).toEqual(ints(theme.lavender))
-    expect(fgOf(rows, spans, "◌")).toEqual(ints(colors.commentLocal))
-    expect(fgOf(rows, spans, "@alice +2")).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "+2")).toEqual(ints(theme.overlay1))
-    expect(fgOf(rows, spans, " 5m", rowWith(rows, "greet.ts:3"))).toEqual(ints(theme.overlay0))
+
+    // Every cell of text between the panel's header and its hints.
+    const greys = [theme.text, theme.subtext1, theme.overlay1, theme.overlay0].map((shade) => String(ints(shade)))
+    const drawn = new Set<string>()
+    for (let y = 1; y < rows.length - 1; y++) {
+      for (const span of spans.lines[y]!.spans) if (span.text.trim() !== "") drawn.add(String(span.fg.toInts()))
+    }
+    expect([...drawn].filter((shade) => !greys.includes(shade))).toEqual([String(ints(theme.blue))])
   })
 
   test("sets the highlighted comment on surface0, the others on mantle", async () => {
     const { rows, spans } = await mountPanel({ comments: thread, highlightedIndex: 1 })
-    const reply = rowWith(rows, "@bob")
-    expect(rows[reply]).toContain("▸ @bob")
-    expect(bgAt(spans, rows[reply]!.indexOf("@bob"), reply)).toEqual(ints(theme.surface0))
+    const reply = rowWith(rows, "bob")
+    expect(rows[reply]!.slice(3, 5)).toBe("▸ ")
+    expect(bgAt(spans, rows[reply]!.indexOf("bob"), reply)).toEqual(ints(theme.surface0))
     expect(bgAt(spans, rows[reply + 1]!.indexOf("body"), reply + 1)).toEqual(ints(theme.surface0))
-    const root = rowWith(rows, "@alice")
+    const root = rowWith(rows, "alice")
     expect(rows[root]!.slice(3, 5)).toBe("  ")
-    expect(bgAt(spans, rows[root]!.indexOf("@alice"), root)).toEqual(ints(theme.mantle))
+    expect(bgAt(spans, rows[root]!.indexOf("alice"), root)).toEqual(ints(theme.mantle))
   })
 
-  test("signs the thread outdated on its anchor, and marks it unseen beside its age", async () => {
-    const outdated = [comment("o1", 7, { outdated: true }), comment("o2", 7, { inReplyTo: "o1" })]
+  test("says a thread is outdated in words on its first comment, and marks an unseen comment beside its age", async () => {
+    const outdated = [comment("o1", 7, { outdated: true }), comment("o2", 7, { inReplyTo: "o1", author: "bob" })]
     const { rows, spans } = await mountPanel({ comments: outdated, unseenIds: new Set(["o2"]) })
-    const anchor = rowWith(rows, "greet.ts:7")
-    expect(rows[anchor]).toMatch(/greet\.ts:7 {2}⊘ @alice \+1\s+● 5m$/)
-    expect(fgOf(rows, spans, "⊘")).toEqual(ints(theme.peach))
+    expect(rows[rowWith(rows, ":7")]!.slice(3)).toMatch(/^▸ :7 {2}alice {2}⊘ outdated\s+5m$/)
+    expect(fgOf(rows, spans, "⊘ outdated")).toEqual(ints(theme.overlay1))
+    expect(rows[rowWith(rows, "bob")]!.slice(3)).toMatch(/^ {6}bob\s+● 5m$/)
+    // The one mark that is not a grey: the dot the tree and the feed mark the unseen with.
     expect(fgOf(rows, spans, "●")).toEqual(ints(theme.blue))
   })
 
-  test("names a body's images and shows its reactions", async () => {
+  test("names a body's images and shows its reactions, in the column of what is said", async () => {
     const pictured = [
       comment("p1", 3, {
         body: "see\n\n![before](https://example.com/a.png)\n\n![after](https://example.com/b.png)",
@@ -203,7 +228,7 @@ describe("the thread panel's expanded thread", () => {
     ]
     const { rows, spans } = await mountPanel({ comments: pictured })
     const first = rowWith(rows, "▣ 1. before")
-    expect(rows[first]!.indexOf("▣")).toBe(3 + 4)
+    expect(rows[first]!.indexOf("▣")).toBe(3 + 6)
     expect(rows[first + 1]!.trim()).toBe("▣ 2. after")
     expect(fgOf(rows, spans, "▣")).toEqual(ints(theme.overlay0))
     expect(fgOf(rows, spans, "before")).toEqual(ints(theme.sapphire))
@@ -211,11 +236,112 @@ describe("the thread panel's expanded thread", () => {
     // Straight under what the comment says and shows, above the reply.
     const reactions = rowWith(rows, "👍 2")
     expect(reactions).toBe(first + 2)
-    expect(rows[reactions + 1]).toMatch(/^ {7}@alice\s+5m$/)
     expect(fgOf(rows, spans, "👍 2")).toEqual(ints(theme.subtext1))
+    expect(rows[reactions + 1]!.slice(3)).toMatch(/^ {6}alice\s+5m$/)
 
     const single = rowWith(rows, "▣ shot")
-    expect(rows[single]!.indexOf("▣")).toBe(3 + 2 + 4)
+    expect(rows[single]!.indexOf("▣")).toBe(3 + 6)
+  })
+})
+
+describe("the PR's conversation in the thread panel", () => {
+  test("has no gutter: an entry's author starts right past the caret's cells, a review's verdict beside it", async () => {
+    const entry = (id: string, fields: Partial<Comment>) => comment(id, 0, { filename: "", ...fields })
+    const comments = [
+      entry("conversation-1", { conversation: { kind: "comment", githubId: 1 } }),
+      entry("review-2", { author: "bob", conversation: { kind: "review", reviewId: 2, state: "APPROVED" } }),
+    ]
+    const { rows } = await mountPanel({ comments, scopeFilename: null })
+    expect(stack(rows)).toEqual([
+      "PR conversation 2",
+      "",
+      "▸ alice 5m",
+      " body of conversation-1",
+      "",
+      " bob review · approved 5m",
+      " body of review-2",
+    ])
+    expect(rows[rowWith(rows, "alice")]!.slice(3)).toMatch(/^▸ alice\s+5m$/)
+    expect(rows[rowWith(rows, "body of review-2")]!.indexOf("body")).toBe(3 + 2)
+  })
+})
+
+describe("the thread panel as the highlight moves", () => {
+  // Three files: threads with replies, an outdated one, a body that wraps, and resolved ones behind two shelves.
+  const comments = [
+    comment("a1", 3),
+    comment("a2", 3, { inReplyTo: "a1", author: "bob" }),
+    comment("a3", 3, { inReplyTo: "a1", author: "carol", status: "local" }),
+    comment("b1", 48, { startLine: 41, outdated: true, body: "A remark long enough to wrap across more than one of the panel's rows, by word." }),
+    comment("s1", 60, { isThreadResolved: true }),
+    comment("s2", 70, { isThreadResolved: true }),
+    comment("m1", 9, { filename: "src/middle.ts", author: "dave" }),
+    comment("m2", 9, { filename: "src/middle.ts", inReplyTo: "m1" }),
+    comment("m3", 1200, { filename: "src/middle.ts", isThreadResolved: true }),
+    comment("z1", 5, { filename: "src/util/zeta.ts" }),
+    comment("z2", 8, { filename: "src/util/zeta.ts", author: "erin" }),
+  ]
+  const TALL = 60
+  // The stops of the display order: six comments of the first two files' open threads, two shelves, two more threads.
+  const STOPS = 10
+  const walk = [...Array(STOPS).keys(), ...[...Array(STOPS).keys()].reverse()]
+
+  /** The panel as drawn, without the caret that marks the highlight and the hint row that follows it. */
+  async function drawnWith(props: Partial<ThreadPanelInput>) {
+    island!.update(panelInput({ comments, scopeFilename: null, focused: true, viewportRows: TALL - 4, ...props }, WIDTH))
+    const rows = (await mounted!.frame()).split("\n")
+    const layout = island!.layout()!
+    return {
+      rows: rows.slice(0, -1).map((row) => row.replace(/^( +)▸ /, "$1  ")),
+      tops: [...layout.tops].sort(([a], [b]) => a.localeCompare(b)),
+      bottom: layout.bottom,
+      highlighted: rows.findIndex((row) => /^ +▸ /.test(row) && !/✓ \d+ resolved/.test(row)),
+    }
+  }
+
+  test("j and k through a panel of several files move the highlight and nothing else: every row keeps its place and the stack its height", async () => {
+    await mountPanel({ comments, scopeFilename: null, focused: true, viewportRows: TALL - 4 }, WIDTH, TALL)
+    const first = await drawnWith({ highlightedIndex: 0 })
+    expect(first.tops).toHaveLength(STOPS)
+    const carets = new Set<number>()
+    for (const highlightedIndex of walk) {
+      const step = await drawnWith({ highlightedIndex })
+      expect(step.tops).toEqual(first.tops)
+      expect(step.bottom).toBe(first.bottom)
+      expect(step.rows).toEqual(first.rows)
+      if (step.highlighted >= 0) carets.add(step.highlighted)
+    }
+    // The caret did move: onto each of the eight comments.
+    expect(carets.size).toBe(8)
+  })
+
+  test("neither does replying, editing or starting a new comment: only the shades change", async () => {
+    await mountPanel({ comments, scopeFilename: null, focused: true, viewportRows: TALL - 4 }, WIDTH, TALL)
+    const reading = await drawnWith({ highlightedIndex: 1 })
+    const writing: Partial<ThreadPanelInput>[] = [
+      { mode: "compose", replyTarget: { root: comments[0]!, last: comments[2]! }, highlightedIndex: 1 },
+      { mode: "edit", editingId: "a3", highlightedIndex: 2 },
+      { mode: "compose", highlightedIndex: 1 },
+      { mode: "view", highlightedIndex: 1, focused: false },
+    ]
+    for (const props of writing) {
+      const step = await drawnWith(props)
+      expect(step.tops).toEqual(reading.tops)
+      expect(step.bottom).toBe(reading.bottom)
+    }
+  })
+
+  test("nor does the highlight on a page of a panel too short for every thread", async () => {
+    const SHORT = 20
+    await mountPanel({ comments, scopeFilename: null, focused: true, viewportRows: SHORT - 4 }, WIDTH, SHORT)
+    const at = async (highlightedIndex: number) => {
+      island!.update(panelInput({ comments, scopeFilename: null, focused: true, viewportRows: SHORT - 4, highlightedIndex }, WIDTH))
+      await mounted!.frame()
+      return [...island!.layout()!.tops].sort(([a], [b]) => a.localeCompare(b))
+    }
+    // The first file's four open comments are one page.
+    const page = await at(0)
+    for (const highlightedIndex of [1, 2, 3, 2, 1, 0]) expect(await at(highlightedIndex)).toEqual(page)
   })
 })
 
@@ -227,53 +353,54 @@ describe("the thread panel's folded thread", () => {
   // A resolved thread is drawn only while its file's shelf is open.
   const openShelves = new Set(["src/greet.ts"])
 
-  test("is one row: caret, sign, where, who, how many answered and how it starts", async () => {
+  test("is one row: caret, line, who, how it starts, and at the right edge how many replies it hides", async () => {
     const { rows } = await mountPanel({ comments: [comment("x1", 1), ...resolved(3)], openShelves })
-    const row = rowWith(rows, "greet.ts:5")
-    expect(rows[row]!.slice(3)).toBe("  ✓ greet.ts:5  @alice +2  body of c0")
+    const row = rowWith(rows, ":5  alice")
+    expect(rows[row]!.slice(3)).toMatch(/^ {2}:5 {2}alice {2}body of c0\s+\+2$/)
+    expect(rows[row]!.length).toBe(WIDTH - 3)
     expect(rows.filter((each) => each.includes("body of c0"))).toHaveLength(1)
     expect(rows.join("\n")).not.toContain("body of c1")
   })
 
-  test("drops the count for a lone comment", async () => {
+  test("says no count for a lone comment", async () => {
     const { rows } = await mountPanel({ comments: resolved(1), openShelves, highlightedIndex: 1 })
-    expect(rows[rowWith(rows, "greet.ts:5")]!.slice(3)).toBe("▸ ✓ greet.ts:5  @alice  body of c0")
+    expect(rows[rowWith(rows, ":5  alice")]!.slice(3)).toBe("▸ :5  alice  body of c0")
   })
 
-  test("is one shade when resolved, so the open threads stand out", async () => {
+  test("is overlay0 throughout when resolved", async () => {
     const { rows, spans } = await mountPanel({ comments: [comment("x1", 1), ...resolved(2)], openShelves })
-    const row = rowWith(rows, "✓ greet.ts:5")
-    for (const text of ["✓", "greet.ts:5", ":5 ", "@alice +1", "+1", "body of c0"]) {
+    const row = rowWith(rows, ":5  alice")
+    for (const text of [":5 ", "alice", "body of c0", "+1"]) {
       expect(fgOf(rows, spans, text, row)).toEqual(ints(theme.overlay0))
     }
   })
 
-  test("keeps its colours when an open thread is folded by hand", async () => {
+  test("keeps an open thread's greys when one is folded by hand", async () => {
     const open = [comment("u1", 5), comment("u2", 5, { inReplyTo: "u1" })]
     const { rows, spans } = await mountPanel({ comments: open, expandedThreadIds: new Set(["u1"]) })
-    expect(rows[rowWith(rows, "greet.ts:5")]!.slice(3)).toBe("▸ ● greet.ts:5  @alice +1  body of u1")
-    expect(fgOf(rows, spans, "●")).toEqual(ints(colors.commentMarker))
-    expect(fgOf(rows, spans, ":5 ")).toEqual(ints(theme.lavender))
-    expect(fgOf(rows, spans, "@alice")).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "body of u1")).toEqual(ints(theme.subtext0))
+    expect(rows[rowWith(rows, ":5  alice")]!.slice(3)).toMatch(/^▸ :5 {2}alice {2}body of u1\s+\+1$/)
+    expect(fgOf(rows, spans, ":5 ")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "alice")).toEqual(ints(theme.subtext1))
+    expect(fgOf(rows, spans, "body of u1")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "+1")).toEqual(ints(theme.overlay0))
   })
 
   test("marks what is unseen at its right edge", async () => {
     const { rows } = await mountPanel({ comments: resolved(2), openShelves, unseenIds: new Set(["c1"]) })
-    expect(rows[rowWith(rows, "greet.ts:5")]).toMatch(/body of c0\s+●$/)
+    expect(rows[rowWith(rows, ":5  alice")]).toMatch(/body of c0\s+\+1 ●$/)
   })
 
   test("is surface0 with a blue caret while highlighted, mantle and blank otherwise", async () => {
     const highlighted = await mountPanel({ comments: resolved(2), openShelves, highlightedIndex: 1 })
-    const y = rowWith(highlighted.rows, "greet.ts:5")
+    const y = rowWith(highlighted.rows, ":5  alice")
     expect(highlighted.rows[y]!.slice(3, 5)).toBe("▸ ")
     expect(fgAt(highlighted.spans, 3, y)).toEqual(ints(theme.blue))
-    expect(bgAt(highlighted.spans, highlighted.rows[y]!.indexOf("greet.ts"), y)).toEqual(ints(theme.surface0))
+    expect(bgAt(highlighted.spans, highlighted.rows[y]!.indexOf("alice"), y)).toEqual(ints(theme.surface0))
 
     const other = await mountPanel({ comments: resolved(2), openShelves })
-    const z = rowWith(other.rows, "greet.ts:5")
+    const z = rowWith(other.rows, ":5  alice")
     expect(other.rows[z]!.slice(3, 5)).toBe("  ")
-    expect(bgAt(other.spans, other.rows[z]!.indexOf("greet.ts"), z)).toEqual(ints(theme.mantle))
+    expect(bgAt(other.spans, other.rows[z]!.indexOf("alice"), z)).toEqual(ints(theme.mantle))
   })
 })
 
@@ -292,7 +419,7 @@ describe("the thread panel's shelf of resolved threads", () => {
     expect(rows[shelf - 1]!.trim()).toBe("")
     expect(rows[shelf - 2]).toContain("body of c1")
     expect(rows.join("\n")).not.toContain("body of a1")
-    expect(rows.join("\n")).not.toContain("@bob")
+    expect(rows.join("\n")).not.toContain("bob")
     expect(fgAt(spans, 3, shelf)).toEqual(ints(theme.overlay0))
     expect(fgOf(rows, spans, "✓ 2 resolved")).toEqual(ints(theme.overlay0))
     expect(bgAt(spans, 5, shelf)).toEqual(ints(theme.mantle))
@@ -310,22 +437,21 @@ describe("the thread panel's shelf of resolved threads", () => {
     const shelf = shelfRow(rows)
     expect(rows.slice(shelf, shelf + 3).map((row) => row.slice(3))).toEqual([
       "▾ ✓ 2 resolved",
-      "  ✓ greet.ts:1  @alice  body of a1",
-      "  ✓ greet.ts:2  @bob  body of b1",
+      "  :1  alice  body of a1",
+      "  :2  bob  body of b1",
     ])
   })
 
   test("parts a thread opened on it from the rows around by a blank row", async () => {
     const { rows } = await mountPanel({ comments, openShelves, expandedThreadIds: new Set(["a1"]) })
     const shelf = shelfRow(rows)
-    expect(rows.slice(shelf, shelf + 7).map((row) => row.slice(3).replace(/\s+5m$/, ""))).toEqual([
+    expect(rows.slice(shelf, shelf + 6).map((row) => row.slice(3).replace(/\s+5m$/, ""))).toEqual([
       "▾ ✓ 2 resolved",
       "",
-      "  greet.ts:1  ✓ @alice",
-      "  @alice",
-      "    body of a1",
+      "  :1  alice  ✓ resolved",
+      "      body of a1",
       "",
-      "  ✓ greet.ts:2  @bob  body of b1",
+      "  :2  bob  body of b1",
     ])
   })
 
@@ -337,15 +463,17 @@ describe("the thread panel's shelf of resolved threads", () => {
   test("comes under its own file's header and threads when the panel shows all files", async () => {
     const other = comment("z1", 4, { filename: "src/util/format.ts", isThreadResolved: true })
     const { rows } = await mountPanel({ comments: [...comments, other], scopeFilename: null })
-    // Each row past the panel's inset, its runs of spaces drawn as one.
-    const drawn = rows.filter((row) => row.trim() !== "").slice(1, -1).map((row) => row.slice(3).replace(/\s{2,}/g, " "))
-    expect(drawn).toEqual([
+    expect(stack(rows)).toEqual([
       "src/greet.ts 1 open · 2 ✓",
-      " :3 ● @alice 5m",
-      "▸ @alice 5m",
+      "",
+      "▸ :3 alice 5m",
       " body of c1",
+      "",
       "▸ ✓ 2 resolved",
+      "",
+      "",
       "src/util/format.ts 1 ✓",
+      "",
       "▸ ✓ 1 resolved",
     ])
   })
@@ -360,20 +488,20 @@ describe("the thread panel's flash labels", () => {
     ]
     const flashLabels = new Map([["a2", "f"], ["z1", "gh"], ["resolved-shelf:src/greet.ts", "j"]])
     const { rows, spans } = await mountPanel({ comments, flashLabels, openShelves: new Set(["src/greet.ts"]) })
-    const reply = rowWith(rows, "@bob")
-    expect(rows[reply]!.slice(5)).toMatch(/^f @bob/)
-    expect(fgAt(spans, 5, reply)).toEqual(ints(colors.flashLabel))
+    const reply = rowWith(rows, "bob")
+    expect(rows[reply]!.slice(3)).toMatch(/^f {5}bob/)
+    expect(fgAt(spans, 3, reply)).toEqual(ints(colors.flashLabel))
 
     const shelf = shelfRow(rows)
     expect(rows[shelf]!.slice(3)).toBe("j ✓ 1 resolved")
     expect(fgAt(spans, 3, shelf)).toEqual(ints(colors.flashLabel))
 
-    const folded = rowWith(rows, "greet.ts:9")
-    expect(rows[folded]!.slice(3)).toMatch(/^gh✓ greet\.ts:9/)
+    const folded = rowWith(rows, ":9  carol")
+    expect(rows[folded]!.slice(3)).toMatch(/^gh:9 {2}carol/)
     expect(fgAt(spans, 3, folded)).toEqual(ints(colors.flashLabel))
 
-    // The highlighted root keeps its caret: only labelled rows lose it.
-    expect(rows[rowWith(rows, "▸ @alice")]!.slice(3, 5)).toBe("▸ ")
+    // The highlighted comment keeps its caret: only labelled rows lose it.
+    expect(rows[rowWith(rows, ":1  alice")]!.slice(3, 5)).toBe("▸ ")
   })
 })
 
@@ -495,10 +623,10 @@ describe("the thread panel while a reply is written", () => {
     const { rows, spans } = await mountPanel(replying)
     const label = rowWith(rows, "↳ alice's thread · greet.ts:10")
     expect(rows[label]!.trim()).toBe("↳ alice's thread · greet.ts:10")
-    expect(rows[label + 1]!.trim()).toBe("> @bob: Done in the next push.")
+    expect(rows[label + 1]!.trim()).toBe("> bob: Done in the next push.")
     expect(rows[label + 2]).toContain("Type a comment")
     expect(fgOf(rows, spans, "↳ alice's")).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "> @bob")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "> bob")).toEqual(ints(theme.overlay1))
     for (const y of [label, label + 1, label + 2]) expect(bgAt(spans, rows[label]!.indexOf("↳"), y)).toEqual(ints(theme.surface0))
     expect(rows[0]!.trim()).toMatch(/^greet\.ts\s+Replying$/)
   })
@@ -506,38 +634,41 @@ describe("the thread panel while a reply is written", () => {
   test("cuts a long quote at the composer's edge rather than wrapping it", async () => {
     const long = { ...thread[1]!, body: "a remark that goes on ".repeat(8) }
     const { rows, spans } = await mountPanel({ ...replying, replyTarget: { root: thread[0]!, last: long } })
-    const quote = rowWith(rows, "> @bob: a remark")
+    const quote = rowWith(rows, "> bob: a remark")
     expect(rows[quote + 1]).toContain("Type a comment")
     expect(rows[quote]!.length).toBeLessThanOrEqual(WIDTH - 3)
     expect(bgAt(spans, WIDTH - 2, quote)).toEqual(ints(theme.mantle))
   })
 
-  test("marks the thread on its first row, which says it is being answered, and no comment in it", async () => {
+  test("marks the whole thread, every row of it on surface0, with the caret once on its first comment", async () => {
     const { rows, spans } = await mountPanel(replying)
-    const anchor = rowWith(rows, "greet.ts:10")
-    expect(rows[anchor]!.slice(3)).toMatch(/^▸ greet\.ts:10 {2}● @alice \+1\s+replying$/)
-    expect(fgAt(spans, 3, anchor)).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "replying")).toEqual(ints(theme.blue))
-    expect(bgAt(spans, rows[anchor]!.indexOf("greet.ts"), anchor)).toEqual(ints(theme.surface0))
-
-    const reply = rowWith(rows, "@bob")
-    expect(rows[reply]!.slice(3, 7)).toBe("    ")
-    expect(bgAt(spans, rows[reply]!.indexOf("@bob"), reply)).toEqual(ints(theme.mantle))
-    expect(fgOf(rows, spans, "@bob")).toEqual(ints(theme.blue))
+    const first = rowWith(rows, ":10  alice")
+    expect(rows[first]!.slice(3, 5)).toBe("▸ ")
+    expect(fgAt(spans, 3, first)).toEqual(ints(theme.blue))
+    // Whichever comment `r` was pressed on, here the reply: its row has no caret of its own.
+    expect(rows[first + 2]!.slice(3)).toMatch(/^ {7}bob\s+5m$/)
+    for (const y of [first, first + 1, first + 2, first + 3]) {
+      expect(bgAt(spans, 3, y)).toEqual(ints(theme.surface0))
+      expect(bgAt(spans, WIDTH - 4, y)).toEqual(ints(theme.surface0))
+    }
+    expect(bgAt(spans, 3, first + 4)).toEqual(ints(theme.mantle))
+    const others = rowWith(rows, ":20  carol")
+    expect(bgAt(spans, rows[others]!.indexOf("carol"), others)).toEqual(ints(theme.mantle))
+    // It keeps its own shades.
+    expect(fgOf(rows, spans, "bob")).toEqual(ints(theme.subtext1))
+    expect(fgOf(rows, spans, "body of t1")).toEqual(ints(theme.text))
   })
 
   test("dims the other threads to overlay0, what they say included", async () => {
     const { rows, spans } = await mountPanel(replying)
-    const from = rowWith(rows, "greet.ts:20")
-    for (const text of ["greet.ts:20", ":20 ", "●", "@carol", "@carol", "5m"]) {
+    const from = rowWith(rows, ":20  carol")
+    for (const text of [":20 ", "carol", "5m"]) {
       expect(fgOf(rows, spans, text, from)).toEqual(ints(theme.overlay0))
     }
-    expect(fgOf(rows, spans, "@carol", from + 1)).toEqual(ints(theme.overlay0))
     // A body is blended toward the panel rather than recoloured, to a shade as dim as the rows around it.
     const dimmed = fgOf(rows, spans, "body of u1")!
-    const plain = fgOf(rows, spans, "body of t1")!
-    expect(dimmed).not.toEqual(plain)
-    for (const channel of [0, 1, 2]) expect(Math.abs(dimmed[channel]! - ints(theme.overlay0)[channel]!)).toBeLessThan(24)
+    expect(dimmed).not.toEqual(fgOf(rows, spans, "body of t1")!)
+    for (const channel of [0, 1, 2]) expect(Math.abs(dimmed[channel]! - ints(theme.overlay0)[channel]!)).toBeLessThan(16)
   })
 })
 

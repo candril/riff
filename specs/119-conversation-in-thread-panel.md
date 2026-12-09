@@ -29,9 +29,10 @@ out: their comments are deploy notices and reports, not conversation.
 - In PR mode, the all-files panel opens with the PR's conversation: every
   conversation comment, and every submitted review with a summary, whose
   author is not a bot, oldest first, ahead of the code threads. Each is an
-  entry of its own under a `PR conversation` header; its first row reads
-  `PR comment`, or `review · approved`, `changes requested`, `commented` or
-  `dismissed`, in place of a file and line.
+  entry of its own under a `PR conversation` header, a comment like any
+  other but on no line, so without a gutter; a review says its verdict
+  beside its author: `review · approved`, `changes requested`, `commented`
+  or `dismissed`.
 - They are panel entries like any other: `j`/`k`, `gg`/`G`, `Ctrl-d`/`Ctrl-u`,
   flash and `/` take them in; `H` keeps them, as none is resolved or
   outdated. The header counts open and resolved threads, which they are

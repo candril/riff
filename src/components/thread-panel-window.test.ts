@@ -64,7 +64,7 @@ describe("the rows flash can label", () => {
 
 describe("the page the window shows", () => {
   const textWidth = threadTextWidth(48)
-  // A thread of one comment is four rows with the blank row above it, three at the top of a page.
+  // A thread of one comment is three rows with the blank row above it, two at the top of a page.
   const threads = (count: number) => Array.from({ length: count }, (_, i) => comment(`c${i}`, i + 1))
   // One paragraph that wraps to about thirty rows of a root's body column.
   const long = "word ".repeat(Math.ceil((textWidth * 30) / 5))
@@ -76,37 +76,37 @@ describe("the page the window shows", () => {
 
   test("starts at the first thread wherever the highlight is, while every thread fits the panel", () => {
     for (let highlighted = 0; highlighted < 5; highlighted++) {
-      expect(drawn(threads(5), highlighted, 19)).toEqual(["c0", "c1", "c2", "c3", "c4"])
+      expect(drawn(threads(5), highlighted, 14)).toEqual(["c0", "c1", "c2", "c3", "c4"])
     }
   })
 
   test("stays put while the highlight moves among the threads that fit, and turns when it steps past the last of them", () => {
-    // Eleven rows hold three threads: 3 + 4 + 4.
+    // Eight rows hold three threads: 2 + 3 + 3.
     const comments = threads(8)
-    expect([0, 1, 2].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c0", "c0", "c0"])
-    expect([3, 4].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c2", "c2"])
-    expect([5, 6].map((highlighted) => first(comments, highlighted, 11))).toEqual(["c4", "c4"])
+    expect([0, 1, 2].map((highlighted) => first(comments, highlighted, 8))).toEqual(["c0", "c0", "c0"])
+    expect([3, 4].map((highlighted) => first(comments, highlighted, 8))).toEqual(["c2", "c2"])
+    expect([5, 6].map((highlighted) => first(comments, highlighted, 8))).toEqual(["c4", "c4"])
   })
 
   test("ends the list at the panel's foot: the last page starts as far up as still fits", () => {
-    // The page after `c4 c5 c6` would be `c6 c7` over four empty rows.
-    expect(drawn(threads(8), 7, 11)).toEqual(["c5", "c6", "c7"])
+    // The page after `c4 c5 c6` would be `c6 c7` over three empty rows.
+    expect(drawn(threads(8), 7, 8)).toEqual(["c5", "c6", "c7"])
     // Five threads in a panel that holds four: the last one brings the three before it.
-    expect(drawn(threads(5), 4, 15)).toEqual(["c1", "c2", "c3", "c4"])
-    expect(drawn(threads(5), 3, 15)).toEqual(["c0", "c1", "c2", "c3", "c4"])
+    expect(drawn(threads(5), 4, 11)).toEqual(["c1", "c2", "c3", "c4"])
+    expect(drawn(threads(5), 3, 11)).toEqual(["c0", "c1", "c2", "c3", "c4"])
   })
 
   test("heads a page with the last thread of the one before, so where the reader came from is still in view", () => {
     const comments = threads(8)
-    const window = windowThreads(comments, NO_FOLDS, 3, false, { textWidth, viewportRows: 11, grouped: false }).window
+    const window = windowThreads(comments, NO_FOLDS, 3, false, { textWidth, viewportRows: 8, grouped: false }).window
     expect(window.before).toBe(2)
     expect(panelStops(window.items).slice(0, 2).map((c) => c.id)).toEqual(["c2", "c3"])
   })
 
   test("comes back to the same pages going up as going down", () => {
     const comments = threads(8)
-    const down = [0, 1, 2, 3, 4, 5, 6, 7].map((highlighted) => first(comments, highlighted, 11))
-    const up = [7, 6, 5, 4, 3, 2, 1, 0].map((highlighted) => first(comments, highlighted, 11)).reverse()
+    const down = [0, 1, 2, 3, 4, 5, 6, 7].map((highlighted) => first(comments, highlighted, 8))
+    const up = [7, 6, 5, 4, 3, 2, 1, 0].map((highlighted) => first(comments, highlighted, 8)).reverse()
     expect(up).toEqual(down)
   })
 
@@ -122,8 +122,8 @@ describe("the page the window shows", () => {
     const other = (id: string, line: number): Comment => ({ ...comment(id, line), filename: "zeta.ts" })
     const comments = [comment("a1", 1), comment("a2", 2), other("z1", 1)]
     const firstOf = (grouped: boolean) =>
-      panelStops(windowThreads(comments, NO_FOLDS, 2, false, { textWidth, viewportRows: 11, grouped }).window.items)[0]!.id
-    // Three threads fit eleven rows; a header over each file's threads takes the third off the page.
+      panelStops(windowThreads(comments, NO_FOLDS, 2, false, { textWidth, viewportRows: 10, grouped }).window.items)[0]!.id
+    // Three threads fit ten rows; a header over each file's threads, and the blank rows around it, take the third off the page.
     expect(firstOf(false)).toBe("a1")
     expect(firstOf(true)).toBe("a2")
   })

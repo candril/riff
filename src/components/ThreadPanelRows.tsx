@@ -1,17 +1,29 @@
 import { TextAttributes } from "@opentui/core"
 import { For, Show } from "solid-js"
-import { colors, theme } from "../theme"
+import { theme } from "../theme"
 import { REACTION_META, type ReactionSummary } from "../types"
 import type { CommentImage } from "../utils/comment-images"
 import { PanelMarkdown, type PanelMarkdownStyle } from "./PanelMarkdown"
-import type { FileHeaderModel, ThreadCommentModel, ThreadModel } from "./thread-panel-model"
+import type { FileHeaderModel, ThreadCommentModel, ThreadRowModel } from "./thread-panel-model"
+
+/*
+ * The panel's palette (spec 039). One thing is accented: the highlight, on
+ * `surface0` with its caret in blue. Everything else is a step of grey that
+ * says how much it matters: what is said in `text`, who said it and the
+ * file's name a step under, where and the notes in `overlay1`, ages and
+ * counts in `overlay0`. The unseen mark is the one other colour, the blue
+ * dot the tree and the feed mark the same thing with.
+ */
 
 /** The header a file's threads sit under, its counts kept whole at the right edge. */
 export function FileHeader(props: { file: FileHeaderModel }) {
   return (
     <box flexDirection="row" height={1} marginTop={props.file.gap}>
       <box flexDirection="row" flexShrink={1} overflow="hidden">
-        <text fg={theme.overlay0} wrapMode="none">{props.file.dir}</text>
+        {/* A file at the root has no directories, and an empty text would still take a cell. */}
+        <Show when={props.file.dir !== ""}>
+          <text fg={theme.overlay0} wrapMode="none">{props.file.dir}</text>
+        </Show>
         <text fg={theme.text} attributes={TextAttributes.BOLD} wrapMode="none">{props.file.name}</text>
       </box>
       <box flexGrow={1} />
@@ -20,67 +32,59 @@ export function FileHeader(props: { file: FileHeaderModel }) {
   )
 }
 
-/**
- * A thread's first row: the anchor over an open thread, or all there is of
- * a folded one. What says where and who keeps to the left and gives way
- * first; the age and the unseen mark keep the right edge.
- */
-export function ThreadHeader(props: { thread: ThreadModel }) {
-  const header = () => props.thread.header
-  const fg = (own: string) => (header().dim ? theme.overlay0 : own)
-  const where = () => (
-    <>
-      <Show when={header().label}>{(label: () => string) => <text fg={fg(theme.subtext1)}>{label()}</text>}</Show>
-      <Show when={header().line}>{(line: () => string) => <text fg={fg(theme.lavender)}>{line()}</text>}</Show>
-    </>
-  )
-  const glyph = (lead: string, trail: string) => (
-    <Show when={header().glyph}>
-      {(sign: () => { text: string; fg: string }) => <text fg={fg(sign().fg)}>{`${lead}${sign().text}${trail}`}</text>}
+/** A thread's line in its file's gutter. A file with no gutter draws none: an empty text would still take a cell. */
+function Gutter(props: { text: string; fg: string }) {
+  return (
+    <Show when={props.text !== ""}>
+      <text fg={props.fg}>{props.text}</text>
     </Show>
   )
+}
+
+/** Something here arrived since the reader's last visit (spec 069). */
+function UnseenMark(props: { when: boolean }) {
   return (
-    <box
-      flexDirection="row"
-      height={1}
-      marginTop={header().gap}
-      backgroundColor={header().highlighted ? theme.surface0 : undefined}
-    >
+    <Show when={props.when}>
+      <text fg={theme.blue} flexShrink={0}>{" ●"}</text>
+    </Show>
+  )
+}
+
+/**
+ * The one row of a folded thread or of a shelf of resolved ones. What says
+ * where and who keeps to the left and gives way first; the count of hidden
+ * replies and the unseen mark keep the right edge.
+ */
+export function ThreadRow(props: { row: ThreadRowModel }) {
+  const row = () => props.row
+  const fg = (own: string) => (row().dim ? theme.overlay0 : own)
+  return (
+    <box flexDirection="row" height={1} marginTop={row().gap} backgroundColor={row().highlighted ? theme.surface0 : undefined}>
       <box flexDirection="row" flexShrink={1} overflow="hidden">
-        <text fg={header().caretFg}>{header().caret ?? "  "}</text>
-        <Show
-          when={header().shelf === null}
-          fallback={<text fg={theme.overlay0} wrapMode="none">{header().shelf}</text>}
-        >
-          <Show when={header().folded} fallback={<>{where()}{glyph("  ", " ")}</>}>
-            {glyph("", " ")}
-            {where()}
-          </Show>
-          <text fg={fg(theme.blue)}>{`${header().folded || !header().glyph ? "  " : ""}${header().author}`}</text>
-          <Show when={header().replies}>
-            {(replies: () => string) => <text fg={fg(theme.overlay1)}>{` ${replies()}`}</text>}
-          </Show>
-          <Show when={header().preview}>
-            {(preview: () => string) => <text fg={fg(theme.subtext0)} wrapMode="none">{`  ${preview()}`}</text>}
+        <text fg={row().caretFg}>{row().caret}</text>
+        <Show when={row().shelf === null} fallback={<text fg={theme.overlay0} wrapMode="none">{row().shelf}</text>}>
+          <Gutter text={row().gutter} fg={fg(theme.overlay1)} />
+          <text fg={fg(theme.subtext1)}>{row().author}</text>
+          <Show when={row().preview}>
+            {(preview: () => string) => <text fg={fg(theme.overlay1)} wrapMode="none">{`  ${preview()}`}</text>}
           </Show>
         </Show>
       </box>
       <box flexGrow={1} />
-      <box flexDirection="row" flexShrink={0}>
-        {/* Something in this thread arrived since your last visit (spec 069). */}
-        <Show when={header().unseen}>
-          <text fg={theme.blue}>{" ●"}</text>
-        </Show>
-        <Show when={header().replying}>
-          <text fg={theme.blue}>{" replying"}</text>
-        </Show>
-        <Show when={header().age}>{(age: () => string) => <text fg={theme.overlay0}>{` ${age()}`}</text>}</Show>
-      </box>
+      <Show when={row().replies}>
+        {(replies: () => string) => <text fg={theme.overlay0} flexShrink={0}>{` ${replies()}`}</text>}
+      </Show>
+      <UnseenMark when={row().unseen} />
     </box>
   )
 }
 
 /**
+ * A comment: who and when on one row, then what was said, in the column
+ * past the file's gutter. The gap over a thread's first comment is a
+ * margin, so the highlight's shade covers the comment and not the blank
+ * row above it.
+ *
  * Each visual line is its own box with `height: 1` (PRInfoPanel pattern).
  * Without explicit per-row height, OpenTUI's column flex doesn't measure
  * text and the rows stack on row 0 of the comment box. The body is a
@@ -93,24 +97,20 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
   return (
     <box
       flexDirection="column"
-      paddingLeft={comment().indent}
+      marginTop={comment().gap}
       backgroundColor={comment().highlighted ? theme.surface0 : undefined}
     >
       <box flexDirection="row" height={1}>
         <box flexDirection="row" flexShrink={1} overflow="hidden">
           <text fg={comment().caretFg}>{comment().caret}</text>
-          <text fg={fg(theme.blue)}>{comment().author}</text>
-          <Show when={comment().status}>
-            {(status: () => string) => <text fg={fg(comment().statusFg)}>{` [${status()}]`}</text>}
-          </Show>
-          <Show when={comment().edited}>
-            <text fg={fg(colors.commentPending)}>{" *edited"}</text>
-          </Show>
-          <Show when={comment().editing}>
-            <text fg={theme.yellow}>{" (editing)"}</text>
+          <Gutter text={comment().gutter} fg={fg(theme.overlay1)} />
+          <text fg={fg(theme.subtext1)} attributes={TextAttributes.BOLD}>{comment().author}</text>
+          <Show when={comment().notes}>
+            {(notes: () => string) => <text fg={fg(theme.overlay1)} wrapMode="none">{`  ${notes()}`}</text>}
           </Show>
         </box>
         <box flexGrow={1} />
+        <UnseenMark when={comment().unseen} />
         <text fg={theme.overlay0} flexShrink={0}>{` ${comment().time}`}</text>
       </box>
       <Show when={comment().bodyText}>

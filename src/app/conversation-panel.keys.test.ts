@@ -46,7 +46,7 @@ test("the all-files panel opens on the PR's conversation, without the bot, ahead
   const { app } = await panel()
   const frame = await app.frame()
   expect(frame).toContain("PR conversation")
-  expect(frame).toContain("PR comment  @dana")
+  expect(frame).toMatch(/▸ dana\s+Mar 1/)
   expect(frame).toContain("I tried this on staging")
   expect(frame).not.toContain("Deployed to the preview environment")
   expect(getInlineCommentOverlayDisplayOrder(app.ctx.getState()).map((c) => c.id)).toEqual(["conversation-501"])

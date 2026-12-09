@@ -4,7 +4,7 @@ import { createEffect, For } from "solid-js"
 import type { Segment } from "./pr-info-conversation-parts"
 
 /** How a panel draws markdown: its table renderer and its syntax colours. */
-export type PanelMarkdownStyle = Pick<ConstructorParameters<typeof MarkdownRenderable>[1], "renderNode" | "syntaxStyle">
+export type PanelMarkdownStyle = Pick<ConstructorParameters<typeof MarkdownRenderable>[1], "renderNode" | "syntaxStyle" | "fg">
 
 /**
  * How far a dimmed body is drawn toward the shade behind it. A body's
@@ -12,7 +12,7 @@ export type PanelMarkdownStyle = Pick<ConstructorParameters<typeof MarkdownRende
  * dimming blends every span instead of recolouring any: at this much its
  * plain text comes out near `overlay0`, the shade the rows around it dim to.
  */
-const DIM_OPACITY = 0.4
+const DIM_OPACITY = 0.45
 
 /**
  * A markdown body in the PR info panel or the thread panel, its text the

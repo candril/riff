@@ -17,15 +17,21 @@ export const UNLAID: ThreadPanelLayout = { viewportRows: 0, tops: new Map(), bot
 
 /**
  * The rows each display entry takes, from its top to the next entry's top,
- * so the anchor of an open thread counts toward the entry above it.
- * Only the window of threads around the highlight is mounted; an entry
- * outside it has no layout to read, so its rows are guessed from its text
- * wrapped to `textWidth`, the columns of the panel's comment stack.
+ * so the blank row over a thread counts toward the entry above it. Only
+ * the page the highlight is on is mounted; an entry outside it has no
+ * layout to read, so its rows are guessed from its text wrapped to
+ * `textWidth`, the columns of the panel's comment stack, beside its file's
+ * gutter (`gutterWidths`).
  */
-export function entrySpans(order: readonly Comment[], layout: ThreadPanelLayout, textWidth: number): number[] {
+export function entrySpans(
+  order: readonly Comment[],
+  layout: ThreadPanelLayout,
+  textWidth: number,
+  gutters: ReadonlyMap<string, number>
+): number[] {
   return order.map((comment, i) => {
     const top = layout.tops.get(comment.id)
-    if (top === undefined) return estimatedCommentRows(comment, textWidth)
+    if (top === undefined) return estimatedCommentRows(comment, textWidth, gutters.get(comment.filename) ?? 0)
     const next = order[i + 1]
     const nextTop = next ? layout.tops.get(next.id) : undefined
     if (nextTop !== undefined) return nextTop - top

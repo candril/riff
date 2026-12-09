@@ -1,14 +1,15 @@
 import type { Comment } from "../types"
+import { extractCommentImages } from "../utils/comment-images"
 import { wordWrapRows } from "./word-wrap-rows"
 
 /** The thread panel host's side padding (`app/thread-panel.tsx`). */
 export const PANEL_PADDING_X = 1
 /** The threads' viewport's side padding (`ThreadPanelView.tsx`). */
 export const VIEWPORT_PADDING_X = 2
-/** Where a body starts within its comment row, past the caret's cells and two more; a reply's row is itself indented. */
-export const ROOT_BODY_INDENT = 4
-export const REPLY_INDENT = 2
-export const REPLY_BODY_INDENT = 4
+/** The cells every row leads with: the caret on the highlighted one, a flash label, or nothing. */
+export const CARET_WIDTH = 2
+/** The columns between a thread's line and what its comments say. */
+const GUTTER_GAP = 2
 
 /** The composer's box pads its surface by a row above and below, and a column on either side (`ThreadPanelView.tsx`). */
 export const COMPOSER_PADDING_Y = 1
@@ -24,8 +25,6 @@ export const COMPOSER_MAX_ROWS = 12
 
 /** A folded thread is its one row, as a shelf is. */
 export const FOLDED_THREAD_ROWS = 1
-/** An open thread's anchor row, above its comments. */
-const ANCHOR_ROWS = 1
 /** A comment's author row, above its body. */
 const AUTHOR_ROWS = 1
 
@@ -74,46 +73,77 @@ export function threadViewportRows(panelRows: number, composer: number | null): 
   return Math.max(0, panelRows - 1 - (composer ?? 1) - 2)
 }
 
+/** Where a thread is in its file: `:10`, or `:10-14` for a range. */
+export function lineLabel(root: Comment): string {
+  return root.startLine !== undefined && root.startLine < root.line ? `:${root.startLine}-${root.line}` : `:${root.line}`
+}
+
+/**
+ * The gutter each file's threads say their line in, by filename: as wide
+ * as the file's widest line and the gap after it, so every comment on the
+ * file starts in one column whichever thread it is in. It is measured over
+ * all the panel's comments, not the ones drawn, so the column does not move
+ * as the panel pages. The PR's conversation is on no line and has none.
+ */
+export function gutterWidths(comments: readonly Comment[]): Map<string, number> {
+  const widths = new Map<string, number>()
+  for (const comment of comments) {
+    if (comment.inReplyTo || comment.conversation) continue
+    const width = Bun.stringWidth(lineLabel(comment)) + GUTTER_GAP
+    widths.set(comment.filename, Math.max(widths.get(comment.filename) ?? 0, width))
+  }
+  return widths
+}
+
+/** What a row draws ahead of a comment's text: the caret's cells and its file's gutter. */
+export function textIndent(gutter: number): number {
+  return CARET_WIDTH + gutter
+}
+
 /**
  * A comment's rows as the panel draws it, guessed from its text where no
- * layout can be read: the author row, then each non-blank body line wrapped
- * to the body's columns. Fenced code is drawn unwrapped, so each of its
- * lines is one row; the rest of markdown is not modelled.
+ * layout can be read: the author row, each non-blank body line wrapped by
+ * word to the body's columns, a row for each image it names and one for its
+ * reactions. Fenced code is drawn unwrapped, so each of its lines is one
+ * row; the rest of markdown is not modelled.
  */
-function commentRows(comment: Comment, textWidth: number): number {
-  const bodyWidth = Math.max(1, textWidth - (comment.inReplyTo ? REPLY_INDENT + REPLY_BODY_INDENT : ROOT_BODY_INDENT))
+function commentRows(comment: Comment, textWidth: number, gutter: number): number {
+  const bodyWidth = Math.max(1, textWidth - textIndent(gutter))
+  const body = extractCommentImages(comment.localEdit ?? comment.body)
   let rows = 0
   let fenced = false
-  for (const line of (comment.localEdit ?? comment.body).split("\n")) {
+  for (const line of body.text.split("\n")) {
     const fence = /^\s*(```|~~~)/.test(line)
-    if (line.trim() !== "") rows += fenced || fence ? 1 : Math.ceil(Bun.stringWidth(line) / bodyWidth)
+    if (line.trim() !== "") rows += fenced || fence ? 1 : wordWrapRows(line, bodyWidth)
     if (fence) fenced = !fenced
   }
-  return AUTHOR_ROWS + Math.max(1, rows)
+  const reactions = comment.reactions?.some((reaction) => reaction.count > 0 || reaction.viewerHasReacted) ? 1 : 0
+  return AUTHOR_ROWS + rows + body.images.length + reactions
 }
 
 /**
  * The rows from a comment's top to the next entry's, for an entry no layout
- * can be read for: a thread's first comment carries the blank row and the
- * anchor above it, and a shelf's stop is the blank row and the shelf's row.
+ * can be read for: a thread's first comment carries the blank row above it,
+ * and a shelf's stop is the blank row and the shelf's row. `gutter` is the
+ * comment's file's.
  */
-export function estimatedCommentRows(comment: Comment, textWidth: number): number {
+export function estimatedCommentRows(comment: Comment, textWidth: number, gutter: number): number {
   if (comment.shelf) return 1 + FOLDED_THREAD_ROWS
-  return (comment.inReplyTo ? 0 : 1 + ANCHOR_ROWS) + commentRows(comment, textWidth)
+  return (comment.inReplyTo ? 0 : 1) + commentRows(comment, textWidth, gutter)
 }
 
-/** A thread's own rows, without what leads it: its one row while folded, its anchor and every comment while open. */
-export function estimatedThreadRows(comments: readonly Comment[], folded: boolean, textWidth: number): number {
+/** A thread's own rows, without what leads it: its one row while folded, every comment while open. */
+export function estimatedThreadRows(comments: readonly Comment[], folded: boolean, textWidth: number, gutter: number): number {
   if (folded) return FOLDED_THREAD_ROWS
-  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth), ANCHOR_ROWS)
+  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth, gutter), 0)
 }
 
 /** What is drawn above a thread: its file's header where it starts the file's group, and the blank rows. */
 export interface ThreadLead {
   file: boolean
-  /** The blank row above the file header. */
-  fileGap: 0 | 1
-  /** The blank row above the thread's own first row. */
+  /** The blank rows above the file header. */
+  fileGap: 0 | 2
+  /** The blank row above the item's own first row. */
   gap: 0 | 1
 }
 
@@ -121,11 +151,13 @@ export interface ThreadLead {
 export type StackItemKind = "open" | "folded" | "shelf"
 
 /**
- * What leads each item of a stack that starts with the first of them. A
- * blank row parts two items, but not a folded thread from the folded
- * thread or the shelf's row above it, which read as a list, and not an item
- * from the file header it sits under. `grouped` says the items come under
- * file headers, as they do when the panel shows every file.
+ * What leads each item of a stack that starts with the first of them. The
+ * rhythm is the same everywhere and depends on nothing but what the items
+ * are: one blank row parts two items, and a file's header from its first;
+ * two part a file's header from the file above, so a header reads with the
+ * threads under it. Only a folded thread under another, or under the shelf
+ * that lists it, has none: those rows are a list. `grouped` says the items
+ * come under file headers, as they do when the panel shows every file.
  */
 export function threadLeads(items: readonly { filename: string; kind: StackItemKind }[], grouped: boolean): ThreadLead[] {
   return items.map((item, i) => leadOf(item, items[i - 1], grouped))
@@ -138,9 +170,9 @@ export function leadOf(
   grouped: boolean
 ): ThreadLead {
   const file = grouped && (!above || above.filename !== item.filename)
-  const listed = item.kind === "folded" && above !== undefined && above.kind !== "open"
-  const gap = !above || file || listed ? 0 : 1
-  return { file, fileGap: file && above ? 1 : 0, gap }
+  const listed = item.kind === "folded" && above !== undefined && above.kind !== "open" && !file
+  const gap = file ? 1 : !above || listed ? 0 : 1
+  return { file, fileGap: file && above ? 2 : 0, gap }
 }
 
 export function leadRows(lead: ThreadLead): number {

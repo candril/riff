@@ -4,8 +4,15 @@ import { colors, theme } from "../theme"
 import type { PanelMarkdownStyle } from "./PanelMarkdown"
 import { BottomThreadHint, TopThreadHint } from "./ThreadEdgeHints"
 import { ThreadPanelPickerView, type Picker } from "./ThreadPanelPicker"
-import { CommentRow, FileHeader, ThreadHeader } from "./ThreadPanelRows"
-import type { FileHeaderModel, Hint, ThreadCommentModel, ThreadModel, ThreadPanelHeader, ThreadPanelModel } from "./thread-panel-model"
+import { CommentRow, FileHeader, ThreadRow } from "./ThreadPanelRows"
+import type {
+  FileHeaderModel,
+  Hint,
+  ThreadCommentModel,
+  ThreadPanelHeader,
+  ThreadPanelModel,
+  ThreadRowModel,
+} from "./thread-panel-model"
 import { COMPOSER_PADDING_X, COMPOSER_PADDING_Y, COMPOSER_SURFACE_PADDING_X, VIEWPORT_PADDING_X } from "./thread-rows-estimate"
 
 /**
@@ -120,10 +127,11 @@ function PanelHeader(props: { header: ThreadPanelHeader; field: JSX.Element }) {
  *    into each other (the "scramble" that a smaller terminal font hid by
  *    giving the panel more rows).
  *
- * The stack's children are flat, each thread's file header where it has
- * one, its first row and then its comments, and come first in the viewport:
- * the bottom hint counts threads by walking them. Each row brings the blank
- * row above it, so the stack has no gap of its own.
+ * The stack's children are flat: each item's file header where it has
+ * one, then the one row of a folded thread or a shelf, or the comments of
+ * an open thread. They come first in the viewport: the bottom hint counts
+ * items by walking them. Each row brings the blank rows above it, so the
+ * stack has no gap of its own.
  */
 function Threads(props: {
   model: ThreadPanelModel
@@ -131,9 +139,9 @@ function Threads(props: {
   viewportRef?: (viewport: BoxRenderable) => void
 }) {
   const rows = createMemo(() =>
-    props.model.threads.flatMap((thread): (FileHeaderModel | ThreadModel | ThreadCommentModel)[] => [
+    props.model.threads.flatMap((thread): (FileHeaderModel | ThreadRowModel | ThreadCommentModel)[] => [
       ...(thread.file ? [thread.file] : []),
-      thread,
+      ...(thread.row ? [thread.row] : []),
       ...thread.comments,
     ])
   )
@@ -154,8 +162,8 @@ function Threads(props: {
           {(row) =>
             "counts" in row ? (
               <FileHeader file={row} />
-            ) : "header" in row ? (
-              <ThreadHeader thread={row} />
+            ) : "shelf" in row ? (
+              <ThreadRow row={row} />
             ) : (
               <CommentRow comment={row} markdown={props.markdown} />
             )

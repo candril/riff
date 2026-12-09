@@ -190,10 +190,14 @@ GitHub's own viewed checkbox, read at startup and written back, so it agrees wit
 
 `Ctrl+t`, `Enter` on a line that has a thread, or `c` to write one. It shows the threads for the
 current file — or the one you opened — as a conversation:
-author, age, resolution state, replies, reactions. Each thread is headed by one row that says where
-it is, its state (`●` open, `✓` resolved, `⊘` outdated, `◌` not yet on GitHub), who started it and
-how long ago it was last written to. With every file in view the threads are grouped under their
+author, age, replies, reactions. A thread starts on its first comment, with its line at the left —
+`:14`, or `:10-14` for a range — and every comment of the file starts in the column past it, replies
+included. A comment says in words only what is unusual about it: `⊘ outdated`, `◌ local` while it
+has not been published, `edited`. With every file in view the threads are grouped under their
 file's path, which counts the open and the resolved ones.
+
+The panel is grey on purpose. The one thing it accents is the comment you are on; a blue `●`
+before a comment's age marks one that arrived since you last looked.
 
 The panel's header counts the threads still open and the resolved ones. Its last row names the
 keys that fit and ends with `g? more`, which draws the rest.
@@ -217,7 +221,7 @@ originally written against, so the comment still makes sense.
 
 Composing happens in the same panel: `n` for a new comment, `r` to reply, `e` to edit. A reply's
 composer names the thread it answers — `↳ alice's thread · greet.ts:10` — over the last comment
-it follows, the thread's own first row is marked `replying`, and every other thread dims until
+it follows, the whole thread takes the highlight, and every other thread dims until
 you are done. `Ctrl+g`
 escalates a draft to `$EDITOR` mid-sentence and drops the result back in. In a local review the
 footer stops offering to publish — `Ctrl+p` there just saves.

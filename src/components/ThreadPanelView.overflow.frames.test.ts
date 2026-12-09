@@ -85,10 +85,13 @@ async function mountPanel(props: Partial<ThreadPanelInput>) {
   return { rows, spans: mounted.setup.captureSpans() }
 }
 
-/** Threads whose anchor is readable above the bottom edge row: the ones the reader has reached. */
+/** Where a thread's line is drawn: past the panel's inset and the caret's two cells. */
+const GUTTER_COLUMN = TEXT_COLUMN + 2
+
+/** Threads whose first row is readable above the bottom edge row: the ones the reader has reached. */
 const reachedThreads = (rows: string[], count: number) =>
   threads(count).filter((comment) => {
-    const y = rows.findIndex((row) => row.includes(`greet.ts:${comment.line} `))
+    const y = rows.findIndex((row) => row.slice(GUTTER_COLUMN).startsWith(`:${comment.line} `))
     return y >= 0 && y < LAST_ROW
   }).length
 
@@ -113,26 +116,25 @@ describe("the thread panel's edge hints", () => {
   test("count on the bottom edge row the threads not yet reached, above the key hints", async () => {
     const { rows, spans } = await mountPanel({ comments: threads(12) })
     const hidden = 12 - reachedThreads(rows, 12)
-    expect(hidden).toBe(5)
+    expect(hidden).toBe(3)
     expectHint(rows, spans, LAST_ROW, `↓ ${hidden} more`)
     expect(rows[LAST_ROW + 1]).toContain("Ctrl-t")
     expect(rows.join("\n")).not.toContain("↑")
-    // An anchor starts past the caret's two cells, in the column the comments' authors do.
-    for (const row of rows.filter((row) => row.includes("greet.ts:"))) expect(row.indexOf("greet.ts:")).toBe(TEXT_COLUMN + 2)
+    expect(rows.filter((row) => /^ +(▸ )?:\d+ /.test(row)).map((row) => row.indexOf(":"))).toEqual(Array(9).fill(GUTTER_COLUMN))
   })
 
   test("count on the top edge row the threads above the window", async () => {
-    const { rows, spans } = await mountPanel({ comments: threads(12), highlightedIndex: 6 })
+    const { rows, spans } = await mountPanel({ comments: threads(16), highlightedIndex: 6 })
     expectHint(rows, spans, FIRST_ROW, "↑ 4")
-    const hidden = 12 - 4 - reachedThreads(rows, 12)
-    expect(hidden).toBe(1)
+    const hidden = 16 - 4 - reachedThreads(rows, 16)
+    expect(hidden).toBe(3)
     expectHint(rows, spans, LAST_ROW, `↓ ${hidden} more`)
   })
 
   test("count the threads past the window together with the ones under the edge", async () => {
     const { rows, spans } = await mountPanel({ comments: threads(30) })
     const hidden = 30 - reachedThreads(rows, 30)
-    expect(hidden).toBe(17 + 6)
+    expect(hidden).toBe(15 + 6)
     expectHint(rows, spans, LAST_ROW, `↓ ${hidden} more`)
     const frame = rows.join("\n")
     expect(frame).not.toContain("more thread")
@@ -143,6 +145,6 @@ describe("the thread panel's edge hints", () => {
     mounted = await mount({ comments: threads(12) })
     await mounted.setup.renderOnce()
     const rows = trimFrame(mounted.setup.captureCharFrame()).split("\n")
-    expectHint(rows, mounted.setup.captureSpans(), LAST_ROW, "↓ 5 more")
+    expectHint(rows, mounted.setup.captureSpans(), LAST_ROW, "↓ 3 more")
   })
 })

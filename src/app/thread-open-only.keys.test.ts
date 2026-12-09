@@ -254,7 +254,7 @@ describe("Ctrl-n and K in the thread panel", () => {
     expect(frame).toContain("open question two")
     expect(frame).not.toContain("settled long ago")
     expect(frame).not.toContain("about code since moved")
-    expect(frame).toMatch(/▸ @ana\s+Jan 1/)
+    expect(frame).toMatch(/▸ :7 +ana\s+Jan 1/)
 
     // Ctrl-p is the action menu's; K is the previous thread.
     await mounted.setup.mockInput.typeText("K")

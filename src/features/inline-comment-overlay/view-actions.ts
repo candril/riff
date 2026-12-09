@@ -22,6 +22,7 @@ import {
 } from "../../state"
 import { stateFilterTarget } from "../../app/view-filter"
 import { commentHunk } from "./hunk"
+import { gutterWidths } from "../../components/thread-rows-estimate"
 import { entrySpans, halfPageEntry, UNLAID, type ThreadPanelLayout } from "./motions"
 import { groupIntoThreads, threadRootId } from "../../utils/threads"
 import type { CommentDraftsState } from "./drafts-state"
@@ -227,7 +228,12 @@ export function highlightEntry(deps: Deps, index: number): void {
 export function halfPage(deps: Deps, direction: 1 | -1): void {
   const state = deps.getState()
   const layout = deps.getPanelLayout() ?? UNLAID
-  const spans = entrySpans(getInlineCommentOverlayDisplayOrder(state), layout, deps.getPanelTextWidth())
+  const spans = entrySpans(
+    getInlineCommentOverlayDisplayOrder(state),
+    layout,
+    deps.getPanelTextWidth(),
+    gutterWidths(getInlineCommentOverlayComments(state))
+  )
   highlightEntry(deps, halfPageEntry(spans, state.inlineCommentOverlay.highlightedIndex, direction, layout.viewportRows))
 }
 

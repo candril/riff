@@ -249,11 +249,11 @@ describe("the thread panel", () => {
       expect(vimLine()).toBe(lineFor(expected)!)
       moves.push(expected - from)
       const lines = (await mounted.frame()).split("\n")
-      const caret = lines.findIndex((line) => line.includes("▸ @ana"))
+      const caret = lines.findIndex((line) => /▸ :\d+ +ana\s/.test(line))
       expect(lines[caret + 1]).toContain(` thread ${expected}`)
     }
-    // Four short threads fit in half a page; a long one is a page's half on its own.
-    expect(new Set(moves)).toEqual(new Set([1, 4]))
+    // Four short threads fit in half a page; where a long one is in the way, fewer do.
+    expect(moves).toEqual([2, 4, 2, 3])
 
     // Going up, the threads above the window are not drawn yet, so where
     // the step lands is checked against the panel once it has drawn them.

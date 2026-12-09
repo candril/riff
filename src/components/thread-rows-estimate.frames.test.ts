@@ -6,7 +6,7 @@ import type { Comment } from "../types"
 import { panelItems } from "../utils/threads"
 import { estimatedItemRows } from "./thread-panel-window"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import { estimatedCommentRows, threadTextWidth } from "./thread-rows-estimate"
+import { estimatedCommentRows, gutterWidths, threadTextWidth } from "./thread-rows-estimate"
 
 const WIDTH = 60
 const HEIGHT = 60
@@ -29,6 +29,12 @@ const COMMENTS = [
   comment("d1", "src/a.ts", 9),
   comment("e1", "src/b.ts", 2, { isThreadResolved: true }),
   comment("f1", "src/b.ts", 3, { body: "a line\n\nand another" }),
+  // A range that widens its file's gutter, a sentence that wraps by word, two pictures and a reaction.
+  comment("g1", "src/b.ts", 240, {
+    startLine: 231,
+    body: "A sentence long enough that it has to wrap across several of the panel's rows, by word.\n\n![one](https://example.com/1.png)\n\n![two](https://example.com/2.png)",
+    reactions: [{ content: "+1", count: 2, viewerHasReacted: false }],
+  }),
 ]
 
 async function drawn(input: Partial<ThreadPanelInput>) {
@@ -91,20 +97,23 @@ describe("the rows the thread window is chosen by", () => {
         const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts", openShelves })
         const textWidth = threadTextWidth(WIDTH)
         const items = panelItems(comments, { toggledThreadIds: new Set(), openShelves })
-        const estimated = estimatedItemRows(items, { textWidth, viewportRows: 0, grouped }).reduce((rows, each) => rows + each, 0)
+        const budget = { textWidth, viewportRows: 0, grouped }
+        const estimated = estimatedItemRows(items, budget, gutterWidths(comments)).reduce((rows, each) => rows + each, 0)
         expect(estimated).toBe(stackRows)
       })
     }
   }
 
-  test("guess an entry's rows as the panel lays it out, a thread's first comment with the blank row and anchor above it", async () => {
+  test("guess an entry's rows as the panel lays it out, a thread's first comment with the blank row above it", async () => {
     const comments = COMMENTS.filter((each) => each.filename === "src/a.ts")
     const { layout } = await drawn({ comments, scopeFilename: "src/a.ts" })
     const textWidth = threadTextWidth(WIDTH)
     const top = (id: string) => layout.tops.get(id)!
     const byId = (id: string) => comments.find((each) => each.id === id)!
-    // A first comment's guess carries the blank row and the anchor above its top.
-    expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth) + 2)
-    expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth) - 2)
+    const gutter = gutterWidths(comments).get("src/a.ts")!
+    // A reply's guess is its own rows; the blank row under it is the next thread's.
+    expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth, gutter) + 1)
+    // A first comment's guess carries the blank row above its top.
+    expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth, gutter) - 1)
   })
 })

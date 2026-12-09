@@ -3,6 +3,7 @@ import { panelItems, panelStops, type PanelItem, type ThreadFolds } from "../uti
 import {
   estimatedThreadRows,
   FOLDED_THREAD_ROWS,
+  gutterWidths,
   leadOf,
   leadRows,
   type StackItemKind,
@@ -67,13 +68,15 @@ export function pickVisibleItems(
   displayOrder: Comment[],
   highlightedIndex: number,
   windowSize: number,
-  budget: ThreadRowBudget
+  budget: ThreadRowBudget,
+  gutters: ReadonlyMap<string, number>
 ): ThreadPanelWindow {
+  const rows = { ...budget, gutters }
   const highlightedId = displayOrder[highlightedIndex]?.id
   const highlightedItemIdx = Math.max(0, highlightedId ? items.findIndex((item) => holds(item, highlightedId)) : 0)
   const start = budget.viewportRows <= 0
     ? Math.max(0, highlightedItemIdx - WINDOW_LEAD)
-    : pageStart(items, highlightedItemIdx, windowSize, budget)
+    : pageStart(items, highlightedItemIdx, windowSize, rows)
   const end = Math.min(items.length, start + windowSize)
   return {
     items: items.slice(start, end),
@@ -82,23 +85,26 @@ export function pickVisibleItems(
   }
 }
 
+/** The budget with each file's gutter, which a comment's text is wrapped beside. */
+type RowBudget = ThreadRowBudget & { gutters: ReadonlyMap<string, number> }
+
 /** The rows `items[index]` takes in a stack that starts at `items[start]`, what leads it included. */
-function itemRows(items: readonly PanelItem[], index: number, start: number, budget: ThreadRowBudget): number {
+function itemRows(items: readonly PanelItem[], index: number, start: number, budget: RowBudget): number {
   const item = items[index]!
   const above = index > start ? items[index - 1] : undefined
   const own = item.kind === "shelf"
     ? FOLDED_THREAD_ROWS
-    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth)
+    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth, budget.gutters.get(item.thread.filename) ?? 0)
   return leadRows(leadOf(stackItem(item), above && stackItem(above), budget.grouped)) + own
 }
 
 /** The rows each item of a stack takes, what leads it included, guessed where a body wraps. */
-export function estimatedItemRows(items: readonly PanelItem[], budget: ThreadRowBudget): number[] {
-  return items.map((_, index) => itemRows(items, index, 0, budget))
+export function estimatedItemRows(items: readonly PanelItem[], budget: ThreadRowBudget, gutters: ReadonlyMap<string, number>): number[] {
+  return items.map((_, index) => itemRows(items, index, 0, { ...budget, gutters }))
 }
 
 /** The first item of the page `target` is on. */
-function pageStart(items: readonly PanelItem[], target: number, windowSize: number, budget: ThreadRowBudget): number {
+function pageStart(items: readonly PanelItem[], target: number, windowSize: number, budget: RowBudget): number {
   let start = 0
   while (start < items.length) {
     let last = start
@@ -121,7 +127,7 @@ function pageStart(items: readonly PanelItem[], target: number, windowSize: numb
  * as still fits, so the end of the list sits at the panel's foot rather
  * than under rows of nothing.
  */
-function lastPageStart(items: readonly PanelItem[], start: number, windowSize: number, budget: ThreadRowBudget): number {
+function lastPageStart(items: readonly PanelItem[], start: number, windowSize: number, budget: RowBudget): number {
   const fits = (from: number) => {
     if (items.length - from > windowSize) return false
     let rows = 0
@@ -147,8 +153,9 @@ export function windowThreads(
 ) {
   const items = panelItems(comments, folds)
   const displayOrder = panelStops(items)
-  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget)
-  return { displayOrder, window, items }
+  const gutters = gutterWidths(comments)
+  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget, gutters)
+  return { displayOrder, window, items, gutters }
 }
 
 /**

@@ -6,6 +6,8 @@ import type { PanelMarkdownStyle } from "./PanelMarkdown"
 /** How the thread panel draws a comment body: tables that wrap, and its own syntax colours. */
 export function threadPanelMarkdown(renderer: CliRenderer): PanelMarkdownStyle {
   return {
+    // What is said is the panel's content, in the theme's own text colour rather than the renderer's white.
+    fg: theme.text,
     renderNode: tableRenderer(renderer, () => renderer.width),
     syntaxStyle: getSyntaxStyle(renderer.nativeScene),
   }

@@ -98,8 +98,8 @@ describe("the thread panel", () => {
     const highlighted = rowWith(rows, "✓ 1 resolved")
     expect(rows[highlighted]).toContain("▸")
     expect(bgAt(spans, rows[highlighted]!.indexOf("✓ 1 resolved"), highlighted)).toEqual(ints(theme.surface0))
-    const other = rowWith(rows, "greet.ts:10")
-    expect(bgAt(spans, rows[other]!.indexOf("greet.ts:10"), other)).toEqual(ints(theme.mantle))
+    const other = rowWith(rows, ":10  alice")
+    expect(bgAt(spans, rows[other]!.indexOf(":10"), other)).toEqual(ints(theme.mantle))
   })
 
   test("shows focus in the header text's colour", async () => {

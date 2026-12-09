@@ -76,10 +76,41 @@ test("j moves the highlight to the next thread, the diff cursor follows, and the
   expect(keys.vimState().line).toBe(mounted.ctx.getLineMapping().findLineForComment(highlighted())!)
 
   const lines = (await mounted.frame()).split("\n")
-  const caret = lines.findIndex((line) => line.includes("▸ @bo"))
+  const caret = lines.findIndex((line) => /▸ :6 +bo\s/.test(line))
   expect(caret).toBeGreaterThan(-1)
   expect(lines[caret + 1]).toContain("bo on line 6")
-  expect(lines.some((line) => line.includes("▸ @ana"))).toBe(false)
+  expect(lines.some((line) => /▸ :2 +ana\s/.test(line))).toBe(false)
+})
+
+test("j to the last comment and k back move the highlight and no row of the panel", async () => {
+  const reply = (id: string, to: string, line: number, author: string): Comment => ({ ...comment(id, line, author), inReplyTo: to })
+  const comments = [
+    comment("c1", 2, "ana"),
+    reply("c1r", "c1", 2, "bo"),
+    comment("c2", 4, "cy"),
+    comment("c3", 6, "di"),
+    reply("c3r", "c3", 6, "ana"),
+    reply("c3s", "c3", 6, "ed"),
+    { ...comment("c4", 8, "flo"), isThreadResolved: true },
+    comment("c5", 9, "gus"),
+  ]
+  const { mounted } = await panelApp({ width: 120, height: 40 }, comments)
+  const placed = async () => {
+    const frame = await mounted.frame()
+    const layout = mounted.ctx.threadPanel.layout()!
+    return { tops: [...layout.tops].sort(([a], [b]) => a.localeCompare(b)), bottom: layout.bottom, rows: frame.split("\n").length }
+  }
+  const first = await placed()
+  const stops = getInlineCommentOverlayDisplayOrder(mounted.ctx.getState()).length
+  expect(stops).toBe(8)
+  const seen = new Set([highlighted().id])
+  for (const key of [...Array(stops - 1).fill("j"), ...Array(stops - 1).fill("k")]) {
+    mounted.setup.mockInput.pressKey(key)
+    seen.add(highlighted().id)
+    expect(await placed()).toEqual(first)
+  }
+  expect(seen.size).toBe(stops)
+  expect(highlighted().id).toBe("c1")
 })
 
 test("Ctrl-r from the focused panel opens the chat, and with the chat open Ctrl-l steps into it", async () => {
@@ -121,11 +152,11 @@ test("below two long threads, j keeps the highlighted thread on screen", async (
   expect(highlighted().id).toBe("c3")
 
   const frame = await mounted.frame()
-  expect(frame).toContain("▸ @cy")
+  expect(frame).toMatch(/▸ :6 +cy\s/)
   expect(frame).toContain("cy on line 6")
 })
 
-test("at 120x24, G on five ordinary threads draws the last one at the panel's foot, under the three that fit above it", async () => {
+test("at 120x24, G on five ordinary threads highlights the last and moves none of them: they are one page", async () => {
   const authors = ["ana", "bo", "cy", "di", "ed"]
   const comments = authors.map((author, i) => comment(`c${i + 1}`, 1 + i * 2, author))
   const { mounted } = await panelApp({ width: 120, height: 24 }, comments)
@@ -133,12 +164,10 @@ test("at 120x24, G on five ordinary threads draws the last one at the panel's fo
   expect(highlighted().id).toBe("c5")
 
   const frame = await mounted.frame()
-  expect(frame).toContain("▸ @ed")
-  expect(frame).toContain("@bo")
-  expect(frame).toContain("@cy")
-  expect(frame).toContain("@di")
-  expect(frame).not.toContain("@ana")
-  expect(frame).toContain("↑ 1")
+  expect(frame).toMatch(/▸ :9 +ed\s/)
+  for (const [line, author] of [[1, "ana"], [3, "bo"], [5, "cy"], [7, "di"]]) expect(frame).toMatch(new RegExp(`  :${line} +${author}\\s`))
+  expect(frame).not.toContain("↑")
+  expect(frame).not.toContain("↓")
 })
 
 test("at 120x24, replying to the last of five threads with a twelve-line draft draws the thread and the composer, and counts no thread below it", async () => {
@@ -154,7 +183,7 @@ test("at 120x24, replying to the last of five threads with a twelve-line draft d
   await mounted.frame()
 
   const frame = await mounted.frame()
-  expect(frame).toContain("@ed")
+  expect(frame).toMatch(/:9 +ed\s/)
   expect(frame).toContain("↳ ed's thread · greet.ts:9")
   expect(frame).toContain("draft line 12")
   // The thread fits the rows the composer leaves, so no edge row says there is more.
@@ -172,9 +201,9 @@ test("at 120x24, with threads still to come below a long highlighted thread, the
   expect(highlighted().id).toBe("l1")
 
   const frame = await mounted.frame()
-  expect(frame).toContain("▸ @ana")
+  expect(frame).toMatch(/▸ :2 +ana\s/)
   expect(frame).toContain("↓ 2 more")
-  expect(frame).not.toContain("@cy")
+  expect(frame).not.toMatch(/:9 +cy\s/)
 })
 
 test("at 120x24, a draft whose words wrap to more rows than its characters would is counted as drawn, and keeps the author on screen", async () => {
@@ -197,6 +226,6 @@ test("at 120x24, a draft whose words wrap to more rows than its characters would
   expect(textarea.virtualLineCount).toBe(9)
   // Its padding rows, the label and the row quoting what the reply follows.
   expect(composerRows(draft, width, true)).toBe(4 + textarea.virtualLineCount)
-  expect(frame).toContain("@ed")
+  expect(frame).toMatch(/:9 +ed\s/)
   expect(frame).toContain("↳ ed's thread · greet.ts:9")
 })
