@@ -68,21 +68,21 @@ describe("entrySpans", () => {
     expect(entrySpans(order, layout, 80).slice(0, 3)).toEqual([3, 8, 4])
   })
 
-  test("guesses an unmounted entry's rows from its text, a thread's first comment carrying the divider above it", () => {
-    expect(entrySpans(order, UNLAID, 80)).toEqual([6, 7, 6, 8])
+  test("guesses an unmounted entry's rows from its text, a thread's first comment carrying the blank row and the anchor above it", () => {
+    expect(entrySpans(order, UNLAID, 80)).toEqual([4, 5, 4, 6])
     const reply = { ...comment("r", "one\n\ntwo"), inReplyTo: "a" }
-    expect(entrySpans([reply], UNLAID, 80)).toEqual([4])
+    expect(entrySpans([reply], UNLAID, 80)).toEqual([3])
   })
 
   test("wraps an unmounted entry's long line to the columns its body has", () => {
     // A root's body starts four columns into the stack, a reply's eight.
-    expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 4)).toEqual([5 + 5])
+    expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 4)).toEqual([3 + 5])
     const reply = { ...comment("r", "x".repeat(200)), inReplyTo: "w" }
-    expect(entrySpans([reply], UNLAID, 40 + 8)).toEqual([2 + 5])
+    expect(entrySpans([reply], UNLAID, 40 + 8)).toEqual([1 + 5])
   })
 
   test("keeps fenced code to a row a line, as the panel draws it unwrapped", () => {
     const code = ["```", "y".repeat(200), "```"].join("\n")
-    expect(entrySpans([comment("f", code)], UNLAID, 44)).toEqual([5 + 3])
+    expect(entrySpans([comment("f", code)], UNLAID, 44)).toEqual([3 + 3])
   })
 })

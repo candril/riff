@@ -112,7 +112,7 @@ describe("the thread panel's window", () => {
     expect(m.threads.some((thread) => thread.header.caret !== null)).toBe(true)
     expect(m.threads.find((thread) => thread.key === "t33")!.comments).toHaveLength(2)
     expect(
-      visibleOverlayCommentIds(comments, expandedThreadIds, 50, false, { textWidth: threadTextWidth(48), viewportRows: 0 })
+      visibleOverlayCommentIds(comments, expandedThreadIds, 50, false, { textWidth: threadTextWidth(48), viewportRows: 0, grouped: false })
     ).toEqual(drawn)
   })
 })
@@ -124,9 +124,7 @@ describe("the thread panel's threads", () => {
   test("an expanded thread lists every comment, root flush and replies indented", () => {
     const m = model({ comments: replies })
     const [thread] = m.threads
-    expect(thread!.header.caret).toBeNull()
-    expect(thread!.header.author).toBeNull()
-    expect(thread!.header.badge).toBeNull()
+    expect(thread!.header).toMatchObject({ folded: false, caret: null, preview: null, age: "5m" })
     expect(thread!.comments.map((c) => [c.key, c.indent, c.connector, c.bodyIndent])).toEqual([
       ["r1", 0, null, 4],
       ["r2", 2, "└ ", 6],
@@ -138,7 +136,7 @@ describe("the thread panel's threads", () => {
     const m = model({ comments: [comment("x1", 1), ...resolved] })
     expect(m.threads.map((thread) => thread.comments.length)).toEqual([1, 0])
     expect(m.threadSizes).toEqual([2, 1])
-    expect(m.threads[1]!.header.author).toBe("@alice")
+    expect(m.threads[1]!.header).toMatchObject({ folded: true, author: "@alice", preview: "body of r1", age: null })
   })
 
   test("expandedThreadIds flips a thread's default fold", () => {
@@ -146,29 +144,94 @@ describe("the thread panel's threads", () => {
     expect(model({ comments: replies, expandedThreadIds: new Set(["r1"]) }).threadSizes).toEqual([1])
   })
 
-  test("divides by line, or by file and line when unscoped", () => {
-    expect(model({ comments: replies }).threads[0]!.header.divider).toBe("─ line 3")
-    expect(model({ comments: replies, scopeFilename: null }).threads[0]!.header.divider).toBe("─ greet.ts:3")
+  test("says where it is: the file and line when scoped to a file, the line alone under a file header", () => {
+    expect(model({ comments: replies }).threads[0]).toMatchObject({ file: null, header: { label: "greet.ts", line: ":3" } })
+    expect(model({ comments: replies, scopeFilename: null }).threads[0]).toMatchObject({
+      file: { gap: 0, dir: "src/", name: "greet.ts", counts: "1 open" },
+      header: { label: null, line: ":3" },
+    })
   })
 
-  test("badges resolved with ✓, a folded open thread with ⋯, counting only past one", () => {
-    const badge = (comments: Comment[], expanded: string[] = []) =>
-      model({ comments, expandedThreadIds: new Set(expanded) }).threads[0]!.header.badge
-    expect(badge(resolved)).toEqual({ text: "✓ 2", fg: theme.green })
-    expect(badge(resolved.slice(0, 1))).toEqual({ text: "✓", fg: theme.green })
-    expect(badge(resolved, ["r1"])).toEqual({ text: "✓ 2", fg: theme.green })
-    expect(badge(replies, ["r1"])).toEqual({ text: "⋯ 2", fg: theme.overlay0 })
-    expect(badge(replies.slice(0, 1), ["r1"])).toEqual({ text: "⋯", fg: theme.overlay0 })
+  test("says a range by both its ends", () => {
+    expect(model({ comments: [comment("m1", 14, { startLine: 10 })] }).threads[0]!.header.line).toBe(":10-14")
+    expect(model({ comments: [comment("m1", 14, { startLine: 14 })] }).threads[0]!.header.line).toBe(":14")
   })
 
-  test("flags outdated and unseen threads", () => {
-    const outdated = [{ ...replies[0]!, outdated: true }, replies[1]!]
-    const header = model({ comments: outdated, unseenIds: new Set(["r2"]) }).threads[0]!.header
-    expect(header.outdated).toBe(true)
-    expect(header.unseen).toBe(true)
-    const plain = model({ comments: replies }).threads[0]!.header
-    expect(plain.outdated).toBe(false)
-    expect(plain.unseen).toBe(false)
+  test("signs its state: resolved, outdated, not yet on GitHub, or open", () => {
+    const glyph = (fields: Partial<Comment>) => model({ comments: [comment("g1", 1, fields)] }).threads[0]!.header.glyph
+    expect(glyph({})).toEqual({ text: "●", fg: colors.commentMarker })
+    expect(glyph({ isThreadResolved: true })).toEqual({ text: "✓", fg: theme.green })
+    expect(glyph({ outdated: true })).toEqual({ text: "⊘", fg: theme.peach })
+    expect(glyph({ isThreadResolved: true, outdated: true })).toEqual({ text: "✓", fg: theme.green })
+    expect(glyph({ status: "local" })).toEqual({ text: "◌", fg: colors.commentLocal })
+    expect(glyph({ status: "pending" })).toEqual({ text: "◌", fg: colors.commentPending })
+  })
+
+  test("counts the replies, and ages by the last thing written", () => {
+    const aged = [comment("r1", 3, { createdAt: ago(3 * DAY) }), comment("r2", 3, { inReplyTo: "r1", createdAt: ago(2 * HOUR) })]
+    expect(model({ comments: aged }).threads[0]!.header).toMatchObject({ replies: "+1", age: "2h" })
+    expect(model({ comments: aged.slice(0, 1) }).threads[0]!.header).toMatchObject({ replies: null, age: "3d" })
+  })
+
+  test("only a resolved thread is dim, and only while folded", () => {
+    const dim = (comments: Comment[], expanded: string[] = []) =>
+      model({ comments, expandedThreadIds: new Set(expanded) }).threads[0]!.header.dim
+    expect(dim(resolved)).toBe(true)
+    expect(dim(resolved, ["r1"])).toBe(false)
+    expect(dim(replies, ["r1"])).toBe(false)
+  })
+
+  test("a folded thread previews the first line that says anything, cut to the row", () => {
+    const preview = (body: string, width = 80) =>
+      model({ comments: [comment("p1", 1, { body, isThreadResolved: true })], width }).threads[0]!.header.preview
+    expect(preview("\n\n  nit: trailing space\nmore")).toBe("nit: trailing space")
+    expect(preview("![shot](https://example.com/s.png)\nsee above")).toBe("see above")
+    const cut = preview("a remark that runs well past what a narrow panel has room for", 48)!
+    expect(cut.endsWith("…")).toBe(true)
+    // The stack's 42 columns, less the caret, `✓ greet.ts:1`, the author and the spaces between.
+    expect(Bun.stringWidth(cut)).toBeLessThanOrEqual(42 - 2 - 12 - 2 - 6 - 2)
+  })
+
+  test("flags a thread with something unseen in it", () => {
+    expect(model({ comments: replies, unseenIds: new Set(["r2"]) }).threads[0]!.header.unseen).toBe(true)
+    expect(model({ comments: replies }).threads[0]!.header.unseen).toBe(false)
+  })
+
+  test("parts threads by a blank row, but not two folded ones", () => {
+    const comments = [
+      comment("a1", 1),
+      comment("b1", 2, { isThreadResolved: true }),
+      comment("c1", 3, { isThreadResolved: true }),
+      comment("d1", 4),
+    ]
+    expect(model({ comments }).threads.map((thread) => thread.header.gap)).toEqual([0, 1, 0, 1])
+  })
+
+  test("heads each file's threads once when unscoped, a blank row above every header but the first", () => {
+    const comments = [
+      comment("a1", 1),
+      comment("a2", 9, { isThreadResolved: true }),
+      comment("b1", 2, { filename: "src/util/format.ts" }),
+    ]
+    const m = model({ comments, scopeFilename: null })
+    expect(m.threads.map((thread) => thread.file)).toEqual([
+      { gap: 0, dir: "src/", name: "greet.ts", counts: "1 open · 1 ✓" },
+      null,
+      { gap: 1, dir: "src/util/", name: "format.ts", counts: "1 open" },
+    ])
+    // A thread sits straight under its file's header.
+    expect(m.threads.map((thread) => thread.header.gap)).toEqual([0, 1, 0])
+    expect(m.threadSizes).toEqual([3, 1, 3])
+  })
+
+  test("cuts a file header's directories from the left where the row is too narrow", () => {
+    const deep = comment("a1", 1, { filename: "packages/app/src/features/inline/greet.ts" })
+    const file = (width: number) => model({ comments: [deep], scopeFilename: null, width }).threads[0]!.file!
+    expect(file(80).dir).toBe("packages/app/src/features/inline/")
+    expect(file(48).dir).toBe("…/app/src/features/inline/")
+    expect(file(40).dir).toBe("…/features/inline/")
+    expect(file(26).dir).toBe("…/")
+    expect(file(20)).toMatchObject({ dir: "", name: "greet.ts" })
   })
 
   test("a highlighted collapsed thread carries the caret", () => {
@@ -456,9 +519,15 @@ describe("the PR's conversation in the panel", () => {
   })
   const unscoped = (input: Partial<ThreadPanelInput>) => model({ scopeFilename: null, ...input })
 
-  test("each entry is divided by what it is, not by a file and line", () => {
-    const dividers = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads.map((t) => t.header.divider)
-    expect(dividers).toEqual(["─ PR comment", "─ review · approved", "─ greet.ts:3"])
+  test("each entry says what it is, not a file and line, under a header of its own", () => {
+    const threads = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads
+    expect(threads.map((t) => [t.header.label, t.header.line, t.header.glyph?.text ?? null])).toEqual([
+      ["PR comment", null, null],
+      ["review · approved", null, null],
+      [null, ":3", "●"],
+    ])
+    expect(threads.map((t) => t.file?.name ?? null)).toEqual(["PR conversation", null, "greet.ts"])
+    expect(threads[0]!.file!.counts).toBe("2")
   })
 
   test("the composer says it writes to the conversation", () => {

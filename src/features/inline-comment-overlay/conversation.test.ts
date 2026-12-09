@@ -9,7 +9,7 @@ import {
 import { conversationComments, prInfo, reviews } from "../../testing/pr-info"
 import type { Comment } from "../../types"
 import { diffFile } from "../../diff-rows/fixtures"
-import { conversationDivider, conversationEntries, conversationReactionTarget, quoteReply } from "./conversation"
+import { conversationLabel, conversationEntries, conversationReactionTarget, quoteReply } from "./conversation"
 
 const pr = () => prInfo("", { reviews: reviews(), conversationComments: conversationComments() })
 
@@ -53,9 +53,9 @@ describe("conversationEntries", () => {
   })
 })
 
-test("the divider names a comment, or a review by its verdict", () => {
-  expect(conversationDivider({ kind: "comment", githubId: 1 })).toBe("─ PR comment")
-  expect(conversationDivider({ kind: "review", reviewId: 1, state: "CHANGES_REQUESTED" })).toBe("─ review · changes requested")
+test("an entry is labelled a comment, or a review by its verdict", () => {
+  expect(conversationLabel({ kind: "comment", githubId: 1 })).toBe("PR comment")
+  expect(conversationLabel({ kind: "review", reviewId: 1, state: "CHANGES_REQUESTED" })).toBe("review · changes requested")
 })
 
 test("a reaction goes to the issue comment, or to the review by its number", () => {

@@ -1,6 +1,6 @@
 import type { Comment } from "../types"
 import { groupIntoThreads, isThreadCollapsed, type Thread } from "../utils/threads"
-import { estimatedThreadRows, type ThreadRowBudget } from "./thread-rows-estimate"
+import { estimatedThreadRows, leadRows, threadLeads, type ThreadRowBudget } from "./thread-rows-estimate"
 
 /** A thread with its fold decided, so everything that draws or labels it agrees. */
 export interface WindowThread {
@@ -71,16 +71,17 @@ export function pickVisibleThreads(
 
 function leadAbove(threads: WindowThread[], highlightedThreadIdx: number, budget: ThreadRowBudget): number {
   if (budget.viewportRows <= 0) return WINDOW_LEAD
-  const highlighted = threads[highlightedThreadIdx]
-  const highlightedRows = highlighted
-    ? estimatedThreadRows(highlighted.thread.comments, highlighted.collapsed, budget.textWidth)
-    : 0
+  const leads = threadLeads(threads.map(({ thread, collapsed }) => ({ filename: thread.filename, folded: collapsed })), budget.grouped)
+  const rowsOf = (index: number) => {
+    const { thread, collapsed } = threads[index]!
+    return leadRows(leads[index]!) + estimatedThreadRows(thread.comments, collapsed, budget.textWidth)
+  }
+  const highlightedRows = threads[highlightedThreadIdx] ? rowsOf(highlightedThreadIdx) : 0
   const room = Math.max(Math.floor(budget.viewportRows / 3), budget.viewportRows - highlightedRows)
   let lead = 0
   let rows = 0
   while (lead < WINDOW_LEAD && highlightedThreadIdx - lead - 1 >= 0) {
-    const { thread, collapsed } = threads[highlightedThreadIdx - lead - 1]!
-    rows += estimatedThreadRows(thread.comments, collapsed, budget.textWidth)
+    rows += rowsOf(highlightedThreadIdx - lead - 1)
     if (rows > room) break
     lead++
   }
@@ -106,7 +107,7 @@ export function windowThreads(
   // what's drawn.
   const displayOrder = threads.flatMap(({ thread, collapsed }) => (collapsed ? [thread.comments[0]!] : thread.comments))
   const window = pickVisibleThreads(threads, displayOrder, highlightedIndex, threadWindowSize(expanded), budget)
-  return { displayOrder, window }
+  return { displayOrder, window, threads }
 }
 
 /**

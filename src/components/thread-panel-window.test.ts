@@ -3,7 +3,7 @@ import { visibleOverlayCommentIds, windowThreads } from "./thread-panel-window"
 import { threadTextWidth } from "./thread-rows-estimate"
 import type { Comment } from "../types"
 
-const UNKNOWN = { textWidth: 42, viewportRows: 0 }
+const UNKNOWN = { textWidth: 42, viewportRows: 0, grouped: false }
 
 function comment(id: string, line: number, inReplyTo?: string, body = id): Comment {
   return {
@@ -53,7 +53,7 @@ describe("the threads kept above the highlighted one", () => {
   const short = [comment("s1", 1), comment("s2", 2)]
   const target = comment("t", 3)
   const firstDrawn = (comments: Comment[], viewportRows: number) =>
-    windowThreads(comments, new Set(), 2, false, { textWidth, viewportRows }).window.threads[0]!.thread.comments[0]!.id
+    windowThreads(comments, new Set(), 2, false, { textWidth, viewportRows, grouped: false }).window.threads[0]!.thread.comments[0]!.id
 
   test("are none when the threads above would push it past the panel's foot", () => {
     expect(firstDrawn([...longThreads, target], 18)).toBe("t")
@@ -81,7 +81,7 @@ describe("the threads kept above the highlighted one", () => {
   test("are the ones flash labels too", () => {
     const comments = [...longThreads, comment("x1", 10), comment("x2", 11), target]
     for (const viewportRows of [0, 18, 40]) {
-      const budget = { textWidth, viewportRows }
+      const budget = { textWidth, viewportRows, grouped: false }
       const { window } = windowThreads(comments, new Set(), 4, false, budget)
       const drawn = window.threads.flatMap(({ thread }) => thread.comments.map((c) => c.id))
       expect(visibleOverlayCommentIds(comments, new Set(), 4, false, budget)).toEqual(drawn)

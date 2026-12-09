@@ -167,10 +167,10 @@ describe("H in the thread panel", () => {
     expect(filtered).toContain("an answer to one")
     expect(filtered).toContain("open question two")
     expect(filtered).not.toContain("about code since moved")
-    // The resolved thread is drawn as a collapsed header row on its line; neither it nor the outdated one is.
-    expect(before).toContain("─ line 3")
-    expect(filtered).not.toContain("─ line 3")
-    expect(filtered).not.toContain("─ line 5")
+    // The resolved thread is drawn folded to one row on its line; neither it nor the outdated one is.
+    expect(before).toContain("✓ greet.ts:3")
+    expect(filtered).not.toContain("greet.ts:3")
+    expect(filtered).not.toContain("greet.ts:5")
     expect(filtered).toContain("3 comments")
 
     await mounted.setup.mockInput.typeText("H")

@@ -4,8 +4,8 @@ import { colors, theme } from "../theme"
 import type { PanelMarkdownStyle } from "./PanelMarkdown"
 import { BottomThreadHint, TopThreadHint } from "./ThreadEdgeHints"
 import { ThreadPanelPickerView, type Picker } from "./ThreadPanelPicker"
-import { CommentRow, ThreadHeader } from "./ThreadPanelRows"
-import type { Hint, ThreadCommentModel, ThreadModel, ThreadPanelHeader, ThreadPanelModel } from "./thread-panel-model"
+import { CommentRow, FileHeader, ThreadHeader } from "./ThreadPanelRows"
+import type { FileHeaderModel, Hint, ThreadCommentModel, ThreadModel, ThreadPanelHeader, ThreadPanelModel } from "./thread-panel-model"
 import { COMPOSER_PADDING_X, COMPOSER_PADDING_Y, COMPOSER_SURFACE_PADDING_X, VIEWPORT_PADDING_X } from "./thread-rows-estimate"
 
 /**
@@ -120,9 +120,10 @@ function PanelHeader(props: { header: ThreadPanelHeader; field: JSX.Element }) {
  *    into each other (the "scramble" that a smaller terminal font hid by
  *    giving the panel more rows).
  *
- * The stack's children are flat, each thread's header and then its
- * comments, and come first in the viewport: the bottom hint counts threads
- * by walking them.
+ * The stack's children are flat, each thread's file header where it has
+ * one, its first row and then its comments, and come first in the viewport:
+ * the bottom hint counts threads by walking them. Each row brings the blank
+ * row above it, so the stack has no gap of its own.
  */
 function Threads(props: {
   model: ThreadPanelModel
@@ -130,7 +131,11 @@ function Threads(props: {
   viewportRef?: (viewport: BoxRenderable) => void
 }) {
   const rows = createMemo(() =>
-    props.model.threads.flatMap((thread): (ThreadModel | ThreadCommentModel)[] => [thread, ...thread.comments])
+    props.model.threads.flatMap((thread): (FileHeaderModel | ThreadModel | ThreadCommentModel)[] => [
+      ...(thread.file ? [thread.file] : []),
+      thread,
+      ...thread.comments,
+    ])
   )
   return (
     <box
@@ -144,10 +149,12 @@ function Threads(props: {
       paddingTop={1}
       paddingBottom={1}
     >
-      <box flexDirection="column" width="100%" flexShrink={0} gap={1}>
+      <box flexDirection="column" width="100%" flexShrink={0}>
         <For each={rows()}>
           {(row) =>
-            "header" in row ? (
+            "counts" in row ? (
+              <FileHeader file={row} />
+            ) : "header" in row ? (
               <ThreadHeader thread={row} />
             ) : (
               <CommentRow comment={row} markdown={props.markdown} />

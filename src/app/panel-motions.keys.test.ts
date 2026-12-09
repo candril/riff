@@ -252,8 +252,8 @@ describe("the thread panel", () => {
       const caret = lines.findIndex((line) => line.includes("▸ @ana"))
       expect(lines[caret + 1]).toContain(` thread ${expected}`)
     }
-    // Two short threads fit in half a page; a long one is a page's half on its own.
-    expect(new Set(moves)).toEqual(new Set([1, 2]))
+    // Four short threads fit in half a page; a long one is a page's half on its own.
+    expect(new Set(moves)).toEqual(new Set([1, 4]))
 
     // Going up, the threads above the window are not drawn yet, so where
     // the step lands is checked against the panel once it has drawn them.

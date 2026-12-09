@@ -79,10 +79,10 @@ export function conversationReactionTarget(prInfo: PrInfo | null, ref: Conversat
   return { kind: "review", reviewId: ref.reviewId, prNumber: prInfo.number }
 }
 
-/** The divider over an entry, which says what kind of conversation it is. */
-export function conversationDivider(ref: ConversationRef): string {
-  if (ref.kind === "comment") return "─ PR comment"
-  return `─ review · ${REVIEW_STATES[ref.state]}`
+/** What an entry's first row says in place of a file and line: the kind of conversation it is. */
+export function conversationLabel(ref: ConversationRef): string {
+  if (ref.kind === "comment") return "PR comment"
+  return `review · ${REVIEW_STATES[ref.state]}`
 }
 
 const REVIEW_STATES: Record<Extract<ConversationRef, { kind: "review" }>["state"], string> = {

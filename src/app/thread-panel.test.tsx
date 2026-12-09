@@ -364,6 +364,6 @@ describe("a submitted review's draft comments", () => {
     expect(frame).toContain("Draft before submit")
     expect(frame).toContain("└ @bob")
     expect(frame).toContain("Reply typed after submit")
-    expect(frame.match(/─ line 3/g)).toHaveLength(1)
+    expect(frame.match(/greet\.ts:3 /g)).toHaveLength(1)
   })
 })

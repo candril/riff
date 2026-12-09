@@ -190,7 +190,10 @@ GitHub's own viewed checkbox, read at startup and written back, so it agrees wit
 
 `Ctrl+t`, `Enter` on a line that has a thread, or `c` to write one. It shows the threads for the
 current file — or the one you opened — as a conversation:
-author, age, resolution state, replies, reactions.
+author, age, resolution state, replies, reactions. Each thread is headed by one row that says where
+it is, its state (`●` open, `✓` resolved, `⊘` outdated, `◌` not yet on GitHub), who started it and
+how long ago it was last written to. With every file in view the threads are grouped under their
+file's path, which counts the open and the resolved ones.
 
 Opened from the PR overview or the feed, the panel appears beside them and they stay put — you
 asked to read what was said, not to leave. Moving to a comment with `j`/`k` is the moment you

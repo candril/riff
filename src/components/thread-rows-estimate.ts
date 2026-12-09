@@ -20,16 +20,23 @@ const COMPOSER_LABEL_ROWS = 1
 /** The rows the composer's textarea grows to with its text before it scrolls (`CommentComposer.tsx`). */
 export const COMPOSER_MAX_ROWS = 12
 
-/** A collapsed thread draws only its header: the gap above it, its margin and its row. */
-const COLLAPSED_THREAD_ROWS = 3
+/** A folded thread is its one row. */
+const FOLDED_THREAD_ROWS = 1
+/** An open thread's anchor row, above its comments. */
+const ANCHOR_ROWS = 1
+/** A comment's author row, above its body. */
+const AUTHOR_ROWS = 1
 
 /**
  * What the window of threads is chosen by: the columns the comment stack is
- * laid out in, and the rows its viewport shows, 0 while they are unknown.
+ * laid out in, the rows its viewport shows, 0 while they are unknown, and
+ * whether the stack is grouped by file.
  */
 export interface ThreadRowBudget {
   textWidth: number
   viewportRows: number
+  /** The threads come under file headers, which take rows of their own. */
+  grouped: boolean
 }
 
 /** The columns of the panel's comment stack, inside the host's and the viewport's padding. */
@@ -66,12 +73,11 @@ export function threadViewportRows(panelRows: number, composer: number | null): 
 
 /**
  * A comment's rows as the panel draws it, guessed from its text where no
- * layout can be read: a gap and the author row, above a thread's first
- * comment its divider with the space around it, then each non-blank body
- * line wrapped to the body's columns. Fenced code is drawn unwrapped, so
- * each of its lines is one row; the rest of markdown is not modelled.
+ * layout can be read: the author row, then each non-blank body line wrapped
+ * to the body's columns. Fenced code is drawn unwrapped, so each of its
+ * lines is one row; the rest of markdown is not modelled.
  */
-export function estimatedCommentRows(comment: Comment, textWidth: number): number {
+function commentRows(comment: Comment, textWidth: number): number {
   const bodyWidth = Math.max(1, textWidth - (comment.inReplyTo ? REPLY_INDENT + REPLY_BODY_INDENT : ROOT_BODY_INDENT))
   let rows = 0
   let fenced = false
@@ -80,11 +86,49 @@ export function estimatedCommentRows(comment: Comment, textWidth: number): numbe
     if (line.trim() !== "") rows += fenced || fence ? 1 : Math.ceil(Bun.stringWidth(line) / bodyWidth)
     if (fence) fenced = !fenced
   }
-  return (comment.inReplyTo ? 2 : 5) + Math.max(1, rows)
+  return AUTHOR_ROWS + Math.max(1, rows)
 }
 
-/** A thread's rows: only its header while collapsed, every comment while expanded. */
-export function estimatedThreadRows(comments: readonly Comment[], collapsed: boolean, textWidth: number): number {
-  if (collapsed) return COLLAPSED_THREAD_ROWS
-  return comments.reduce((rows, comment) => rows + estimatedCommentRows(comment, textWidth), 0)
+/**
+ * The rows from a comment's top to the next entry's, for an entry no layout
+ * can be read for: a thread's first comment carries the blank row and the
+ * anchor above it.
+ */
+export function estimatedCommentRows(comment: Comment, textWidth: number): number {
+  return (comment.inReplyTo ? 0 : 1 + ANCHOR_ROWS) + commentRows(comment, textWidth)
+}
+
+/** A thread's own rows, without what leads it: its one row while folded, its anchor and every comment while open. */
+export function estimatedThreadRows(comments: readonly Comment[], folded: boolean, textWidth: number): number {
+  if (folded) return FOLDED_THREAD_ROWS
+  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth), ANCHOR_ROWS)
+}
+
+/** What is drawn above a thread: its file's header where it starts the file's group, and the blank rows. */
+export interface ThreadLead {
+  file: boolean
+  /** The blank row above the file header. */
+  fileGap: 0 | 1
+  /** The blank row above the thread's own first row. */
+  gap: 0 | 1
+}
+
+/**
+ * What leads each thread of a stack that starts with the first of them. A
+ * blank row parts two threads, but not two folded ones, which read as a
+ * list, and not a thread from the file header it sits under. `grouped`
+ * says the threads come under file headers, as they do when the panel shows
+ * every file.
+ */
+export function threadLeads(threads: readonly { filename: string; folded: boolean }[], grouped: boolean): ThreadLead[] {
+  return threads.map((thread, i) => {
+    const above = threads[i - 1]
+    const file = grouped && (!above || above.filename !== thread.filename)
+    const gap = !above || file || (thread.folded && above.folded) ? 0 : 1
+    return { file, fileGap: file && above ? 1 : 0, gap }
+  })
+}
+
+export function leadRows(lead: ThreadLead): number {
+  return (lead.file ? 1 + lead.fileGap : 0) + lead.gap
 }

@@ -55,6 +55,21 @@ spec 010; that panel is retired.
   those whose header lies at or under the bottom edge row. A thread whose
   header is on screen is not counted however much of it the edge clips;
   when nothing else follows, that edge row shows a bare `↓`.
+- **Each thread is headed by one row, its anchor**: where it is
+  (`greet.ts:10`, or `:10-14` for a range), a sign for its state (`●` open,
+  `✓` resolved, `⊘` outdated, `◌` not yet on GitHub), who started it, `+N`
+  for its replies, and at the right edge the age of its last comment, after
+  a blue `●` when something in it is unseen ([069](./069-visit-watermark.md)).
+  A folded thread is one row and a navigable item: its sign, where and who,
+  then the start of its first comment, cut with `…` to the row. A resolved
+  thread folded this way is `overlay0` throughout, so the open ones stand
+  out.
+- **The all-files panel groups threads under file headers**: the path, its
+  directories dim and cut from the left where the row is narrow, and
+  `N open · M ✓` at the right edge. A thread under one says only its line.
+  The PR's conversation has a header of its own.
+- **One blank row parts two threads.** None parts two folded threads, a
+  thread from its file's header, or the rows of one thread.
 - **The window keeps the highlighted thread on screen.** It starts a
   little above the highlighted thread: at most two threads, and only as
   many as fit, by their estimated height, in the rows the highlighted

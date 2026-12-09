@@ -1,4 +1,4 @@
-import type { AppState } from "../state"
+import { getCommentsPanelScopeFilename, type AppState } from "../state"
 import { composerRows, threadTextWidth, threadViewportRows, type ThreadRowBudget } from "../components/thread-rows-estimate"
 import { columnWidthsOf } from "./column-widths"
 import { diffPaneHeight } from "./diff-layout"
@@ -25,7 +25,11 @@ export function threadPanelGeometry(
   const pickerRoom = composer === null ? 0 : panelRows - 1 - composer
   return {
     width,
-    budget: { textWidth: threadTextWidth(width), viewportRows: threadViewportRows(panelRows, composer) },
+    budget: {
+      textWidth: threadTextWidth(width),
+      viewportRows: threadViewportRows(panelRows, composer),
+      grouped: getCommentsPanelScopeFilename(state) === null,
+    },
     pickerRoom: pickerRoom > 0 ? pickerRoom : null,
   }
 }

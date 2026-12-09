@@ -84,8 +84,7 @@ const rowWith = (rows: string[], text: string) => rows.findIndex((row) => row.in
 describe("the thread panel", () => {
   test("draws no frame: the header keeps its inset, the panel is mantle and the highlighted thread surface0", async () => {
     const { rows, spans } = await mountPanel()
-    // A thread's own divider is content, not a frame.
-    expect(rows.join("\n").replace(/─ line \d+/g, "")).not.toMatch(FRAME_GLYPHS)
+    expect(rows.join("\n")).not.toMatch(FRAME_GLYPHS)
 
     expect(rows[0]!.indexOf("greet.ts")).toBe(2)
 
@@ -95,11 +94,11 @@ describe("the thread panel", () => {
     expect(bgAt(spans, WIDTH - 1, empty)).toEqual(ints(theme.mantle))
     expect(bgAt(spans, 0, 0)).toEqual(ints(theme.mantle))
 
-    const highlighted = rowWith(rows, "─ line 3")
+    const highlighted = rowWith(rows, "greet.ts:3")
     expect(rows[highlighted]).toContain("▸")
-    expect(bgAt(spans, rows[highlighted]!.indexOf("line 3"), highlighted)).toEqual(ints(theme.surface0))
-    const other = rowWith(rows, "─ line 10")
-    expect(bgAt(spans, rows[other]!.indexOf("line 10"), other)).toEqual(ints(theme.mantle))
+    expect(bgAt(spans, rows[highlighted]!.indexOf("greet.ts:3"), highlighted)).toEqual(ints(theme.surface0))
+    const other = rowWith(rows, "greet.ts:10")
+    expect(bgAt(spans, rows[other]!.indexOf("greet.ts:10"), other)).toEqual(ints(theme.mantle))
   })
 
   test("shows focus in the header text's colour", async () => {
@@ -113,9 +112,9 @@ describe("the thread panel", () => {
 
   test("sets the composer apart as surface0 on the mantle panel, its text in the thread list's column", async () => {
     const { rows, spans } = await mountPanel({ mode: "compose" })
-    expect(rows.join("\n").replace(/─ line \d+/g, "")).not.toMatch(FRAME_GLYPHS)
+    expect(rows.join("\n")).not.toMatch(FRAME_GLYPHS)
 
-    const threadColumn = rows[rowWith(rows, "─ line 10")]!.indexOf("─")
+    const threadColumn = rows[rowWith(rows, "✓ greet.ts:3")]!.indexOf("▸")
     const label = rowWith(rows, "New thread @ greet.ts:3")
     const textColumn = rows[label]!.indexOf("New thread")
     expect(textColumn).toBe(threadColumn)

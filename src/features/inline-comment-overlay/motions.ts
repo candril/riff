@@ -17,7 +17,7 @@ export const UNLAID: ThreadPanelLayout = { viewportRows: 0, tops: new Map(), bot
 
 /**
  * The rows each display entry takes, from its top to the next entry's top,
- * so the divider of an expanded thread counts toward the entry above it.
+ * so the anchor of an open thread counts toward the entry above it.
  * Only the window of threads around the highlight is mounted; an entry
  * outside it has no layout to read, so its rows are guessed from its text
  * wrapped to `textWidth`, the columns of the panel's comment stack.

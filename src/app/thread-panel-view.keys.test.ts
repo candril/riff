@@ -139,7 +139,7 @@ test("at 120x24, G on five ordinary threads draws the last one and the two above
   expect(frame).not.toContain("@bo")
 })
 
-test("at 120x24, replying to the last of five threads with a twelve-line draft draws its author and the composer, and counts no thread below it", async () => {
+test("at 120x24, replying to the last of five threads with a twelve-line draft draws the thread and the composer, and counts no thread below it", async () => {
   const authors = ["ana", "bo", "cy", "di", "ed"]
   const comments = authors.map((author, i) => comment(`c${i + 1}`, 1 + i * 2, author))
   const { mounted } = await panelApp({ width: 120, height: 24 }, comments)
@@ -155,8 +155,9 @@ test("at 120x24, replying to the last of five threads with a twelve-line draft d
   expect(frame).toContain("@ed")
   expect(frame).toContain("Reply @ greet.ts:9")
   expect(frame).toContain("draft line 12")
-  expect(frame).not.toContain("1 more")
-  expect(frame.split("\n").some((line) => line.trimEnd().endsWith("  ↓"))).toBe(true)
+  // The thread fits the rows the composer leaves, so no edge row says there is more.
+  expect(frame).toContain("ed on line 9")
+  expect(frame).not.toContain("↓")
 })
 
 test("at 120x24, with threads still to come below a long highlighted thread, the bottom edge counts them", async () => {

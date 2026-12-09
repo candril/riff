@@ -1,36 +1,72 @@
+import { TextAttributes } from "@opentui/core"
 import { For, Show } from "solid-js"
 import { colors, theme } from "../theme"
 import { REACTION_META, type ReactionSummary } from "../types"
 import type { CommentImage } from "../utils/comment-images"
 import { PanelMarkdown, type PanelMarkdownStyle } from "./PanelMarkdown"
-import type { ThreadCommentModel, ThreadModel } from "./thread-panel-model"
+import type { FileHeaderModel, ThreadCommentModel, ThreadModel } from "./thread-panel-model"
 
+/** The header a file's threads sit under, its counts kept whole at the right edge. */
+export function FileHeader(props: { file: FileHeaderModel }) {
+  return (
+    <box flexDirection="row" height={1} marginTop={props.file.gap}>
+      <box flexDirection="row" flexShrink={1} overflow="hidden">
+        <text fg={theme.overlay0} wrapMode="none">{props.file.dir}</text>
+        <text fg={theme.text} attributes={TextAttributes.BOLD} wrapMode="none">{props.file.name}</text>
+      </box>
+      <box flexGrow={1} />
+      <text fg={theme.overlay0} flexShrink={0}>{`  ${props.file.counts}`}</text>
+    </box>
+  )
+}
+
+/**
+ * A thread's first row: the anchor over an open thread, or all there is of
+ * a folded one. What says where and who keeps to the left and gives way
+ * first; the age and the unseen mark keep the right edge.
+ */
 export function ThreadHeader(props: { thread: ThreadModel }) {
   const header = () => props.thread.header
+  const fg = (own: string) => (header().dim ? theme.overlay0 : own)
+  const where = () => (
+    <>
+      <Show when={header().label}>{(label: () => string) => <text fg={fg(theme.subtext1)}>{label()}</text>}</Show>
+      <Show when={header().line}>{(line: () => string) => <text fg={fg(theme.lavender)}>{line()}</text>}</Show>
+    </>
+  )
+  const glyph = (lead: string, trail: string) => (
+    <Show when={header().glyph}>
+      {(sign: () => { text: string; fg: string }) => <text fg={fg(sign().fg)}>{`${lead}${sign().text}${trail}`}</text>}
+    </Show>
+  )
   return (
-    <box flexDirection="row" height={1} marginTop={1} backgroundColor={header().highlighted ? theme.surface0 : undefined}>
-      {/*
-       * Filename group — flexShrink:1 so the *filename* truncates when the
-       * row is too narrow, instead of every child being compressed (which
-       * dropped letters mid-word).
-       */}
+    <box
+      flexDirection="row"
+      height={1}
+      marginTop={header().gap}
+      backgroundColor={header().highlighted ? theme.surface0 : undefined}
+    >
       <box flexDirection="row" flexShrink={1} overflow="hidden">
-        <Show when={header().caret}>{(caret: () => string) => <text fg={header().caretFg}>{caret()}</text>}</Show>
-        <text fg={theme.overlay0}>{header().divider}</text>
+        <text fg={header().caretFg}>{header().caret ?? "  "}</text>
+        <Show when={header().folded} fallback={<>{where()}{glyph("  ", " ")}</>}>
+          {glyph("", " ")}
+          {where()}
+        </Show>
+        <text fg={fg(theme.blue)}>{`${header().folded || !header().glyph ? "  " : ""}${header().author}`}</text>
+        <Show when={header().replies}>
+          {(replies: () => string) => <text fg={fg(theme.overlay1)}>{` ${replies()}`}</text>}
+        </Show>
+        <Show when={header().preview}>
+          {(preview: () => string) => <text fg={fg(theme.subtext0)} wrapMode="none">{`  ${preview()}`}</text>}
+        </Show>
       </box>
-      {/* Badges group — flexShrink:0 so author / count / resolved / outdated labels stay readable even on narrow panels. */}
+      <box flexGrow={1} />
       <box flexDirection="row" flexShrink={0}>
-        <Show when={header().author}>{(author: () => string) => <text fg={theme.blue}>{`  ${author()}`}</text>}</Show>
-        <Show when={header().badge}>
-          {(badge: () => { text: string; fg: string }) => <text fg={badge().fg}>{`  ${badge().text}`}</text>}
-        </Show>
-        <Show when={header().outdated}>
-          <text fg={theme.peach}>{"  ⊘"}</text>
-        </Show>
         {/* Something in this thread arrived since your last visit (spec 069). */}
         <Show when={header().unseen}>
-          <text fg={theme.blue}>{"  ●"}</text>
+          <text fg={theme.blue}>{" ●"}</text>
         </Show>
+        <Show when={header().age}>{(age: () => string) => <text fg={theme.overlay0}>{` ${age()}`}</text>}</Show>
       </box>
     </box>
   )
@@ -114,7 +150,7 @@ function Reactions(props: { reactions: ReactionSummary[] }) {
   const shown = () => props.reactions.filter((reaction) => reaction.count > 0 || reaction.viewerHasReacted)
   return (
     <Show when={shown().length > 0}>
-      <box flexDirection="row" gap={1} paddingTop={1}>
+      <box flexDirection="row" gap={1}>
         <For each={shown()}>
           {(reaction) => (
             <box flexDirection="row" paddingX={1}>

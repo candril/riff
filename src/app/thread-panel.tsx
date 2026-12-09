@@ -107,8 +107,8 @@ export function createThreadPanelIsland(renderer: CliRenderer) {
     composer: composer.handle,
     /**
      * Where each mounted entry was last laid out. The stack is flat, each
-     * thread's header and then its comments, and only a collapsed thread's
-     * header is an entry of its own.
+     * thread's file header where it has one, its first row and then its
+     * comments, and only a folded thread's row is an entry of its own.
      */
     layout(): ThreadPanelLayout | null {
       const stack = viewport?.getChildren()[0]
@@ -117,8 +117,9 @@ export function createThreadPanelIsland(renderer: CliRenderer) {
       const tops = new Map<string, number>()
       let at = 0
       for (const thread of state.model.threads) {
+        if (thread.file) at++
         const header = children[at++]
-        if (header && thread.header.caret !== null) tops.set(thread.key, header.y)
+        if (header && thread.header.folded) tops.set(thread.key, header.y)
         for (const comment of thread.comments) {
           const row = children[at++]
           if (row) tops.set(comment.key, row.y)

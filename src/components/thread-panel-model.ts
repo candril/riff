@@ -8,9 +8,10 @@ import { suggestionsInFileLanguage } from "../utils/suggestion-fence"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
 import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { windowThreads, type WindowThread } from "./thread-panel-window"
-import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadTextWidth } from "./thread-rows-estimate"
+import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { displayAuthor } from "./display-author"
-import { conversationDivider } from "../features/inline-comment-overlay/conversation"
+import { conversationLabel } from "../features/inline-comment-overlay/conversation"
+import type { Thread } from "../utils/threads"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -102,20 +103,42 @@ export interface ThreadPanelHeader {
   rightFg: string
 }
 
+/** The header a file's threads sit under when the panel shows every file. */
+export interface FileHeaderModel {
+  gap: 0 | 1
+  /** The path's directories, cut from the left where the row is too narrow. */
+  dir: string
+  name: string
+  /** How many of the file's threads are open and how many resolved. */
+  counts: string
+}
+
+/**
+ * A thread's first row. An open thread is headed by its anchor: where it
+ * is, its state, who started it and how long ago it was last written to. A
+ * folded thread is that one row alone, with the start of what was said in
+ * place of the age, and is a navigable item, so only it has a caret.
+ */
 export interface ThreadHeaderModel {
-  /** Only a collapsed thread is a navigable item, so only it has a caret. */
+  folded: boolean
+  gap: 0 | 1
   caret: string | null
   caretFg: string
-  divider: string
-  author: string | null
-  badge: { text: string; fg: string } | null
-  /**
-   * Drawn as a mark only: the original code an outdated thread was left
-   * on is `c`, which draws the stored hunk over the panel (spec 060).
-   */
-  outdated: boolean
-  unseen: boolean
   highlighted: boolean
+  /** A resolved thread folded away is said in one shade, so the open ones stand out. */
+  dim: boolean
+  /** Null on a conversation entry, which has no state. */
+  glyph: { text: string; fg: string } | null
+  /** The file where the panel is scoped to one, or what a conversation entry is; null under a file header. */
+  label: string | null
+  /** `:10`, or `:10-14` for a range; null on a conversation entry. */
+  line: string | null
+  author: string
+  /** `+2` for the replies; null without any. */
+  replies: string | null
+  preview: string | null
+  age: string | null
+  unseen: boolean
 }
 
 export interface ThreadCommentModel {
@@ -139,6 +162,8 @@ export interface ThreadCommentModel {
 
 export interface ThreadModel {
   key: string
+  /** Set on the first thread of a file's group. */
+  file: FileHeaderModel | null
   header: ThreadHeaderModel
   /** Empty while the thread is collapsed. */
   comments: ThreadCommentModel[]
@@ -161,16 +186,26 @@ export interface ThreadPanelModel {
 
 export function threadPanelModel(input: ThreadPanelInput & { now: number }): ThreadPanelModel {
   const { comments, mode } = input
-  const { displayOrder, window } = windowThreads(
+  const grouped = input.scopeFilename === null
+  const textWidth = threadTextWidth(input.width)
+  const { displayOrder, window, threads: all } = windowThreads(
     comments,
     input.expandedThreadIds,
     input.highlightedIndex,
     input.expanded,
-    { textWidth: threadTextWidth(input.width), viewportRows: input.viewportRows }
+    { textWidth, viewportRows: input.viewportRows, grouped }
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
-  const threads = window.threads.map((thread) => threadModel(thread, input, highlighted?.id))
+  const leads = threadLeads(
+    window.threads.map(({ thread, collapsed }) => ({ filename: thread.filename, folded: collapsed })),
+    grouped
+  )
+  const threads = window.threads.map((thread, i) => {
+    const lead = leads[i]!
+    const file = lead.file ? fileHeader(thread.thread.filename, all.map((each) => each.thread), lead, textWidth) : null
+    return threadModel(thread, input, highlighted?.id, { file, gap: lead.gap, textWidth })
+  })
 
   return {
     header: {
@@ -191,7 +226,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     },
     window: { before: window.before, after: window.after },
     threads,
-    threadSizes: threads.map((thread) => 1 + thread.comments.length),
+    threadSizes: threads.map(threadRowCount),
     empty: comments.length === 0,
     // Hidden threads are still there; an empty panel that does not say so reads as a review without any.
     emptyText: input.openOnly && input.openOnly.hidden > 0
@@ -205,36 +240,117 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   }
 }
 
+/** How many of the stack's rows a thread takes: its file's header, its own first row and its comments. */
+export function threadRowCount(thread: ThreadModel): number {
+  return (thread.file ? 1 : 0) + 1 + thread.comments.length
+}
+
+function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLead, textWidth: number): FileHeaderModel {
+  const ofFile = threads.filter((thread) => thread.filename === filename)
+  // The conversation is on no file (spec 119), and its entries are not threads to resolve.
+  if (filename === "") {
+    return { gap: lead.fileGap, dir: "", name: "PR conversation", counts: String(ofFile.length) }
+  }
+  const resolved = ofFile.filter((thread) => thread.resolved).length
+  const open = ofFile.length - resolved
+  const counts = [open > 0 ? `${open} open` : null, resolved > 0 ? `${resolved} ✓` : null].filter(Boolean).join(" · ")
+  const name = basename(filename)
+  return {
+    gap: lead.fileGap,
+    dir: fitDir(filename.slice(0, filename.length - name.length), textWidth - Bun.stringWidth(name) - Bun.stringWidth(counts) - 2),
+    name,
+    counts,
+  }
+}
+
+/** The directories of a path in `room` columns: what does not fit is cut from the left, since the near ones say most. */
+function fitDir(dir: string, room: number): string {
+  if (Bun.stringWidth(dir) <= room) return dir
+  const parts = dir.split("/").filter(Boolean)
+  while (parts.length > 0) {
+    parts.shift()
+    const cut = `…/${parts.map((part) => `${part}/`).join("")}`
+    if (Bun.stringWidth(cut) <= room) return cut
+  }
+  return ""
+}
+
+/** A thread's state as one sign: resolved, outdated, not yet on GitHub, or open. */
+function stateGlyph(thread: Thread): { text: string; fg: string } {
+  const root = thread.comments[0]!
+  if (thread.resolved) return { text: "✓", fg: theme.green }
+  if (thread.outdated) return { text: "⊘", fg: theme.peach }
+  if (root.status !== "synced") return { text: "◌", fg: getStatusColor(root.status) }
+  return { text: "●", fg: colors.commentMarker }
+}
+
+function lineLabel(root: Comment): string {
+  return root.startLine !== undefined && root.startLine < root.line ? `:${root.startLine}-${root.line}` : `:${root.line}`
+}
+
+/** `text` in `room` columns, its end given up for an ellipsis where it does not fit. */
+function fitText(text: string, room: number): string {
+  if (Bun.stringWidth(text) <= room) return text
+  if (room <= 1) return ""
+  let cut = text
+  while (cut.length > 0 && Bun.stringWidth(cut) > room - 1) cut = cut.slice(0, -1)
+  return `${cut.trimEnd()}…`
+}
+
+/** The first line of a comment that says anything, for a folded thread's row. */
+function previewOf(comment: Comment): string {
+  const text = extractCommentImages(comment.localEdit ?? comment.body).text
+  return text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
+}
+
 function threadModel(
   { thread, collapsed }: WindowThread,
   input: ThreadPanelInput & { now: number },
-  highlightedId: string | undefined
+  highlightedId: string | undefined,
+  lead: { file: FileHeaderModel | null; gap: 0 | 1; textWidth: number }
 ): ThreadModel {
   const root = thread.comments[0]!
-  const total = thread.comments.length
+  const last = thread.comments[thread.comments.length - 1]!
   const highlighted = collapsed && root.id === highlightedId
-  const label = input.flashLabels.get(root.id)
+  const flashLabel = input.flashLabels.get(root.id)
+  const glyph = root.conversation ? null : stateGlyph(thread)
+  const label = root.conversation
+    ? conversationLabel(root.conversation)
+    : input.scopeFilename === null
+      ? null
+      : basename(root.filename)
+  const line = root.conversation ? null : lineLabel(root)
+  const author = displayAuthor(root.author || "you")
+  const replies = thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
+  const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
+  // The folded row's cells ahead of the preview: the caret, the sign, where, who and how many, each with its space.
+  const taken =
+    CARET_WIDTH +
+    (glyph ? 2 : 0) +
+    Bun.stringWidth(`${label ?? ""}${line ?? ""}`) +
+    2 +
+    Bun.stringWidth(author) +
+    (replies ? 1 + Bun.stringWidth(replies) : 0) +
+    2 +
+    (unseen ? 2 : 0)
   return {
     key: root.id,
+    file: lead.file,
     header: {
-      caret: collapsed ? caretContent(label, highlighted) : null,
-      caretFg: caretFg(label, highlighted),
-      // Unscoped (all-files) threads from different files would otherwise
-      // run together with no separator.
-      divider: root.conversation
-        ? conversationDivider(root.conversation)
-        : input.scopeFilename === null
-          ? `─ ${basename(root.filename)}:${root.line}`
-          : `─ line ${root.line}`,
-      author: collapsed ? displayAuthor(root.author || "you") : null,
-      badge: thread.resolved
-        ? { text: total > 1 ? `✓ ${total}` : "✓", fg: theme.green }
-        : collapsed
-          ? { text: total > 1 ? `⋯ ${total}` : "⋯", fg: theme.overlay0 }
-          : null,
-      outdated: thread.outdated,
-      unseen: thread.comments.some((comment) => input.unseenIds.has(comment.id)),
+      folded: collapsed,
+      gap: lead.gap,
+      caret: collapsed ? caretContent(flashLabel, highlighted) : null,
+      caretFg: caretFg(flashLabel, highlighted),
       highlighted,
+      dim: collapsed && thread.resolved,
+      glyph,
+      label,
+      line,
+      author,
+      replies,
+      preview: collapsed ? fitText(previewOf(root), lead.textWidth - taken) : null,
+      age: collapsed ? null : formatTimeAgo(last.createdAt, input.now),
+      unseen,
     },
     comments: collapsed ? [] : thread.comments.map((comment, i) => commentModel(comment, i === 0, input, highlightedId)),
   }
@@ -320,6 +436,8 @@ export function formatTimeAgo(isoDate: string, now: number): string {
   if (diffDays < 30) return `${Math.floor(diffDays / 7)}w`
   return date.toLocaleDateString([], { month: "short", day: "numeric" })
 }
+
+const CARET_WIDTH = 2
 
 /** The row's two-cell lead: its flash label while labelling, else the caret. */
 export function caretContent(label: string | undefined, highlighted: boolean): string {
