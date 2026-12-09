@@ -95,9 +95,9 @@ See [GitHub Workflow](/riff/reference/github/) for what each of those actually s
 
 ## Threads
 
-Replies group into threads under their root comment. `]r`/`[r` walks the cursor from thread to
-thread across the whole diff, `Enter` opens the one you're on, and once the panel is open `J`/`K`
-move it along; `]R`/`[R` skip resolved ones. `gC` is a fuzzy search over every comment in the
+Replies group into threads under their root comment. `]r`/`[r` walks the cursor from one unresolved
+thread to the next across the whole diff, `Enter` opens the one you're on, and once the panel is open
+`J`/`K` move it along. `gC` is a fuzzy search over every comment in the
 PR — author, body, file — for when you remember the sentence but not the file.
 
 ![The comments picker](../../../assets/screenshots/comments-picker.png)

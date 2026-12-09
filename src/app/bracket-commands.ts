@@ -40,10 +40,6 @@ export const BRACKET_SEQUENCES = {
   "[r": "prevThread",
   "]n": "nextNewThread",
   "[n": "prevNewThread",
-  "]R!": "nextThreadAny",
-  "]r!": "nextThreadAny",
-  "[R!": "prevThreadAny",
-  "[r!": "prevThreadAny",
   "]g": "nextCommit",
   "[g": "prevCommit",
   "]m": "nextMark",
@@ -120,13 +116,11 @@ export function bracketCommands(deps: BracketDeps): Record<BracketCommand, () =>
       fileNavigation.navigateToOutdatedFile(-1, deps.fileNavContext)
       return true
     },
-    nextThread: thread(1, false),
-    prevThread: thread(-1, false),
+    nextThread: thread(1, true),
+    prevThread: thread(-1, true),
     // The comments that arrived since your last visit, in order (spec 069).
     nextNewThread: thread(1, false, true),
     prevNewThread: thread(-1, false, true),
-    nextThreadAny: thread(1, true),
-    prevThreadAny: thread(-1, true),
     nextCommit: commit(1),
     prevCommit: commit(-1),
     nextMark: mark(1),

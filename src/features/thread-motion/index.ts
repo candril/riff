@@ -1,6 +1,6 @@
 /**
  * Thread motion — `]r` / `[r` to jump the cursor to the next/previous
- * commented line; `]R` / `[R` to skip resolved threads.
+ * unresolved thread.
  *
  * Also used by the thread-preview overlay's `Ctrl-n` / `Ctrl-p` to move
  * between threads without closing.

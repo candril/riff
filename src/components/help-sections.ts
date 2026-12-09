@@ -106,9 +106,8 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     keys: [
       ["c / C", "Comment inline / via $EDITOR"],
       ["E", "Edit thread via $EDITOR"],
-      ["]r / [r", "Next / previous thread"],
+      ["]r / [r", "Next / previous unresolved thread"],
       ["]n / [n", "Next / previous unseen comment"],
-      ["]R / [R", "Same, skipping resolved"],
       ["gC", "Find a comment (PR-wide)"],
       ["x / r / d", "Resolve / reply / delete"],
       ["+", "React on the focused comment"],

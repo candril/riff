@@ -73,9 +73,8 @@ lets a Claude Code session work through them, and `x` marks a thread done — se
 
 ## Read what everyone else said
 
-`]r` puts the cursor on the next thread in the diff and `Enter` opens it; `[r` goes back. `]R`/`[R`
-do the same but skip resolved threads, which is usually what you want on a PR that has been round the loop a few
-times. `gC` opens a fuzzy picker over every comment in the PR when you know roughly what you're
+`]r` puts the cursor on the next unresolved thread in the diff and `Enter` opens it; `[r` goes back.
+`gC` opens a fuzzy picker over every comment in the PR when you know roughly what you're
 looking for.
 
 With a thread focused in the panel: `r` replies, `e` edits your own comment, `x` toggles resolved,

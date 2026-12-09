@@ -175,8 +175,7 @@ const HELP_TEXT = `
     c / C                     Comment on the line, inline / via $EDITOR
     y / Y                     Yank line or selection, without / with markers
     Enter                     Open the thread here, or reveal context lines
-    ]r / [r                   Next/previous comment thread
-    ]R / [R                   Same, skipping resolved threads
+    ]r / [r                   Next/previous unresolved thread
     gC                        Find a comment (fuzzy, whole review)
     gB                        Who last changed this line
     gb                        Blame column for this file

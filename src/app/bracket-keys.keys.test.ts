@@ -172,14 +172,12 @@ test("]g past the last commit wraps to all commits", async () => {
   expect(selected).toEqual(["two", null])
 })
 
-test("]R, with shift, steps past a resolved thread that ]r stops on", async () => {
+test("]r steps past a resolved thread", async () => {
   const { mounted, type, cursorFile } = await bracketApp()
   const resolved = { ...createComment("b.ts", 2, "done"), isThreadResolved: true }
   mounted.show({ comments: [resolved, createComment("c.ts", 2, "open")] })
-  type("]", "\x1b[82;2u")
+  type("]", "r")
   expect(cursorFile()).toBe("c.ts")
-  type("[", "r")
-  expect(cursorFile()).toBe("b.ts")
 })
 
 test("]n steps to the thread with a comment newer than the visit's watermark, past one seen before it, and goes nowhere without a watermark", async () => {

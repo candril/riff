@@ -51,7 +51,7 @@ not directories, PRs or revisions. Absolute paths work too.
 
 `c` opens the comments panel anchored to the cursor's line; `V` first if it's about a range. `C` hands the draft to `$EDITOR` instead. Comments land in `.riff/` in your repo as Markdown files — yours until you publish, so half a review survives a closed terminal.
 
-`]r`/`[r` walks every thread in the diff, `Enter` opens the one under the cursor. In the panel: `r` replies, `e` edits, `x` resolves, `d` deletes, `y` copies a link.
+`]r`/`[r` walks the unresolved threads in the diff, `Enter` opens the one under the cursor. In the panel: `r` replies, `e` edits, `x` resolves, `d` deletes, `y` copies a link.
 
 <img src="site/src/assets/screenshots/thread.png" alt="The comments panel beside the diff, showing a review thread with a reply" width="100%" />
 
