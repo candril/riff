@@ -8,6 +8,7 @@ import { visibleFeedEvents, visibleFeedRows } from "../features/feed/rows"
 import { collectMentionCandidates } from "../utils/mentions"
 import { composerSymbolCandidates } from "../utils/diff-symbols"
 import { draftIn } from "../features/inline-comment-overlay/drafts-state"
+import { replyTargetOf } from "../features/inline-comment-overlay/reply-target"
 import type { ThreadPanelInput } from "../components/thread-panel-model"
 import { feedModel, type FeedModel } from "../components/feed-model"
 import { flashLabelsOn } from "../vim-diff/flash-state"
@@ -27,7 +28,7 @@ export function threadPanelFrameInput({ state, chatOpen, chatExpanded, flashStat
     scopeFilename: getCommentsPanelScopeFilename(state),
     composeFilename: overlay.filename,
     line: overlay.line,
-    replyToThread: overlay.replyTo !== undefined,
+    replyTarget: replyTargetOf(state),
     note: overlay.note === true,
     conversation: overlay.conversation === true,
     mode: overlay.mode,

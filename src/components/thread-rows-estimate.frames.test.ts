@@ -48,7 +48,7 @@ async function drawn(input: Partial<ThreadPanelInput>) {
         scopeFilename: null,
         composeFilename: "src/a.ts",
         line: 1,
-        replyToThread: false,
+        replyTarget: null,
         note: false,
         mode: "view",
         appMode: "local",

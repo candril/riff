@@ -29,6 +29,8 @@ explicit reply joins one. riff should be able to say both.
 - Replying is asked for: `r` in the comments panel, `R` for the same in
   `$EDITOR`. You open the thread and answer it — which is also how GitHub
   tells the two apart.
+- The reply's composer names the thread it answers and quotes its last
+  comment ([039](./039-inline-comment-overlay.md)).
 - On a line with several threads, a reply joins the thread it was asked on:
   the one highlighted when `r` or `R` was pressed, not the newest on the
   line. It is drawn under that thread, its kept draft belongs to that thread

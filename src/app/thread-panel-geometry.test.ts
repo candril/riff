@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { createInitialState, openInlineCommentOverlay } from "../state"
 import { composerColumns } from "../components/thread-rows-estimate"
 import { threadPanelGeometry } from "./thread-panel-geometry"
+import type { Comment } from "../types"
 
 const SCREEN = { width: 120, height: 24 }
 const CHAT_CLOSED = { open: false, expanded: false }
@@ -31,6 +32,22 @@ describe("the rows the thread window is chosen by", () => {
   test("leave the composer out in view mode, whatever the textarea still holds", () => {
     expect(rows("view", "one\ntwo\nthree\nfour")).toBe(rows("view", ""))
     expect(rows("view", "")).toBeGreaterThan(rows("compose", ""))
+  })
+
+  test("give a reply's composer one row more, for the comment it quotes", () => {
+    const root: Comment = { id: "t1", filename: "src/greet.ts", line: 3, side: "RIGHT", body: "why?", createdAt: "2026-01-01T00:00:00Z", status: "synced" }
+    const base = { ...createInitialState([], [], "test", ""), comments: [root] }
+    const composing = (replyTo?: string) =>
+      threadPanelGeometry(
+        openInlineCommentOverlay(base, "src/greet.ts", 3, "RIGHT", "compose", undefined, replyTo),
+        CHAT_CLOSED,
+        SCREEN,
+        () => "a thought"
+      )
+    expect(composing("t1").budget.viewportRows).toBe(composing().budget.viewportRows - 1)
+    expect(composing("t1").pickerRoom).toBe(composing().pickerRoom! - 1)
+    // A reply to a thread that is gone quotes nothing.
+    expect(composing("gone").budget.viewportRows).toBe(composing().budget.viewportRows)
   })
 
   test("give a picker the rows between the header and the composer, and none without a composer", () => {

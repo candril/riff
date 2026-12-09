@@ -208,7 +208,10 @@ thread is not left folded over the answer. An **outdated**
 thread — one anchored to a line the branch has since moved past — expands to show the hunk it was
 originally written against, so the comment still makes sense.
 
-Composing happens in the same panel: `n` for a new comment, `r` to reply, `e` to edit. `Ctrl+g`
+Composing happens in the same panel: `n` for a new comment, `r` to reply, `e` to edit. A reply's
+composer names the thread it answers — `↳ alice's thread · greet.ts:10` — over the last comment
+it follows, the thread's own first row is marked `replying`, and every other thread dims until
+you are done. `Ctrl+g`
 escalates a draft to `$EDITOR` mid-sentence and drops the result back in. In a local review the
 footer stops offering to publish — `Ctrl+p` there just saves.
 

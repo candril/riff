@@ -153,7 +153,7 @@ test("at 120x24, replying to the last of five threads with a twelve-line draft d
 
   const frame = await mounted.frame()
   expect(frame).toContain("@ed")
-  expect(frame).toContain("Reply @ greet.ts:9")
+  expect(frame).toContain("↳ ed's thread · greet.ts:9")
   expect(frame).toContain("draft line 12")
   // The thread fits the rows the composer leaves, so no edge row says there is more.
   expect(frame).toContain("ed on line 9")
@@ -193,7 +193,8 @@ test("at 120x24, a draft whose words wrap to more rows than its characters would
   const frame = await mounted.frame()
   const textarea = composerTextareaIn(mounted.ctx.threadPanel.host)
   expect(textarea.virtualLineCount).toBe(9)
-  expect(composerRows(draft, width)).toBe(3 + textarea.virtualLineCount)
+  // Its padding rows, the label and the row quoting what the reply follows.
+  expect(composerRows(draft, width, true)).toBe(4 + textarea.virtualLineCount)
   expect(frame).toContain("@ed")
-  expect(frame).toContain("Reply @ greet.ts:9")
+  expect(frame).toContain("↳ ed's thread · greet.ts:9")
 })

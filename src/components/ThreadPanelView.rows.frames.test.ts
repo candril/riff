@@ -48,7 +48,7 @@ async function mountPanel(props: Partial<ThreadPanelInput> = {}, width = WIDTH) 
         scopeFilename: "src/greet.ts",
         composeFilename: "src/greet.ts",
         line: 3,
-        replyToThread: false,
+        replyTarget: null,
         note: false,
         mode: "view",
         appMode: "local",
@@ -460,7 +460,6 @@ describe("the thread panel's composer label", () => {
     const cases: [Partial<ThreadPanelInput>, string][] = [
       [{ mode: "edit", editingId: "a1" }, "Editing comment"],
       [{ mode: "compose", note: true }, "Note @ greet.ts:3 — local only, never published"],
-      [{ mode: "compose", replyToThread: true }, "Reply @ greet.ts:3"],
       [{ mode: "compose" }, "New thread @ greet.ts:3"],
       [{ mode: "compose", line: 8 }, "New comment @ greet.ts:8"],
       [{ mode: "compose", composeFilename: "src/other.ts" }, "New comment @ other.ts:3"],
@@ -469,6 +468,66 @@ describe("the thread panel's composer label", () => {
       const { rows } = await mountPanel({ comments: [onLine3], ...props }, WIDE)
       expect(rows[rowWith(rows, label)]!.trim()).toBe(label)
     }
+  })
+})
+
+describe("the thread panel while a reply is written", () => {
+  const thread = [comment("t1", 10), comment("t2", 10, { inReplyTo: "t1", author: "bob", body: "Done in the next push." })]
+  const other = comment("u1", 20, { author: "carol" })
+  const replying: Partial<ThreadPanelInput> = {
+    comments: [...thread, other],
+    mode: "compose",
+    replyTarget: { root: thread[0]!, last: thread[1]! },
+    highlightedIndex: 1,
+  }
+
+  test("the composer names the thread over a row quoting its last comment, both on its surface", async () => {
+    const { rows, spans } = await mountPanel(replying)
+    const label = rowWith(rows, "↳ alice's thread · greet.ts:10")
+    expect(rows[label]!.trim()).toBe("↳ alice's thread · greet.ts:10")
+    expect(rows[label + 1]!.trim()).toBe("> @bob: Done in the next push.")
+    expect(rows[label + 2]).toContain("Type a comment")
+    expect(fgOf(rows, spans, "↳ alice's")).toEqual(ints(theme.blue))
+    expect(fgOf(rows, spans, "> @bob")).toEqual(ints(theme.overlay1))
+    for (const y of [label, label + 1, label + 2]) expect(bgAt(spans, rows[label]!.indexOf("↳"), y)).toEqual(ints(theme.surface0))
+    expect(rows[0]!.trim()).toMatch(/^greet\.ts\s+Replying$/)
+  })
+
+  test("cuts a long quote at the composer's edge rather than wrapping it", async () => {
+    const long = { ...thread[1]!, body: "a remark that goes on ".repeat(8) }
+    const { rows, spans } = await mountPanel({ ...replying, replyTarget: { root: thread[0]!, last: long } })
+    const quote = rowWith(rows, "> @bob: a remark")
+    expect(rows[quote + 1]).toContain("Type a comment")
+    expect(rows[quote]!.length).toBeLessThanOrEqual(WIDTH - 3)
+    expect(bgAt(spans, WIDTH - 2, quote)).toEqual(ints(theme.mantle))
+  })
+
+  test("marks the thread on its first row, which says it is being answered, and no comment in it", async () => {
+    const { rows, spans } = await mountPanel(replying)
+    const anchor = rowWith(rows, "greet.ts:10")
+    expect(rows[anchor]!.slice(3)).toMatch(/^▸ greet\.ts:10 {2}● @alice \+1\s+replying$/)
+    expect(fgAt(spans, 3, anchor)).toEqual(ints(theme.blue))
+    expect(fgOf(rows, spans, "replying")).toEqual(ints(theme.blue))
+    expect(bgAt(spans, rows[anchor]!.indexOf("greet.ts"), anchor)).toEqual(ints(theme.surface0))
+
+    const reply = rowWith(rows, "@bob")
+    expect(rows[reply]!.slice(3, 7)).toBe("    ")
+    expect(bgAt(spans, rows[reply]!.indexOf("@bob"), reply)).toEqual(ints(theme.mantle))
+    expect(fgOf(rows, spans, "@bob")).toEqual(ints(theme.blue))
+  })
+
+  test("dims the other threads to overlay0, what they say included", async () => {
+    const { rows, spans } = await mountPanel(replying)
+    const from = rowWith(rows, "greet.ts:20")
+    for (const text of ["greet.ts:20", ":20 ", "●", "@carol", "@carol", "5m"]) {
+      expect(fgOf(rows, spans, text, from)).toEqual(ints(theme.overlay0))
+    }
+    expect(fgOf(rows, spans, "@carol", from + 1)).toEqual(ints(theme.overlay0))
+    // A body is blended toward the panel rather than recoloured, to a shade as dim as the rows around it.
+    const dimmed = fgOf(rows, spans, "body of u1")!
+    const plain = fgOf(rows, spans, "body of t1")!
+    expect(dimmed).not.toEqual(plain)
+    for (const channel of [0, 1, 2]) expect(Math.abs(dimmed[channel]! - ints(theme.overlay0)[channel]!)).toBeLessThan(24)
   })
 })
 

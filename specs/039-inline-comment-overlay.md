@@ -81,6 +81,17 @@ spec 010; that panel is retired.
   what comes next; `x` on a thread the shelf lists brings it back among the
   open ones, and the highlight goes with it. Shelves close when the panel
   does, and `H` hides them with everything else that is closed.
+- **A reply's composer says what it answers**: its label names the thread
+  by who started it and where, `↳ alice's thread · greet.ts:10` (`your
+  thread` for one written here), over one row quoting the thread's last
+  comment, cut at the composer's edge; the panel's header reads `Replying`.
+  A reply joins the thread whichever of its comments `r` was pressed on, so
+  while it is written the thread is what is marked: its first row is on
+  `surface0` with the caret and reads `replying` in place of the age, and
+  none of its comments is highlighted. While anything is written, every
+  thread it is not written in is dimmed to `overlay0`, bodies included:
+  all but the answered thread for a reply, all but the edited comment's
+  thread for an edit, every thread for a new comment.
 - **A comment is headed by who wrote it**, its age at the right edge. It
   says `[local]` or `[pending]` only while GitHub does not have it, and a
   synced comment says nothing. A reply sits two columns in from its
@@ -95,9 +106,9 @@ spec 010; that panel is retired.
   least a third of the viewport, so a highlighted thread taller than the
   panel still has context above it. At 120x24 two ordinary threads fit
   above. While composing, the composer's rows come off the viewport first:
-  its padding and label, and its textarea's lines for the draft, wrapped
-  by word to its width as the textarea wraps them, up to the twelve rows
-  the textarea grows to.
+  its padding and label, a reply's quote row, and its textarea's lines for
+  the draft, wrapped by word to its width as the textarea wraps them, up
+  to the twelve rows the textarea grows to.
   Ctrl-d / Ctrl-u move by half a page of drawn rows, and guess the rows of
   entries outside the window from their text wrapped to the panel's width.
 - **A Solid island handed a model**: `src/app/thread-panel.tsx` mounts

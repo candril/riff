@@ -17,6 +17,8 @@ export const COMPOSER_PADDING_X = 1
 export const COMPOSER_SURFACE_PADDING_X = 1
 /** The label row above the composer's textarea. */
 const COMPOSER_LABEL_ROWS = 1
+/** The row under the label that quotes what a reply follows. */
+const COMPOSER_QUOTE_ROWS = 1
 /** The rows the composer's textarea grows to with its text before it scrolls (`CommentComposer.tsx`). */
 export const COMPOSER_MAX_ROWS = 12
 
@@ -51,14 +53,15 @@ export function composerColumns(panelWidth: number): number {
 
 /**
  * The rows the composer takes in a panel `panelWidth` wide while `text` is
- * in it: its padding and label, and its textarea's lines, each word-wrapped
- * to the textarea's columns as the textarea wraps them, up to the rows the
- * textarea grows to.
+ * in it: its padding and label, the quote row of a reply (`quoted`), and
+ * its textarea's lines, each word-wrapped to the textarea's columns as the
+ * textarea wraps them, up to the rows the textarea grows to.
  */
-export function composerRows(text: string, panelWidth: number): number {
+export function composerRows(text: string, panelWidth: number, quoted: boolean): number {
   const columns = composerColumns(panelWidth)
   const lines = text.split("\n").reduce((rows, line) => rows + wordWrapRows(line, columns), 0)
-  return 2 * COMPOSER_PADDING_Y + COMPOSER_LABEL_ROWS + Math.min(COMPOSER_MAX_ROWS, lines)
+  const head = COMPOSER_LABEL_ROWS + (quoted ? COMPOSER_QUOTE_ROWS : 0)
+  return 2 * COMPOSER_PADDING_Y + head + Math.min(COMPOSER_MAX_ROWS, lines)
 }
 
 /**

@@ -71,6 +71,9 @@ export function ThreadHeader(props: { thread: ThreadModel }) {
         <Show when={header().unseen}>
           <text fg={theme.blue}>{" ●"}</text>
         </Show>
+        <Show when={header().replying}>
+          <text fg={theme.blue}>{" replying"}</text>
+        </Show>
         <Show when={header().age}>{(age: () => string) => <text fg={theme.overlay0}>{` ${age()}`}</text>}</Show>
       </box>
     </box>
@@ -86,6 +89,7 @@ export function ThreadHeader(props: { thread: ThreadModel }) {
  */
 export function CommentRow(props: { comment: ThreadCommentModel; markdown: PanelMarkdownStyle }) {
   const comment = () => props.comment
+  const fg = (own: string) => (comment().dim ? theme.overlay0 : own)
   return (
     <box
       flexDirection="column"
@@ -95,12 +99,12 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
       <box flexDirection="row" height={1}>
         <box flexDirection="row" flexShrink={1} overflow="hidden">
           <text fg={comment().caretFg}>{comment().caret}</text>
-          <text fg={theme.blue}>{comment().author}</text>
+          <text fg={fg(theme.blue)}>{comment().author}</text>
           <Show when={comment().status}>
-            {(status: () => string) => <text fg={comment().statusFg}>{` [${status()}]`}</text>}
+            {(status: () => string) => <text fg={fg(comment().statusFg)}>{` [${status()}]`}</text>}
           </Show>
           <Show when={comment().edited}>
-            <text fg={colors.commentPending}>{" *edited"}</text>
+            <text fg={fg(colors.commentPending)}>{" *edited"}</text>
           </Show>
           <Show when={comment().editing}>
             <text fg={theme.yellow}>{" (editing)"}</text>
@@ -111,7 +115,12 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
       </box>
       <Show when={comment().bodyText}>
         <box paddingLeft={comment().bodyIndent}>
-          <PanelMarkdown id={`inline-overlay-body-${comment().key}`} text={comment().bodyText} style={props.markdown} />
+          <PanelMarkdown
+            id={`inline-overlay-body-${comment().key}`}
+            text={comment().bodyText}
+            style={props.markdown}
+            dim={comment().dim}
+          />
         </box>
       </Show>
       <ImageRows images={comment().images} indent={comment().bodyIndent} />

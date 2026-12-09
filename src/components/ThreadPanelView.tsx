@@ -200,8 +200,16 @@ function Composer(props: { model: ThreadPanelModel; textarea: JSX.Element }) {
       <box flexDirection="column" paddingX={COMPOSER_SURFACE_PADDING_X} paddingY={0} backgroundColor={theme.surface0}>
         {/* `height: 1` so the row keeps its line under flex pressure — without it the label collapses to zero rows and paints over the textarea. */}
         <box flexDirection="row" height={1}>
-          <text fg={theme.blue}>{props.model.composer?.label ?? ""}</text>
+          <text fg={theme.blue} wrapMode="none">{props.model.composer?.label ?? ""}</text>
         </box>
+        {/* What a reply follows, cut at the surface's edge: it is there to be recognised, not read. */}
+        <Show when={props.model.composer?.quote}>
+          {(quote: () => string) => (
+            <box flexDirection="row" height={1} overflow="hidden">
+              <text fg={theme.overlay1} wrapMode="none">{quote()}</text>
+            </box>
+          )}
+        </Show>
         {props.textarea}
       </box>
     </box>

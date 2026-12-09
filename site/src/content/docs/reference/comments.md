@@ -108,7 +108,9 @@ In the panel, with a thread focused:
   `▸ ✓ 3 resolved` row, so they stop taking up the screen. `za` or `Enter` on that row lists them
   a line each, and `za` on one opens it back up.
 - `r` replies, re-anchoring to that thread's file and line first — so replying after you've
-  navigated elsewhere still lands in the right place.
+  navigated elsewhere still lands in the right place. A reply joins the thread, whichever of its
+  comments was highlighted, so it is the thread that is marked while you write: the composer
+  names it and quotes its last comment, and the rest of the panel dims.
 - `e` edits your own comment, `d` deletes it (with a confirmation).
 - `y` copies a GitHub link to the comment.
 - `o` opens its file at its line in `$EDITOR`.

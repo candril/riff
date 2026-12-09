@@ -7,6 +7,14 @@ import type { Segment } from "./pr-info-conversation-parts"
 export type PanelMarkdownStyle = Pick<ConstructorParameters<typeof MarkdownRenderable>[1], "renderNode" | "syntaxStyle">
 
 /**
+ * How far a dimmed body is drawn toward the shade behind it. A body's
+ * colours belong to its syntax style, which is fixed when it is built, so
+ * dimming blends every span instead of recolouring any: at this much its
+ * plain text comes out near `overlay0`, the shade the rows around it dim to.
+ */
+const DIM_OPACITY = 0.4
+
+/**
  * A markdown body in the PR info panel or the thread panel, its text the
  * markdown as drawn.
  *
@@ -16,7 +24,7 @@ export type PanelMarkdownStyle = Pick<ConstructorParameters<typeof MarkdownRende
  * body with a renderNode, redraws its list items empty until the
  * highlighter answers — a frame or more of bullets with no words.
  */
-export function PanelMarkdown(props: { id: string; text: string; style: PanelMarkdownStyle }) {
+export function PanelMarkdown(props: { id: string; text: string; style: PanelMarkdownStyle; dim?: boolean }) {
   const body = new MarkdownRenderable(useRenderer(), {
     ...props.style,
     id: props.id,
@@ -29,6 +37,9 @@ export function PanelMarkdown(props: { id: string; text: string; style: PanelMar
   })
   createEffect(() => {
     body.content = props.text
+  })
+  createEffect(() => {
+    body.opacity = props.dim ? DIM_OPACITY : 1
   })
   return body
 }

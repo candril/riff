@@ -32,7 +32,7 @@ function composing(width: number): ThreadPanelInput & { now: number } {
     scopeFilename: "src/greet.ts",
     composeFilename: "src/greet.ts",
     line: 2,
-    replyToThread: false,
+    replyTarget: null,
     note: false,
     mode: "compose",
     appMode: "local",

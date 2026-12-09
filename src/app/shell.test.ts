@@ -72,7 +72,7 @@ function panel(renderer: CliRenderer, width: number) {
     scopeFilename: "greet.ts",
     composeFilename: "greet.ts",
     line: 0,
-    replyToThread: false,
+    replyTarget: null,
     note: false,
     mode: "view",
     appMode: "local",

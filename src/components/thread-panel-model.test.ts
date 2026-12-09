@@ -40,7 +40,7 @@ function model(input: Partial<ThreadPanelInput> = {}) {
     scopeFilename: "src/greet.ts",
     composeFilename: "src/greet.ts",
     line: 3,
-    replyToThread: false,
+    replyTarget: null,
     note: false,
     mode: "view",
     appMode: "local",
@@ -383,13 +383,105 @@ describe("the thread panel's composer", () => {
   })
 
   test("labels what is written and where", () => {
-    expect(model({ mode: "edit" }).composer).toEqual({ mode: "edit", label: "Editing comment" })
+    expect(model({ mode: "edit" }).composer).toEqual({ mode: "edit", label: "Editing comment", quote: null })
     expect(label({ note: true })).toBe("Note @ greet.ts:3 — local only, never published")
-    expect(label({ replyToThread: true })).toBe("Reply @ greet.ts:3")
     expect(label({})).toBe("New thread @ greet.ts:3")
     expect(label({ line: 4 })).toBe("New comment @ greet.ts:4")
     expect(label({ composeFilename: "src/other.ts" })).toBe("New comment @ other.ts:3")
     expect(label({ comments: [] })).toBe("New comment @ greet.ts:3")
+  })
+})
+
+describe("the thread panel while a reply is written", () => {
+  const thread = [
+    comment("t1", 10, { startLine: 8 }),
+    comment("t2", 10, { inReplyTo: "t1", author: "bob", body: "\nDone in the next push.\nSee the commit." }),
+  ]
+  const other = comment("u1", 20, { author: "carol" })
+  const settled = comment("s1", 30, { isThreadResolved: true })
+  const replying = (input: Partial<ThreadPanelInput> = {}) =>
+    model({
+      comments: [...thread, other, settled],
+      mode: "compose",
+      replyTarget: { root: thread[0]!, last: thread[1]! },
+      highlightedIndex: 1,
+      ...input,
+    })
+
+  test("the composer names the thread by who started it and where, and quotes the comment the reply follows", () => {
+    expect(replying().composer).toEqual({
+      mode: "compose",
+      label: "↳ alice's thread · greet.ts:8-10",
+      quote: "> @bob: Done in the next push.",
+    })
+    expect(replying().header.right).toBe("Replying")
+  })
+
+  test("a thread written here is the reader's own", () => {
+    const mine = { ...thread[0]!, author: "@you" }
+    expect(replying({ replyTarget: { root: mine, last: mine } }).composer).toMatchObject({
+      label: "↳ your thread · greet.ts:8-10",
+      quote: "> @you: body of t1",
+    })
+    const unsigned = { ...thread[0]!, author: undefined }
+    expect(replying({ replyTarget: { root: unsigned, last: unsigned } }).composer!.label).toBe("↳ your thread · greet.ts:8-10")
+  })
+
+  test("the thread is what is marked, on its first row, and none of its comments", () => {
+    const answered = byKey(replying(), "t1")
+    expect(answered.header).toMatchObject({
+      folded: false,
+      highlighted: true,
+      caret: "▸ ",
+      caretFg: theme.blue,
+      replying: true,
+      age: null,
+      dim: false,
+    })
+    expect(answered.comments.map((c) => [c.highlighted, c.caret, c.dim])).toEqual([
+      [false, "  ", false],
+      [false, "  ", false],
+    ])
+  })
+
+  test("every other thread is dimmed, and none is highlighted", () => {
+    const m = replying()
+    expect(byKey(m, "u1").header).toMatchObject({ dim: true, highlighted: false, replying: false, age: "5m" })
+    expect(byKey(m, "u1").comments.map((c) => [c.highlighted, c.dim])).toEqual([[false, true]])
+    expect(byKey(m, SHELF).header).toMatchObject({ dim: true, highlighted: false })
+  })
+
+  test("a thread answered while folded keeps its one row, marked", () => {
+    const folded = replying({ expandedThreadIds: new Set(["t1"]), highlightedIndex: 0 })
+    expect(byKey(folded, "t1").header).toMatchObject({ folded: true, highlighted: true, replying: true, dim: false })
+  })
+
+  test("a new comment is in no thread: all of them are dimmed and nothing is highlighted", () => {
+    const m = replying({ replyTarget: null })
+    expect(m.composer!.quote).toBeNull()
+    expect(m.header.right).toBe("Composing")
+    expect(m.threads.map((t) => [t.header.dim, t.header.highlighted, t.header.replying])).toEqual([
+      [true, false, false],
+      [true, false, false],
+      [true, false, false],
+    ])
+  })
+
+  test("an edit keeps its comment highlighted in its thread, and dims the others", () => {
+    const m = replying({ mode: "edit", replyTarget: null, editingId: "t2" })
+    expect(byKey(m, "t1").header).toMatchObject({ dim: false, highlighted: false, replying: false, age: "5m" })
+    expect(byKey(m, "t1").comments.map((c) => [c.key, c.highlighted, c.editing, c.dim])).toEqual([
+      ["t1", false, false, false],
+      ["t2", true, true, false],
+    ])
+    expect(byKey(m, "u1").header.dim).toBe(true)
+    expect(m.composer!.quote).toBeNull()
+  })
+
+  test("nothing is dimmed while reading", () => {
+    const m = replying({ mode: "view", replyTarget: null })
+    expect(m.threads.map((t) => t.header.dim)).toEqual([false, false, true])
+    expect(byKey(m, "t1").comments.map((c) => c.dim)).toEqual([false, false])
   })
 })
 

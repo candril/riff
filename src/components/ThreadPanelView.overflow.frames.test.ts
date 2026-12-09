@@ -45,7 +45,7 @@ function mount(props: Partial<ThreadPanelInput>) {
         scopeFilename: "greet.ts",
         composeFilename: "greet.ts",
         line: 3,
-        replyToThread: false,
+        replyTarget: null,
         note: false,
         mode: "view",
         appMode: "local",

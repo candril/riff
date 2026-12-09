@@ -11,7 +11,8 @@ import { stackItem, windowThreads } from "./thread-panel-window"
 import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { displayAuthor } from "./display-author"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
-import { groupIntoThreads, type PanelItem, type Thread } from "../utils/threads"
+import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
+import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -27,8 +28,8 @@ export interface ThreadPanelInput {
   composeFilename: string
   /** Anchor line for compose/edit mode. Ignored in view mode. */
   line: number
-  /** Composing a reply rather than a thread of its own (spec 081). */
-  replyToThread: boolean
+  /** The thread the composer answers, rather than starting one of its own (spec 081); null when it writes anything else. */
+  replyTarget: ReplyTarget | null
   /** GitHub has no anchor for this line: what is written is a note. */
   note: boolean
   /** The composer writes to the PR's conversation (spec 119). */
@@ -131,8 +132,14 @@ export interface ThreadHeaderModel {
   caret: string | null
   caretFg: string
   highlighted: boolean
-  /** A resolved thread folded away is said in one shade, so the open ones stand out. */
+  /**
+   * Said in one shade: a resolved thread folded away, so the open ones
+   * stand out, and while something is being written every thread but the
+   * one it is written in.
+   */
   dim: boolean
+  /** The composer is answering this thread: its first row says so in place of the age. */
+  replying: boolean
   /** Null on a conversation entry, which has no state. */
   glyph: { text: string; fg: string } | null
   /** The file where the panel is scoped to one, or what a conversation entry is; null under a file header. */
@@ -160,6 +167,8 @@ export interface ThreadCommentModel {
   edited: boolean
   editing: boolean
   highlighted: boolean
+  /** Its thread is not the one being written in. */
+  dim: boolean
   bodyIndent: number
   bodyText: string
   images: CommentImage[]
@@ -184,7 +193,8 @@ export interface ThreadPanelModel {
   threadSizes: number[]
   empty: boolean
   emptyText: string
-  composer: { mode: "compose" | "edit"; label: string } | null
+  /** `quote` is the last comment of the thread a reply answers, on a row under the label. */
+  composer: { mode: "compose" | "edit"; label: string; quote: string | null } | null
   picker: ThreadPanelPicker
   /** Null while composing: the composer's keys would not fit the panel's width. */
   hints: Hint[] | null
@@ -203,15 +213,18 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
+  const writing = writingIn(input)
   const all = groupIntoThreads(comments)
   const leads = threadLeads(window.items.map(stackItem), grouped)
   const threads = window.items.map((item, i) => {
     const lead = leads[i]!
     const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth) : null
     const led = { file, gap: lead.gap, textWidth }
+    // Nothing in the list is the highlight's while the composer has the keys.
+    const highlightedId = isComposing ? undefined : highlighted?.id
     return item.kind === "shelf"
-      ? shelfModel(item, input, highlighted?.id, led)
-      : threadModel(item, input, highlighted?.id, led)
+      ? shelfModel(item, input, highlightedId, led)
+      : threadModel(item, input, highlightedId, led, writing)
   })
 
   return {
@@ -226,7 +239,9 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
         : isComposing
           ? mode === "edit"
             ? "Editing"
-            : "Composing"
+            : input.replyTarget
+              ? "Replying"
+              : "Composing"
           : `${comments.length} comment${comments.length !== 1 ? "s" : ""}`,
       labelFg: input.focused ? colors.primary : colors.textMuted,
       rightFg: theme.overlay0,
@@ -240,7 +255,11 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
       ? "No open threads · H shows all"
       : "No comments in this file yet.",
     composer: isComposing
-      ? { mode: mode === "edit" ? "edit" : "compose", label: composerLabel(input, highlighted) }
+      ? {
+          mode: mode === "edit" ? "edit" : "compose",
+          label: composerLabel(input, highlighted),
+          quote: input.replyTarget && mode === "compose" ? replyQuote(input.replyTarget.last) : null,
+        }
       : null,
     picker: isComposing ? fitPicker(threadPanelPicker(input), input.pickerRoom) : null,
     hints: isComposing ? null : threadPanelHints(input, highlighted),
@@ -310,6 +329,25 @@ function previewOf(comment: Comment): string {
   return text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 }
 
+/**
+ * What the composer is written in, while it is open: the thread a reply
+ * answers or an edited comment sits in, which keeps its colours while the
+ * rest of the panel is dimmed. A new comment is in none of them.
+ */
+interface Writing {
+  rootId: string | null
+  /** The thread is being answered, so it is the thread that is marked, not one comment of it. */
+  replying: boolean
+}
+
+function writingIn(input: ThreadPanelInput): Writing | null {
+  if (input.mode === "compose") return { rootId: input.replyTarget?.root.id ?? null, replying: input.replyTarget !== null }
+  if (input.mode === "edit") {
+    return { rootId: input.editingId ? threadRootId(input.comments, input.editingId) : null, replying: false }
+  }
+  return null
+}
+
 function shelfModel(
   shelf: Extract<PanelItem, { kind: "shelf" }>,
   input: ThreadPanelInput,
@@ -330,6 +368,7 @@ function shelfModel(
       caretFg: caretFg(flashLabel, highlighted),
       highlighted,
       dim: true,
+      replying: false,
       glyph: null,
       label: null,
       line: null,
@@ -347,11 +386,16 @@ function threadModel(
   { thread, collapsed }: Extract<PanelItem, { kind: "thread" }>,
   input: ThreadPanelInput & { now: number },
   highlightedId: string | undefined,
-  lead: { file: FileHeaderModel | null; gap: 0 | 1; textWidth: number }
+  lead: { file: FileHeaderModel | null; gap: 0 | 1; textWidth: number },
+  writing: Writing | null
 ): ThreadModel {
   const root = thread.comments[0]!
   const last = thread.comments[thread.comments.length - 1]!
-  const highlighted = collapsed && root.id === highlightedId
+  const written = writing !== null && writing.rootId === root.id
+  const replying = written && writing.replying
+  const dim = writing !== null && !written
+  // A reply goes to the thread, whichever of its comments `r` was pressed on, so the thread's own row carries the mark.
+  const highlighted = replying || (collapsed && root.id === highlightedId)
   const flashLabel = input.flashLabels.get(root.id)
   const glyph = root.conversation ? null : stateGlyph(thread)
   const label = root.conversation
@@ -380,20 +424,25 @@ function threadModel(
       folded: collapsed,
       shelf: null,
       gap: lead.gap,
-      caret: collapsed ? caretContent(flashLabel, highlighted) : null,
+      caret: collapsed || replying ? caretContent(flashLabel, highlighted) : null,
       caretFg: caretFg(flashLabel, highlighted),
       highlighted,
-      dim: collapsed && thread.resolved,
+      dim: dim || (collapsed && thread.resolved),
+      replying,
       glyph,
       label,
       line,
       author,
       replies,
       preview: collapsed ? fitText(previewOf(root), lead.textWidth - taken) : null,
-      age: collapsed ? null : formatTimeAgo(last.createdAt, input.now),
+      age: collapsed || replying ? null : formatTimeAgo(last.createdAt, input.now),
       unseen,
     },
-    comments: collapsed ? [] : thread.comments.map((comment, i) => commentModel(comment, i === 0, input, highlightedId)),
+    comments: collapsed
+      ? []
+      : thread.comments.map((comment, i) =>
+          commentModel(comment, i === 0, input, written && input.mode === "edit" ? input.editingId ?? undefined : highlightedId, dim)
+        ),
   }
 }
 
@@ -401,7 +450,8 @@ function commentModel(
   comment: Comment,
   isRoot: boolean,
   input: ThreadPanelInput & { now: number },
-  highlightedId: string | undefined
+  highlightedId: string | undefined,
+  dim: boolean
 ): ThreadCommentModel {
   const highlighted = comment.id === highlightedId
   const label = input.flashLabels.get(comment.id)
@@ -418,6 +468,7 @@ function commentModel(
     edited: comment.localEdit !== undefined,
     editing: comment.id === input.editingId,
     highlighted,
+    dim,
     bodyIndent: isRoot ? ROOT_BODY_INDENT : REPLY_BODY_INDENT,
     bodyText: suggestionsInFileLanguage(body.text, comment.filename),
     images: body.images,
@@ -431,7 +482,7 @@ function commentModel(
 }
 
 function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined): string {
-  const { mode, note, replyToThread, line, composeFilename } = input
+  const { mode, note, replyTarget, line, composeFilename } = input
   if (input.conversation) return mode === "edit" ? "Editing PR comment" : "Reply to the conversation"
   const composeFile = basename(composeFilename)
   const onALineWithAThread =
@@ -442,11 +493,22 @@ function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined
     ? "Editing comment"
     : note
       ? `Note @ ${composeFile}:${line} — local only, never published`
-      : replyToThread
-        ? `Reply @ ${composeFile}:${line}`
+      : replyTarget
+        ? `↳ ${threadOwner(replyTarget.root)} thread · ${basename(replyTarget.root.filename)}${lineLabel(replyTarget.root)}`
         : onALineWithAThread
           ? `New thread @ ${composeFile}:${line}`
           : `New comment @ ${composeFile}:${line}`
+}
+
+/** Whose thread a reply answers, by who started it: `alice's`, or `your` for one written here. */
+function threadOwner(root: Comment): string {
+  const author = root.author ?? ""
+  return author === "" || author === "@you" ? "your" : `${author.replace(/^@/, "")}'s`
+}
+
+/** The comment a reply follows, as one line: who, and the first thing they said. */
+function replyQuote(last: Comment): string {
+  return `> ${displayAuthor(last.author || "you")}: ${previewOf(last)}`
 }
 
 export function getStatusColor(status: Comment["status"]): string {
