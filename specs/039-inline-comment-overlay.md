@@ -68,6 +68,10 @@ spec 010; that panel is retired.
   directories dim and cut from the left where the row is narrow, and
   `N open · M ✓` at the right edge. A thread under one says only its line.
   The PR's conversation has a header of its own.
+- **A comment is headed by who wrote it**, its age at the right edge. It
+  says `[local]` or `[pending]` only while GitHub does not have it, and a
+  synced comment says nothing. A reply sits two columns in from its
+  thread's first comment.
 - **One blank row parts two threads.** None parts two folded threads, a
   thread from its file's header, or the rows of one thread.
 - **The window keeps the highlighted thread on screen.** It starts a

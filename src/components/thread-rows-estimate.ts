@@ -5,10 +5,10 @@ import { wordWrapRows } from "./word-wrap-rows"
 export const PANEL_PADDING_X = 1
 /** The threads' viewport's side padding (`ThreadPanelView.tsx`). */
 export const VIEWPORT_PADDING_X = 2
-/** Where a body starts within its comment row: a root's under its author, a reply's past its connector. */
+/** Where a body starts within its comment row, past the caret's cells and two more; a reply's row is itself indented. */
 export const ROOT_BODY_INDENT = 4
 export const REPLY_INDENT = 2
-export const REPLY_BODY_INDENT = 6
+export const REPLY_BODY_INDENT = 4
 
 /** The composer's box pads its surface by a row above and below, and a column on either side (`ThreadPanelView.tsx`). */
 export const COMPOSER_PADDING_Y = 1

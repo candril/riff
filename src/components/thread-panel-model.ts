@@ -146,10 +146,10 @@ export interface ThreadCommentModel {
   caret: string
   caretFg: string
   indent: 0 | 2
-  connector: string | null
   author: string
   time: string
-  status: Comment["status"]
+  /** Said only while GitHub does not have the comment as it stands here; null once synced. */
+  status: Exclude<Comment["status"], "synced"> | null
   statusFg: string
   edited: boolean
   editing: boolean
@@ -370,10 +370,9 @@ function commentModel(
     caret: caretContent(label, highlighted),
     caretFg: caretFg(label, highlighted),
     indent: isRoot ? 0 : REPLY_INDENT,
-    connector: isRoot ? null : "└ ",
     author: displayAuthor(comment.author || "you"),
     time: formatTimeAgo(comment.createdAt, input.now),
-    status: comment.status,
+    status: comment.status === "synced" ? null : comment.status,
     statusFg: getStatusColor(comment.status),
     edited: comment.localEdit !== undefined,
     editing: comment.id === input.editingId,

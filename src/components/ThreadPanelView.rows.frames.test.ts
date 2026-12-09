@@ -100,7 +100,7 @@ describe("the thread panel's expanded thread", () => {
     comment("r3", 3, { inReplyTo: "r1", status: "synced", author: "@you" }),
   ]
 
-  test("heads the thread with its anchor row, and each comment with caret, author, time and status", async () => {
+  test("heads the thread with its anchor row, and each comment with caret, author, an unsynced status and its age", async () => {
     const { rows } = await mountPanel({ comments: thread, editingId: "r1" })
     const anchor = rowWith(rows, "greet.ts:3")
     // Where, the state's sign, who started it and how many answered; the last comment's age keeps the right edge.
@@ -108,17 +108,22 @@ describe("the thread panel's expanded thread", () => {
     expect(rows[anchor]!.length).toBe(WIDTH - 3)
 
     // Nothing parts the anchor from the first comment, nor one comment from the next.
-    expect(rows[anchor + 1]!.slice(3).trimEnd()).toBe("▸ @alice 3d [local] *edited (editing)")
+    expect(rows[anchor + 1]!.slice(3)).toMatch(/^▸ @alice \[local\] \*edited \(editing\)\s+3d$/)
+    expect(rows[anchor + 1]!.length).toBe(WIDTH - 3)
     expect(rows[anchor + 2]!.slice(3).trim()).toBe("body of r1, edited")
     expect(rows[anchor + 2]!.indexOf("body")).toBe(3 + 4)
 
     const reply = rowWith(rows, "@bob")
     expect(reply).toBe(anchor + 3)
-    expect(rows[reply]!.slice(3).trimEnd()).toBe("    └ @bob 2h [pending]")
-    expect(rows[reply + 1]!.indexOf("body of r2")).toBe(3 + 2 + 6)
+    // A reply is two columns in, with nothing drawn to say so.
+    expect(rows[reply]!.slice(3)).toMatch(/^ {4}@bob \[pending\]\s+2h$/)
+    expect(rows[reply + 1]!.indexOf("body of r2")).toBe(3 + 2 + 4)
 
-    const own = rowWith(rows, "└ @you")
-    expect(rows[own]!.slice(3).trimEnd()).toBe("    └ @you 5m [synced]")
+    // A synced comment says no status.
+    const own = rowWith(rows, "@you")
+    expect(rows[own]!.slice(3)).toMatch(/^ {4}@you\s+5m$/)
+    expect(rows.join("\n")).not.toContain("[synced]")
+    expect(rows.join("\n")).not.toContain("└")
     expect(rows.join("\n")).not.toContain("@@you")
   })
 
@@ -152,12 +157,10 @@ describe("the thread panel's expanded thread", () => {
     const { rows, spans } = await mountPanel({ comments: thread, editingId: "r1" })
     expect(fgOf(rows, spans, "[local]")).toEqual(ints(colors.commentLocal))
     expect(fgOf(rows, spans, "[pending]")).toEqual(ints(colors.commentPending))
-    expect(fgOf(rows, spans, "[synced]")).toEqual(ints(colors.commentSynced))
     expect(fgOf(rows, spans, "*edited")).toEqual(ints(colors.commentPending))
     expect(fgOf(rows, spans, "(editing)")).toEqual(ints(theme.yellow))
-    expect(fgOf(rows, spans, "@alice 3d")).toEqual(ints(theme.blue))
+    expect(fgOf(rows, spans, "@alice [local]")).toEqual(ints(theme.blue))
     expect(fgOf(rows, spans, " 3d")).toEqual(ints(theme.overlay0))
-    expect(fgOf(rows, spans, "└")).toEqual(ints(colors.textDim))
     expect(fgOf(rows, spans, "▸")).toEqual(ints(theme.blue))
     expect(fgOf(rows, spans, "greet.ts:3")).toEqual(ints(theme.subtext1))
     expect(fgOf(rows, spans, ":3 ")).toEqual(ints(theme.lavender))
@@ -170,7 +173,7 @@ describe("the thread panel's expanded thread", () => {
   test("sets the highlighted comment on surface0, the others on mantle", async () => {
     const { rows, spans } = await mountPanel({ comments: thread, highlightedIndex: 1 })
     const reply = rowWith(rows, "@bob")
-    expect(rows[reply]).toContain("▸ └ @bob")
+    expect(rows[reply]).toContain("▸ @bob")
     expect(bgAt(spans, rows[reply]!.indexOf("@bob"), reply)).toEqual(ints(theme.surface0))
     expect(bgAt(spans, rows[reply + 1]!.indexOf("body"), reply + 1)).toEqual(ints(theme.surface0))
     const root = rowWith(rows, "@alice")
@@ -205,11 +208,11 @@ describe("the thread panel's expanded thread", () => {
     // Straight under what the comment says and shows, above the reply.
     const reactions = rowWith(rows, "👍 2")
     expect(reactions).toBe(first + 2)
-    expect(rows[reactions + 1]).toContain("└ @alice")
+    expect(rows[reactions + 1]).toMatch(/^ {7}@alice\s+5m$/)
     expect(fgOf(rows, spans, "👍 2")).toEqual(ints(theme.subtext1))
 
     const single = rowWith(rows, "▣ shot")
-    expect(rows[single]!.indexOf("▣")).toBe(3 + 2 + 6)
+    expect(rows[single]!.indexOf("▣")).toBe(3 + 2 + 4)
   })
 })
 
@@ -287,7 +290,7 @@ describe("the thread panel's flash labels", () => {
     const flashLabels = new Map([["a2", "f"], ["z1", "gh"]])
     const { rows, spans } = await mountPanel({ comments, flashLabels })
     const reply = rowWith(rows, "@bob")
-    expect(rows[reply]!.slice(5)).toMatch(/^f └ @bob/)
+    expect(rows[reply]!.slice(5)).toMatch(/^f @bob/)
     expect(fgAt(spans, 5, reply)).toEqual(ints(colors.flashLabel))
 
     const folded = rowWith(rows, "greet.ts:9")

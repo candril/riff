@@ -362,7 +362,7 @@ describe("a submitted review's draft comments", () => {
     const { frame } = await pushed(64, [input(64, { comments: polled, appMode: "pr" })])
 
     expect(frame).toContain("Draft before submit")
-    expect(frame).toContain("└ @bob")
+    expect(frame).toContain("@bob [local]")
     expect(frame).toContain("Reply typed after submit")
     expect(frame.match(/greet\.ts:3 /g)).toHaveLength(1)
   })

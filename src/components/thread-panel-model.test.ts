@@ -125,9 +125,9 @@ describe("the thread panel's threads", () => {
     const m = model({ comments: replies })
     const [thread] = m.threads
     expect(thread!.header).toMatchObject({ folded: false, caret: null, preview: null, age: "5m" })
-    expect(thread!.comments.map((c) => [c.key, c.indent, c.connector, c.bodyIndent])).toEqual([
-      ["r1", 0, null, 4],
-      ["r2", 2, "└ ", 6],
+    expect(thread!.comments.map((c) => [c.key, c.indent, c.bodyIndent])).toEqual([
+      ["r1", 0, 4],
+      ["r2", 2, 4],
     ])
     expect(m.threadSizes).toEqual([3])
   })
@@ -247,6 +247,13 @@ describe("the thread panel's threads", () => {
     expect(m.threads[0]!.comments[0]).toMatchObject({ caret: "f ", caretFg: colors.flashLabel, highlighted: true })
     expect(m.threads[0]!.comments[1]).toMatchObject({ caret: "  ", caretFg: theme.overlay0 })
     expect(m.threads[1]!.header).toMatchObject({ caret: "gh", caretFg: colors.flashLabel })
+  })
+
+  test("a comment row says its status only while GitHub does not have it", () => {
+    const status = (fields: Partial<Comment>) => model({ comments: [comment("a1", 1, fields)] }).threads[0]!.comments[0]!.status
+    expect(status({ status: "synced" })).toBeNull()
+    expect(status({ status: "local" })).toBe("local")
+    expect(status({ status: "pending" })).toBe("pending")
   })
 
   test("a comment row says who, when, its status and whether it is edited or being edited", () => {

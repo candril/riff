@@ -88,19 +88,21 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
       backgroundColor={comment().highlighted ? theme.surface0 : undefined}
     >
       <box flexDirection="row" height={1}>
-        <text fg={comment().caretFg}>{comment().caret}</text>
-        <Show when={comment().connector}>
-          {(connector: () => string) => <text fg={colors.textDim}>{connector()}</text>}
-        </Show>
-        <text fg={theme.blue}>{comment().author}</text>
-        <text fg={theme.overlay0}>{` ${comment().time}`}</text>
-        <text fg={comment().statusFg}>{` [${comment().status}]`}</text>
-        <Show when={comment().edited}>
-          <text fg={colors.commentPending}>{" *edited"}</text>
-        </Show>
-        <Show when={comment().editing}>
-          <text fg={theme.yellow}>{" (editing)"}</text>
-        </Show>
+        <box flexDirection="row" flexShrink={1} overflow="hidden">
+          <text fg={comment().caretFg}>{comment().caret}</text>
+          <text fg={theme.blue}>{comment().author}</text>
+          <Show when={comment().status}>
+            {(status: () => string) => <text fg={comment().statusFg}>{` [${status()}]`}</text>}
+          </Show>
+          <Show when={comment().edited}>
+            <text fg={colors.commentPending}>{" *edited"}</text>
+          </Show>
+          <Show when={comment().editing}>
+            <text fg={theme.yellow}>{" (editing)"}</text>
+          </Show>
+        </box>
+        <box flexGrow={1} />
+        <text fg={theme.overlay0} flexShrink={0}>{` ${comment().time}`}</text>
       </box>
       <Show when={comment().bodyText}>
         <box paddingLeft={comment().bodyIndent}>

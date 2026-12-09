@@ -75,10 +75,10 @@ describe("entrySpans", () => {
   })
 
   test("wraps an unmounted entry's long line to the columns its body has", () => {
-    // A root's body starts four columns into the stack, a reply's eight.
+    // A root's body starts four columns into the stack, a reply's six.
     expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 4)).toEqual([3 + 5])
     const reply = { ...comment("r", "x".repeat(200)), inReplyTo: "w" }
-    expect(entrySpans([reply], UNLAID, 40 + 8)).toEqual([1 + 5])
+    expect(entrySpans([reply], UNLAID, 40 + 6)).toEqual([1 + 5])
   })
 
   test("keeps fenced code to a row a line, as the panel draws it unwrapped", () => {

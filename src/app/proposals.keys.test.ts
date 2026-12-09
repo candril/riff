@@ -97,7 +97,7 @@ test("the agent's new wording opens the reviewer's comment in edit mode, and Ent
   const frame = await app.frame()
   expect(frame).toContain(TEXT)
   // The comment as it stands, marked as the one being edited, and the composer under it.
-  expect(frame).toContain("@you now [local] (editing)")
+  expect(frame).toMatch(/@you \[local\] \(editing\)\s+now/)
   expect(frame).toContain("Greet them properly.")
   expect(frame).toContain("Editing comment")
   const ov = app.ctx.getState().inlineCommentOverlay
