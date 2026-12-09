@@ -64,6 +64,7 @@ function mount(props: Partial<ThreadPanelInput>) {
         mentionCandidates: [],
         mentionSearchQuery: null,
         expandedThreadIds: new Set(),
+        openShelves: new Set(),
         unseenIds: new Set(),
         filter: "",
         filterInput: false,

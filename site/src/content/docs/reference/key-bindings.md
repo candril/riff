@@ -132,8 +132,8 @@ In the **comments panel** (focused — `Ctrl+t`, or `Enter` on a thread):
 | `J` `K` | Jump to the next, previous thread |
 | `Ctrl+d` `Ctrl+u` | Half a page down, up — counted in the panel's rows, so a long thread is a long way |
 | `gg` `G` | First, last comment |
-| `Enter` | Back to the diff, on the highlighted comment's line; the panel stays open |
-| `za` | Expand or collapse the highlighted thread |
+| `Enter` | Back to the diff, on the highlighted comment's line; the panel stays open. On a shelf of resolved threads: open or close it |
+| `za` | Expand or collapse the highlighted thread, or the shelf of resolved threads |
 | `n` | New thread at the diff cursor's line |
 | `s` | Flash — label every visible comment, next key jumps |
 | `g?` | The keymap |

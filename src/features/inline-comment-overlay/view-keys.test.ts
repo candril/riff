@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { startInlineCompose, startViewFilter, type AppState } from "../../state"
-import { panelState, threadPanelKeys } from "../../testing/thread-panel-keys"
+import { getInlineCommentOverlayDisplayOrder, startInlineCompose, startViewFilter, type AppState } from "../../state"
+import { PANEL_COMMENTS, panelState, threadPanelKeys } from "../../testing/thread-panel-keys"
+import type { Comment } from "../../types"
 import { prInfo } from "../../testing/pr-info"
 
 const CTRL = {
@@ -415,6 +416,65 @@ describe("the panel's own chords", () => {
     expect(keys.leftKeys).toEqual(["s"])
     keys.press("a")
     expect(keys.overlay().expandedThreadIds.size).toBe(0)
+  })
+})
+
+describe("the thread panel on a shelf of resolved threads", () => {
+  // An open thread, then the shelf holding the file's two resolved ones.
+  const comments: Comment[] = [
+    { ...PANEL_COMMENTS[2]!, id: "open", line: 9 },
+    { ...PANEL_COMMENTS[2]!, id: "r1", line: 2, isThreadResolved: true },
+    { ...PANEL_COMMENTS[2]!, id: "r2", line: 5, isThreadResolved: true },
+  ]
+  const onShelf = () => threadPanelKeys(panelState(1, { comments }))
+  const order = (state: AppState) => getInlineCommentOverlayDisplayOrder(state).map((c) => c.id)
+
+  test("j reaches it as one stop, the last of the file's", async () => {
+    const keys = await threadPanelKeys(panelState(0, { comments }))
+    expect(order(keys.state())).toEqual(["open", "resolved-shelf:src/greet.ts"])
+    keys.press("j")
+    expect(keys.overlay().highlightedIndex).toBe(1)
+    keys.press("j")
+    expect(keys.overlay().highlightedIndex).toBe(1)
+  })
+
+  test("za opens it to its threads and shuts it again, the highlight on its row", async () => {
+    const keys = await onShelf()
+    keys.press("z")
+    keys.press("a")
+    expect(order(keys.state())).toEqual(["open", "resolved-shelf:src/greet.ts", "r1", "r2"])
+    expect(keys.overlay().highlightedIndex).toBe(1)
+    keys.press("z")
+    keys.press("a")
+    expect(order(keys.state())).toEqual(["open", "resolved-shelf:src/greet.ts"])
+    expect(keys.overlay().expandedThreadIds.size).toBe(0)
+  })
+
+  test("Enter opens it too, and keeps the panel's focus: it is on no line to go to", async () => {
+    const keys = await onShelf()
+    keys.press(ENTER)
+    expect(keys.overlay().openShelves.has("src/greet.ts")).toBe(true)
+    expect(keys.state().focusedPanel).toBe("comments")
+    expect(keys.calls).toEqual([])
+  })
+
+  test("za on a thread it lists opens that thread, as it does anywhere", async () => {
+    const keys = await onShelf()
+    keys.press(ENTER)
+    keys.press("j")
+    keys.press("z")
+    keys.press("a")
+    expect(keys.overlay().expandedThreadIds.has("r1")).toBe(true)
+    expect(keys.overlay().openShelves.has("src/greet.ts")).toBe(true)
+  })
+
+  test("the keys that act on a comment do nothing on it", async () => {
+    const keys = await onShelf()
+    const before = keys.state()
+    for (const key of ["r", "R", "e", "E", "d", "x", "y", "Y", "S", "c", "o", "O"]) keys.press(key)
+    expect(keys.state()).toBe(before)
+    expect(keys.calls).toEqual([])
+    expect(keys.toast.current()).toBeNull()
   })
 })
 

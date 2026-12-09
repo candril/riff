@@ -104,8 +104,9 @@ PR — author, body, file — for when you remember the sentence but not the fil
 
 In the panel, with a thread focused:
 
-- `x` toggles resolved. Resolved threads collapse to their root so they stop taking up the
-  screen; `za` opens one back up.
+- `x` toggles resolved. A file's resolved threads go on a shelf under its open ones, one
+  `▸ ✓ 3 resolved` row, so they stop taking up the screen. `za` or `Enter` on that row lists them
+  a line each, and `za` on one opens it back up.
 - `r` replies, re-anchoring to that thread's file and line first — so replying after you've
   navigated elsewhere still lands in the right place.
 - `e` edits your own comment, `d` deletes it (with a confirmation).

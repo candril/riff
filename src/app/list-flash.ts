@@ -1,5 +1,5 @@
 import type { AppState } from "../state"
-import { getInlineCommentOverlayComments } from "../state"
+import { getInlineCommentOverlayComments, inlineCommentOverlayFolds } from "../state"
 import { visibleFeedRows } from "../features/feed/rows"
 import type { FlashSurface } from "../vim-diff/flash-state"
 import { treeRowsOf } from "../components"
@@ -45,7 +45,7 @@ export function flashTargets(
     case "comments":
       return visibleOverlayCommentIds(
         getInlineCommentOverlayComments(state),
-        state.inlineCommentOverlay.expandedThreadIds,
+        inlineCommentOverlayFolds(state),
         state.inlineCommentOverlay.highlightedIndex,
         state.inlineCommentOverlay.expanded,
         threadPanelGeometry(state, { open: ctx.chat.column.open(), expanded: ctx.chat.column.expanded() }, ctx.renderer, ctx.composer.value).budget

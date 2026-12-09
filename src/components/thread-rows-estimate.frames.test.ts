@@ -3,9 +3,17 @@ import type { CliRenderer } from "@opentui/core"
 import { createThreadPanelIsland } from "../app/thread-panel"
 import { mountRenderable } from "../testing/frame"
 import type { Comment } from "../types"
-import { groupIntoThreads, isThreadCollapsed } from "../utils/threads"
+import { panelItems } from "../utils/threads"
+import { stackItem } from "./thread-panel-window"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import { estimatedCommentRows, estimatedThreadRows, leadRows, threadLeads, threadTextWidth } from "./thread-rows-estimate"
+import {
+  estimatedCommentRows,
+  estimatedThreadRows,
+  FOLDED_THREAD_ROWS,
+  leadRows,
+  threadLeads,
+  threadTextWidth,
+} from "./thread-rows-estimate"
 
 const WIDTH = 60
 const HEIGHT = 60
@@ -59,6 +67,7 @@ async function drawn(input: Partial<ThreadPanelInput>) {
         mentionCandidates: [],
         mentionSearchQuery: null,
         expandedThreadIds: new Set(),
+        openShelves: new Set(),
         unseenIds: new Set(),
         filter: "",
         filterInput: false,
@@ -81,21 +90,24 @@ async function drawn(input: Partial<ThreadPanelInput>) {
 
 describe("the rows the thread window is chosen by", () => {
   for (const grouped of [true, false]) {
-    test(`are the rows the stack draws, ${grouped ? "under file headers" : "in one file"}`, async () => {
-      const comments = grouped ? COMMENTS : COMMENTS.filter((each) => each.filename === "src/a.ts")
-      const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts" })
-      const textWidth = threadTextWidth(WIDTH)
-      const threads = groupIntoThreads(comments).map((thread) => ({
-        thread,
-        folded: isThreadCollapsed(thread, new Set()),
-      }))
-      const leads = threadLeads(threads.map(({ thread, folded }) => ({ filename: thread.filename, folded })), grouped)
-      const estimated = threads.reduce(
-        (rows, { thread, folded }, i) => rows + leadRows(leads[i]!) + estimatedThreadRows(thread.comments, folded, textWidth),
-        0
-      )
-      expect(estimated).toBe(stackRows)
-    })
+    for (const shelves of [[], ["src/a.ts", "src/b.ts"]]) {
+      const title = `${grouped ? "under file headers" : "in one file"}, the shelves ${shelves.length > 0 ? "open" : "closed"}`
+      test(`are the rows the stack draws, ${title}`, async () => {
+        const comments = grouped ? COMMENTS : COMMENTS.filter((each) => each.filename === "src/a.ts")
+        const openShelves = new Set(shelves)
+        const { stackRows } = await drawn({ comments, scopeFilename: grouped ? null : "src/a.ts", openShelves })
+        const textWidth = threadTextWidth(WIDTH)
+        const items = panelItems(comments, { toggledThreadIds: new Set(), openShelves })
+        const leads = threadLeads(items.map(stackItem), grouped)
+        const estimated = items.reduce((rows, item, i) => {
+          const own = item.kind === "shelf"
+            ? FOLDED_THREAD_ROWS
+            : estimatedThreadRows(item.thread.comments, item.collapsed, textWidth)
+          return rows + leadRows(leads[i]!) + own
+        }, 0)
+        expect(estimated).toBe(stackRows)
+      })
+    }
   }
 
   test("guess an entry's rows as the panel lays it out, a thread's first comment with the blank row and anchor above it", async () => {
@@ -104,10 +116,8 @@ describe("the rows the thread window is chosen by", () => {
     const textWidth = threadTextWidth(WIDTH)
     const top = (id: string) => layout.tops.get(id)!
     const byId = (id: string) => comments.find((each) => each.id === id)!
-    // A reply is its own rows; the blank row under it leads the folded thread below.
-    expect(top("b1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth) + 1)
     // A first comment's guess carries the blank row and the anchor above its top.
-    expect(layout.bottom - top("d1")).toBe(estimatedCommentRows(byId("d1"), textWidth) - 2)
-    expect(top("d1") - top("c1")).toBe(1 + 2)
+    expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth) + 2)
+    expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth) - 2)
   })
 })

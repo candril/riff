@@ -48,16 +48,21 @@ export function ThreadHeader(props: { thread: ThreadModel }) {
     >
       <box flexDirection="row" flexShrink={1} overflow="hidden">
         <text fg={header().caretFg}>{header().caret ?? "  "}</text>
-        <Show when={header().folded} fallback={<>{where()}{glyph("  ", " ")}</>}>
-          {glyph("", " ")}
-          {where()}
-        </Show>
-        <text fg={fg(theme.blue)}>{`${header().folded || !header().glyph ? "  " : ""}${header().author}`}</text>
-        <Show when={header().replies}>
-          {(replies: () => string) => <text fg={fg(theme.overlay1)}>{` ${replies()}`}</text>}
-        </Show>
-        <Show when={header().preview}>
-          {(preview: () => string) => <text fg={fg(theme.subtext0)} wrapMode="none">{`  ${preview()}`}</text>}
+        <Show
+          when={header().shelf === null}
+          fallback={<text fg={theme.overlay0} wrapMode="none">{header().shelf}</text>}
+        >
+          <Show when={header().folded} fallback={<>{where()}{glyph("  ", " ")}</>}>
+            {glyph("", " ")}
+            {where()}
+          </Show>
+          <text fg={fg(theme.blue)}>{`${header().folded || !header().glyph ? "  " : ""}${header().author}`}</text>
+          <Show when={header().replies}>
+            {(replies: () => string) => <text fg={fg(theme.overlay1)}>{` ${replies()}`}</text>}
+          </Show>
+          <Show when={header().preview}>
+            {(preview: () => string) => <text fg={fg(theme.subtext0)} wrapMode="none">{`  ${preview()}`}</text>}
+          </Show>
         </Show>
       </box>
       <box flexGrow={1} />

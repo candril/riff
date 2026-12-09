@@ -11,8 +11,8 @@ export function highlightedThread(state: AppState): Comment | null {
   const overlay = state.inlineCommentOverlay
   if (!overlay.open) return null
   const highlighted = getInlineCommentOverlayDisplayOrder(state)[overlay.highlightedIndex]
-  // The PR's conversation is on no line (spec 119).
-  if (!highlighted || highlighted.conversation) return null
+  // The PR's conversation is on no line (spec 119), and a shelf's row is no thread.
+  if (!highlighted || highlighted.conversation || highlighted.shelf) return null
   const rootId = threadRootId(state.comments, highlighted.id) ?? highlighted.id
   return state.comments.find((comment) => comment.id === rootId) ?? highlighted
 }

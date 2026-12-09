@@ -47,6 +47,7 @@ export function threadPanelFrameInput({ state, chatOpen, chatExpanded, flashStat
     symbolPicker: composerPickers.symbol,
     symbolCandidates: composerPickers.symbol ? composerSymbolCandidates(state) : [],
     expandedThreadIds: overlay.expandedThreadIds,
+    openShelves: overlay.openShelves,
     unseenIds: new Set(unseenComments(state.comments, visit).map((comment) => comment.id)),
     filter: overlay.filter,
     filterInput: overlay.filterInput,

@@ -18,6 +18,7 @@ import {
   startInlineCompose,
   startInlineEdit,
   toggleInlineCommentOverlayExpand,
+  toggleInlineCommentOverlayShelf,
 } from "../../state"
 import { stateFilterTarget } from "../../app/view-filter"
 import { commentHunk } from "./hunk"
@@ -94,9 +95,25 @@ export interface ThreadPanelViewDeps {
 
 type Deps = ThreadPanelViewDeps
 
-/** The comment the highlight is on: j/k move through the display order, in which resolved threads collapse to their root. */
-export function highlightedComment(state: AppState): Comment | undefined {
+/** What the highlight is on: j/k move through the display order, in which a folded thread is its root and a shelf one row. */
+function highlightedEntry(state: AppState): Comment | undefined {
   return getInlineCommentOverlayDisplayOrder(state)[state.inlineCommentOverlay.highlightedIndex]
+}
+
+/** The comment the highlight is on; none on a shelf's row, which the keys that act on a comment then leave alone. */
+export function highlightedComment(state: AppState): Comment | undefined {
+  const entry = highlightedEntry(state)
+  return entry?.shelf ? undefined : entry
+}
+
+/** The file whose shelf of resolved threads the highlight is on, if it is on one. */
+function highlightedShelf(state: AppState): string | undefined {
+  const entry = highlightedEntry(state)
+  return entry?.shelf ? entry.filename : undefined
+}
+
+function toggleShelf(deps: Deps, filename: string): void {
+  update(deps, (s) => toggleInlineCommentOverlayShelf(s, filename))
 }
 
 /**
@@ -156,6 +173,12 @@ export function focusDiff(deps: Deps): void {
  * or the feed, which the sync brings the diff back from.
  */
 export function goToCode(deps: Deps): void {
+  // A shelf's row is on no line; Enter opens it, as it opens a folder in the tree.
+  const shelf = highlightedShelf(deps.getState())
+  if (shelf !== undefined) {
+    toggleShelf(deps, shelf)
+    return
+  }
   const highlighted = highlightedComment(deps.getState())
   if (highlighted?.conversation) {
     deps.openConversationEntry(highlighted)
@@ -219,11 +242,16 @@ export function moveHighlight(deps: Deps, delta: 1 | -1): void {
 }
 
 /**
- * `za`: resolved threads reveal their body and replies,
- * outdated threads the original diff hunk.
+ * `za`: a folded thread reveals its comments, and a shelf the resolved
+ * threads it holds, each folded to a row that `za` opens in turn.
  */
 export function toggleHighlightedThread(deps: Deps): void {
   const state = deps.getState()
+  const shelf = highlightedShelf(state)
+  if (shelf !== undefined) {
+    toggleShelf(deps, shelf)
+    return
+  }
   const highlighted = highlightedComment(state)
   if (!highlighted) return
   const rootId = threadRootId(getInlineCommentOverlayComments(state), highlighted.id) ?? highlighted.id
@@ -252,6 +280,7 @@ export function startNew(deps: Deps): void {
  */
 export function replyInline(deps: Deps): void {
   const state = deps.getState()
+  if (highlightedShelf(state) !== undefined) return
   const highlighted = highlightedComment(state)
   const replyTo = highlightedThreadRoot(state)
   if (highlighted?.conversation) {
@@ -275,6 +304,7 @@ export function replyInline(deps: Deps): void {
 // The highlight is read before the panel goes: it is what says which thread is meant.
 export function replyInEditor(deps: Deps): void {
   const state = deps.getState()
+  if (highlightedShelf(state) !== undefined) return
   const conversation = highlightedComment(state)?.conversation !== undefined
   const replyTo = highlightedThreadRoot(state)
   dismissPanel(deps)
@@ -285,6 +315,7 @@ export function replyInEditor(deps: Deps): void {
 /** On a conversation comment the panel's composer is the only editor: `$EDITOR` knows only code comments. */
 export function editInEditor(deps: Deps): void {
   const state = deps.getState()
+  if (highlightedShelf(state) !== undefined) return
   const highlighted = highlightedComment(state)
   if (highlighted?.conversation) {
     editInline(deps, highlighted)

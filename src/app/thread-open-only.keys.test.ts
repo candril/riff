@@ -167,9 +167,9 @@ describe("H in the thread panel", () => {
     expect(filtered).toContain("an answer to one")
     expect(filtered).toContain("open question two")
     expect(filtered).not.toContain("about code since moved")
-    // The resolved thread is drawn folded to one row on its line; neither it nor the outdated one is.
-    expect(before).toContain("✓ greet.ts:3")
-    expect(filtered).not.toContain("greet.ts:3")
+    // The resolved thread is behind its shelf's row; neither that nor the outdated thread is drawn.
+    expect(before).toContain("▸ ✓ 1 resolved")
+    expect(filtered).not.toContain("resolved")
     expect(filtered).not.toContain("greet.ts:5")
     expect(filtered).toContain("3 comments")
 
@@ -283,7 +283,8 @@ describe("Enter in the thread panel", () => {
 
   test("the highlighted thread's line is lit in the diff, and Enter hands the diff focus there with the panel open and the thread unfolded as it was", async () => {
     const mounted = await panelApp(140)
-    await mounted.setup.mockInput.typeText("G")
+    // The last entry is the shelf of resolved threads; the last open thread is the one above it.
+    await mounted.setup.mockInput.typeText("Gk")
     expect(highlightedId()).toBe("o2")
     expect(await lit(7)).toBe(true)
     expect(await lit(1)).toBe(false)

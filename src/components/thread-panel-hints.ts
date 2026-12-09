@@ -6,10 +6,11 @@ import type { ThreadPanelInput } from "./thread-panel-model"
 export type Hint = readonly [string, string]
 
 export function threadPanelHints(
-  input: Pick<ThreadPanelInput, "comments" | "focused" | "appMode" | "draft">,
+  input: Pick<ThreadPanelInput, "comments" | "focused" | "appMode" | "draft" | "openShelves">,
   highlighted: Comment | undefined
 ): Hint[] {
   if (input.focused && highlighted?.conversation) return conversationHints(highlighted)
+  if (input.focused && highlighted?.shelf) return shelfHints(input.openShelves.has(highlighted.filename), input.draft.length > 0)
   const canSubmit = highlighted ? highlighted.status === "local" || highlighted.localEdit !== undefined : false
   const hasImages = highlighted
     ? extractCommentImages(highlighted.localEdit ?? highlighted.body).images.length > 0
@@ -32,6 +33,11 @@ function conversationHints(highlighted: Comment): Hint[] {
   if (extractCommentImages(highlighted.body).images.length > 0) hints.push(["O", "image"])
   hints.push(["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"])
   return hints
+}
+
+/** A shelf's row is no comment: all it can do is open or close, and be walked past. */
+function shelfHints(open: boolean, hasDraft: boolean): Hint[] {
+  return [["n", hasDraft ? "draft" : "new"], ["j/k", "nav"], ["za", open ? "close" : "open"], ["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"]]
 }
 
 /** A different set focused vs unfocused, so the user always knows the next move. */

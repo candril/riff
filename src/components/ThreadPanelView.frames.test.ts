@@ -32,7 +32,7 @@ function comment(id: string, line: number, resolved: boolean, body: string): Com
   }
 }
 
-// The resolved thread is collapsed, so the highlight lands on its header row.
+// The resolved thread is on the shelf under the open one, and the highlight is on the shelf's row.
 const COMMENTS = [comment("a1", 3, true, "Looks good"), comment("b1", 10, false, "Rename this")]
 
 async function mountPanel(props: Partial<ThreadPanelInput> = {}) {
@@ -48,7 +48,7 @@ async function mountPanel(props: Partial<ThreadPanelInput> = {}) {
         note: false,
         mode: "view",
         appMode: "local",
-        highlightedIndex: 0,
+        highlightedIndex: 1,
         editingId: null,
         draft: "",
         focused: false,
@@ -63,6 +63,7 @@ async function mountPanel(props: Partial<ThreadPanelInput> = {}) {
         mentionCandidates: [],
         mentionSearchQuery: null,
         expandedThreadIds: new Set(),
+        openShelves: new Set(),
         unseenIds: new Set(),
         filter: "",
         filterInput: false,
@@ -94,9 +95,9 @@ describe("the thread panel", () => {
     expect(bgAt(spans, WIDTH - 1, empty)).toEqual(ints(theme.mantle))
     expect(bgAt(spans, 0, 0)).toEqual(ints(theme.mantle))
 
-    const highlighted = rowWith(rows, "greet.ts:3")
+    const highlighted = rowWith(rows, "✓ 1 resolved")
     expect(rows[highlighted]).toContain("▸")
-    expect(bgAt(spans, rows[highlighted]!.indexOf("greet.ts:3"), highlighted)).toEqual(ints(theme.surface0))
+    expect(bgAt(spans, rows[highlighted]!.indexOf("✓ 1 resolved"), highlighted)).toEqual(ints(theme.surface0))
     const other = rowWith(rows, "greet.ts:10")
     expect(bgAt(spans, rows[other]!.indexOf("greet.ts:10"), other)).toEqual(ints(theme.mantle))
   })
@@ -114,7 +115,7 @@ describe("the thread panel", () => {
     const { rows, spans } = await mountPanel({ mode: "compose" })
     expect(rows.join("\n")).not.toMatch(FRAME_GLYPHS)
 
-    const threadColumn = rows[rowWith(rows, "✓ greet.ts:3")]!.indexOf("▸")
+    const threadColumn = rows[rowWith(rows, "✓ 1 resolved")]!.indexOf("▸")
     const label = rowWith(rows, "New thread @ greet.ts:3")
     const textColumn = rows[label]!.indexOf("New thread")
     expect(textColumn).toBe(threadColumn)

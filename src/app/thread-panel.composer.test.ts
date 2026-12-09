@@ -51,6 +51,7 @@ function composing(width: number): ThreadPanelInput & { now: number } {
     mentionCandidates: [],
     mentionSearchQuery: null,
     expandedThreadIds: new Set(),
+    openShelves: new Set(),
     unseenIds: new Set(),
     filter: "",
     filterInput: false,

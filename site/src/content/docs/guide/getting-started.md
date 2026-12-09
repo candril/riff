@@ -79,7 +79,8 @@ looking for.
 
 With a thread focused in the panel: `r` replies, `e` edits your own comment, `x` toggles resolved,
 `d` deletes, `y` copies a link to it, `o` opens the file at that line in `$EDITOR`, and `za`
-expands a collapsed or outdated thread to show the original hunk.
+folds a thread or opens it again. Resolved threads wait on a shelf under each file's open ones:
+`za` on its `▸ ✓ 3 resolved` row lists them.
 
 ## Keep track of what you've read
 

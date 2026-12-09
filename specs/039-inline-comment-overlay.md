@@ -68,6 +68,19 @@ spec 010; that panel is retired.
   directories dim and cut from the left where the row is narrow, and
   `N open · M ✓` at the right edge. A thread under one says only its line.
   The PR's conversation has a header of its own.
+- **A file's resolved threads are shelved under its open ones**, behind one
+  row, `▸ ✓ 3 resolved`, that is a single stop for `j`/`k`. `za` or Enter
+  on it opens it (`▾`) to its threads, folded to a row each in line order
+  with no blank row between, and closes it again with the highlight on its
+  row; `za` on one of those rows opens that thread in full. The keys that
+  act on a comment do nothing on the shelf's row, the diff cursor does not
+  follow the highlight onto it and no line is lit for it. A shelf opens by
+  itself for a resolved thread the reader asks for: Enter on its line in
+  the diff, the comments picker, the feed, a link to it. `x` on an open
+  thread sends it to the shelf and leaves the highlight at its index, on
+  what comes next; `x` on a thread the shelf lists brings it back among the
+  open ones, and the highlight goes with it. Shelves close when the panel
+  does, and `H` hides them with everything else that is closed.
 - **A comment is headed by who wrote it**, its age at the right edge. It
   says `[local]` or `[pending]` only while GitHub does not have it, and a
   synced comment says nothing. A reply sits two columns in from its

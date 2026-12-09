@@ -75,6 +75,7 @@ function input(width: number, fields: Partial<ThreadPanelInput> = {}): ThreadPan
     mentionCandidates: [],
     mentionSearchQuery: null,
     expandedThreadIds: new Set(),
+    openShelves: new Set(),
     unseenIds: new Set(),
     filter: "",
     filterInput: false,

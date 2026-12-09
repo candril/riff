@@ -20,8 +20,8 @@ const COMPOSER_LABEL_ROWS = 1
 /** The rows the composer's textarea grows to with its text before it scrolls (`CommentComposer.tsx`). */
 export const COMPOSER_MAX_ROWS = 12
 
-/** A folded thread is its one row. */
-const FOLDED_THREAD_ROWS = 1
+/** A folded thread is its one row, as a shelf is. */
+export const FOLDED_THREAD_ROWS = 1
 /** An open thread's anchor row, above its comments. */
 const ANCHOR_ROWS = 1
 /** A comment's author row, above its body. */
@@ -92,9 +92,10 @@ function commentRows(comment: Comment, textWidth: number): number {
 /**
  * The rows from a comment's top to the next entry's, for an entry no layout
  * can be read for: a thread's first comment carries the blank row and the
- * anchor above it.
+ * anchor above it, and a shelf's stop is the blank row and the shelf's row.
  */
 export function estimatedCommentRows(comment: Comment, textWidth: number): number {
+  if (comment.shelf) return 1 + FOLDED_THREAD_ROWS
   return (comment.inReplyTo ? 0 : 1 + ANCHOR_ROWS) + commentRows(comment, textWidth)
 }
 
@@ -113,18 +114,22 @@ export interface ThreadLead {
   gap: 0 | 1
 }
 
+/** How an item of the stack is drawn: an open thread, a thread folded to one row, or a shelf's row. */
+export type StackItemKind = "open" | "folded" | "shelf"
+
 /**
- * What leads each thread of a stack that starts with the first of them. A
- * blank row parts two threads, but not two folded ones, which read as a
- * list, and not a thread from the file header it sits under. `grouped`
- * says the threads come under file headers, as they do when the panel shows
- * every file.
+ * What leads each item of a stack that starts with the first of them. A
+ * blank row parts two items, but not a folded thread from the folded
+ * thread or the shelf's row above it, which read as a list, and not an item
+ * from the file header it sits under. `grouped` says the items come under
+ * file headers, as they do when the panel shows every file.
  */
-export function threadLeads(threads: readonly { filename: string; folded: boolean }[], grouped: boolean): ThreadLead[] {
-  return threads.map((thread, i) => {
-    const above = threads[i - 1]
-    const file = grouped && (!above || above.filename !== thread.filename)
-    const gap = !above || file || (thread.folded && above.folded) ? 0 : 1
+export function threadLeads(items: readonly { filename: string; kind: StackItemKind }[], grouped: boolean): ThreadLead[] {
+  return items.map((item, i) => {
+    const above = items[i - 1]
+    const file = grouped && (!above || above.filename !== item.filename)
+    const listed = item.kind === "folded" && above !== undefined && above.kind !== "open"
+    const gap = !above || file || listed ? 0 : 1
     return { file, fileGap: file && above ? 1 : 0, gap }
   })
 }

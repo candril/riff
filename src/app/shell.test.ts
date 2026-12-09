@@ -91,6 +91,7 @@ function panel(renderer: CliRenderer, width: number) {
     mentionCandidates: [],
     mentionSearchQuery: null,
     expandedThreadIds: new Set(),
+    openShelves: new Set(),
     unseenIds: new Set(),
     filter: "",
     filterInput: false,

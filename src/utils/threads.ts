@@ -37,6 +37,76 @@ export function isThreadCollapsed(
   return thread.resolved !== toggledThreadIds.has(thread.id)
 }
 
+/** The folds the reader has changed in the thread panel. */
+export interface ThreadFolds {
+  /** The threads flipped away from their default fold with `za`. */
+  toggledThreadIds: ReadonlySet<string>
+  /** The files whose shelf of resolved threads is open. */
+  openShelves: ReadonlySet<string>
+}
+
+/**
+ * What the thread panel lists, top to bottom. A file's open threads come
+ * first, in line order; its resolved ones are shelved under them, behind
+ * one row that opens to list them, so what is settled never sits between
+ * the reader and what is not.
+ */
+export type PanelItem =
+  | { kind: "thread"; thread: Thread; collapsed: boolean }
+  | { kind: "shelf"; filename: string; threads: Thread[]; open: boolean; stop: Comment }
+
+export function shelfId(filename: string): string {
+  return `resolved-shelf:${filename}`
+}
+
+export function panelItems(comments: Comment[], folds: ThreadFolds): PanelItem[] {
+  const byFile = new Map<string, Thread[]>()
+  for (const thread of groupIntoThreads(comments)) {
+    byFile.set(thread.filename, [...(byFile.get(thread.filename) ?? []), thread])
+  }
+  const items: PanelItem[] = []
+  const item = (thread: Thread): PanelItem => ({
+    kind: "thread",
+    thread,
+    collapsed: isThreadCollapsed(thread, folds.toggledThreadIds),
+  })
+  for (const [filename, threads] of byFile) {
+    const resolved = threads.filter((thread) => thread.resolved)
+    items.push(...threads.filter((thread) => !thread.resolved).map(item))
+    if (resolved.length === 0) continue
+    const open = folds.openShelves.has(filename)
+    const first = resolved[0]!.comments[0]!
+    items.push({
+      kind: "shelf",
+      filename,
+      threads: resolved,
+      open,
+      stop: {
+        id: shelfId(filename),
+        filename,
+        line: first.line,
+        side: first.side,
+        body: "",
+        createdAt: first.createdAt,
+        status: "synced",
+        shelf: { resolved: resolved.length },
+      },
+    })
+    if (open) items.push(...resolved.map(item))
+  }
+  return items
+}
+
+/**
+ * The entries j/k step through: a shelf's row, a folded thread as its
+ * first comment, and every comment of an open thread.
+ */
+export function panelStops(items: readonly PanelItem[]): Comment[] {
+  return items.flatMap((each) =>
+    each.kind === "shelf" ? [each.stop] : each.collapsed ? [each.thread.comments[0]!] : each.thread.comments
+  )
+}
+
 /**
  * The root of the thread `commentId` sits in, walking up its replies the way
  * groupIntoThreads does: a comment whose parent is unknown is a root. Null

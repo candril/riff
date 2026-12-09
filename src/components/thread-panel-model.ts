@@ -7,11 +7,11 @@ import { extractCommentImages, type CommentImage } from "../utils/comment-images
 import { suggestionsInFileLanguage } from "../utils/suggestion-fence"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
 import { threadPanelHints, type Hint } from "./thread-panel-hints"
-import { windowThreads, type WindowThread } from "./thread-panel-window"
+import { stackItem, windowThreads } from "./thread-panel-window"
 import { REPLY_BODY_INDENT, REPLY_INDENT, ROOT_BODY_INDENT, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { displayAuthor } from "./display-author"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
-import type { Thread } from "../utils/threads"
+import { groupIntoThreads, type PanelItem, type Thread } from "../utils/threads"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -77,6 +77,8 @@ export interface ThreadPanelInput {
    *  threads expand to show body + replies; outdated threads expand to
    *  reveal the stored diff hunk. */
   expandedThreadIds: ReadonlySet<string>
+  /** The files whose shelf of resolved threads is open. */
+  openShelves: ReadonlySet<string>
   /** Comments that arrived since the reader's last visit (spec 069). */
   unseenIds: ReadonlySet<string>
   /** The `/` filter over the panel's comments, and whether it is being typed. */
@@ -117,10 +119,14 @@ export interface FileHeaderModel {
  * A thread's first row. An open thread is headed by its anchor: where it
  * is, its state, who started it and how long ago it was last written to. A
  * folded thread is that one row alone, with the start of what was said in
- * place of the age, and is a navigable item, so only it has a caret.
+ * place of the age, and is a navigable item, so only it has a caret. A
+ * file's shelf of resolved threads is such a row too, and says only how
+ * many it holds.
  */
 export interface ThreadHeaderModel {
   folded: boolean
+  /** `✓ 3 resolved` on a shelf's row, whose caret says whether it is open; null on a thread's. */
+  shelf: string | null
   gap: 0 | 1
   caret: string | null
   caretFg: string
@@ -188,23 +194,24 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   const { comments, mode } = input
   const grouped = input.scopeFilename === null
   const textWidth = threadTextWidth(input.width)
-  const { displayOrder, window, threads: all } = windowThreads(
+  const { displayOrder, window } = windowThreads(
     comments,
-    input.expandedThreadIds,
+    { toggledThreadIds: input.expandedThreadIds, openShelves: input.openShelves },
     input.highlightedIndex,
     input.expanded,
     { textWidth, viewportRows: input.viewportRows, grouped }
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
-  const leads = threadLeads(
-    window.threads.map(({ thread, collapsed }) => ({ filename: thread.filename, folded: collapsed })),
-    grouped
-  )
-  const threads = window.threads.map((thread, i) => {
+  const all = groupIntoThreads(comments)
+  const leads = threadLeads(window.items.map(stackItem), grouped)
+  const threads = window.items.map((item, i) => {
     const lead = leads[i]!
-    const file = lead.file ? fileHeader(thread.thread.filename, all.map((each) => each.thread), lead, textWidth) : null
-    return threadModel(thread, input, highlighted?.id, { file, gap: lead.gap, textWidth })
+    const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth) : null
+    const led = { file, gap: lead.gap, textWidth }
+    return item.kind === "shelf"
+      ? shelfModel(item, input, highlighted?.id, led)
+      : threadModel(item, input, highlighted?.id, led)
   })
 
   return {
@@ -303,8 +310,41 @@ function previewOf(comment: Comment): string {
   return text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 }
 
+function shelfModel(
+  shelf: Extract<PanelItem, { kind: "shelf" }>,
+  input: ThreadPanelInput,
+  highlightedId: string | undefined,
+  lead: { file: FileHeaderModel | null; gap: 0 | 1 }
+): ThreadModel {
+  const highlighted = shelf.stop.id === highlightedId
+  const flashLabel = input.flashLabels.get(shelf.stop.id)
+  return {
+    key: shelf.stop.id,
+    file: lead.file,
+    header: {
+      folded: true,
+      shelf: `✓ ${shelf.threads.length} resolved`,
+      gap: lead.gap,
+      // The caret's cells say the fold; the row's shade says the highlight.
+      caret: flashLabel !== undefined ? flashLabelCell(flashLabel) : shelf.open ? "▾ " : "▸ ",
+      caretFg: caretFg(flashLabel, highlighted),
+      highlighted,
+      dim: true,
+      glyph: null,
+      label: null,
+      line: null,
+      author: "",
+      replies: null,
+      preview: null,
+      age: null,
+      unseen: shelf.threads.some((thread) => thread.comments.some((comment) => input.unseenIds.has(comment.id))),
+    },
+    comments: [],
+  }
+}
+
 function threadModel(
-  { thread, collapsed }: WindowThread,
+  { thread, collapsed }: Extract<PanelItem, { kind: "thread" }>,
   input: ThreadPanelInput & { now: number },
   highlightedId: string | undefined,
   lead: { file: FileHeaderModel | null; gap: 0 | 1; textWidth: number }
@@ -338,6 +378,7 @@ function threadModel(
     file: lead.file,
     header: {
       folded: collapsed,
+      shelf: null,
       gap: lead.gap,
       caret: collapsed ? caretContent(flashLabel, highlighted) : null,
       caretFg: caretFg(flashLabel, highlighted),

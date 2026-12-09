@@ -2,7 +2,7 @@ import type { DiffFile } from "./utils/diff-parser"
 import type { FileTreeNode } from "./utils/file-tree"
 import { treeRowsOf } from "./components/FileTree"
 import type { Comment, ReviewSession, AppMode, FileReviewStatus, ViewedStats, ReactionContent, ReactionSummary, ReactionTarget } from "./types"
-import { groupIntoThreads, isThreadCollapsed } from "./utils/threads"
+import { groupIntoThreads, isThreadCollapsed, panelItems, panelStops, shelfId, threadRootId, type ThreadFolds } from "./utils/threads"
 import { markStaleFiles } from "./utils/viewed-status"
 import { conversationEntries } from "./features/inline-comment-overlay/conversation"
 import type { BranchPr } from "./providers/current-pr"
@@ -84,6 +84,10 @@ export interface InlineCommentOverlayState {
    *  threads use the same set to reveal the original diff hunk. Cleared
    *  when the panel closes. */
   expandedThreadIds: ReadonlySet<string>
+  /** The files whose shelf of resolved threads is open: resolved threads
+   *  sit behind one row per file until the reader asks for them. Cleared
+   *  when the panel closes. */
+  openShelves: ReadonlySet<string>
 }
 
 /**
@@ -243,6 +247,7 @@ export function createInitialState(
       editingId: null,
       expanded: false,
       expandedThreadIds: new Set(),
+      openShelves: new Set(),
     },
     ignoredFiles,
     showHiddenFiles: false,
@@ -597,13 +602,26 @@ export function setThreadResolved(state: AppState, rootCommentId: string, resolv
     c.id === rootCommentId ? { ...c, isThreadResolved: resolved } : c
   )
 
-  // With open-only on, resolving the highlighted thread takes it out of
-  // the panel; the highlight stays at its index rather than pointing past
-  // the end.
-  return clampInlineCommentOverlayHighlight({
-    ...state,
-    comments: newComments,
-  })
+  const ov = state.inlineCommentOverlay
+  const before = ov.open ? getInlineCommentOverlayDisplayOrder(state)[ov.highlightedIndex] : undefined
+  // A fold the reader set flips the thread's default, and the default has just changed sides.
+  const expandedThreadIds = ov.expandedThreadIds.has(rootCommentId)
+    ? new Set([...ov.expandedThreadIds].filter((id) => id !== rootCommentId))
+    : ov.expandedThreadIds
+  const next: AppState = { ...state, comments: newComments, inlineCommentOverlay: { ...ov, expandedThreadIds } }
+
+  // Resolving the highlighted thread takes it to its file's shelf, or out
+  // of the panel with open-only on: the highlight stays at its index, on
+  // what comes next, rather than going with it. Any other change keeps the
+  // highlight on what it was on, wherever that moved to: a thread reopened
+  // from the shelf is the one the reader means to go on with.
+  const settledHere = resolved && before !== undefined && threadRootId(state.comments, before.id) === rootCommentId
+  const kept = before && !settledHere
+    ? getInlineCommentOverlayDisplayOrder(next).findIndex((c) => c.id === before.id)
+    : -1
+  return kept >= 0
+    ? { ...next, inlineCommentOverlay: { ...next.inlineCommentOverlay, highlightedIndex: kept } }
+    : clampInlineCommentOverlayHighlight(next)
 }
 
 // ============================================================================
@@ -836,6 +854,7 @@ export function openInlineCommentOverlay(
       // Fresh per-open expansion state — the user starts with everything
       // collapsed so the panel stays scannable.
       expandedThreadIds: new Set(),
+      openShelves: new Set(),
     },
     // When opening from the diff, focus the panel so it's the active
     // surface — the user's intent is to interact with comments.
@@ -845,16 +864,16 @@ export function openInlineCommentOverlay(
   // exists — so opening from a commented diff line lands on that thread
   // instead of the file's first one. Falls back to 0 (compose at a
   // freshly-anchored line, or no thread on this anchor yet).
-  const displayOrder = getInlineCommentOverlayDisplayOrder(nextState)
-  const anchorIdx = displayOrder.findIndex(
-    (c) => c.filename === filename && c.line === line && c.side === side && !c.inReplyTo
-  )
-  const highlightedIndex = anchorIdx >= 0 ? anchorIdx : 0
-  nextState.inlineCommentOverlay = {
-    ...nextState.inlineCommentOverlay,
-    highlightedIndex,
-  }
-  return nextState
+  const onAnchor = (c: Comment) =>
+    c.filename === filename && c.line === line && c.side === side && !c.inReplyTo && !c.shelf
+  // A resolved thread is on its file's shelf, which opens for the line the reader asked about.
+  const shelved = !getInlineCommentOverlayDisplayOrder(nextState).some(onAnchor) &&
+    getInlineCommentOverlayComments(nextState).some(onAnchor)
+  const shown: AppState = shelved
+    ? { ...nextState, inlineCommentOverlay: { ...nextState.inlineCommentOverlay, openShelves: new Set([filename]) } }
+    : nextState
+  const anchorIdx = getInlineCommentOverlayDisplayOrder(shown).findIndex(onAnchor)
+  return { ...shown, inlineCommentOverlay: { ...shown.inlineCommentOverlay, highlightedIndex: Math.max(0, anchorIdx) } }
 }
 
 /** Close the inline comment overlay. */
@@ -869,6 +888,7 @@ export function closeInlineCommentOverlay(state: AppState): AppState {
       editingId: null,
       conversation: undefined,
       expandedThreadIds: new Set(),
+      openShelves: new Set(),
     },
     // Hand focus back to the diff (or stay on tree). The panel can't
     // own focus while it's hidden.
@@ -950,22 +970,24 @@ function inlineCommentOverlayPool(state: AppState): { shown: Comment[]; hiddenTh
   return { shown: filtered.filter((c) => !closedIds.has(c.id)), hiddenThreads: closed.length }
 }
 
+/** The folds the panel's order and its window are both built from. */
+export function inlineCommentOverlayFolds(state: AppState): ThreadFolds {
+  const { expandedThreadIds, openShelves } = state.inlineCommentOverlay
+  return { toggledThreadIds: expandedThreadIds, openShelves }
+}
+
 /**
  * The navigable display order for the inline comment overlay's `j/k` and
  * for openOverlay's anchor → highlight matching. A collapsed thread is one
- * navigable item (its root); an expanded thread exposes every comment. This
- * must mirror the panel's `visibleComments` rule exactly — otherwise j/k
- * steps onto comments that aren't drawn (or skips ones that are), which
- * reads as "j/k only lands on roots".
+ * navigable item (its root); an expanded thread exposes every comment; a
+ * file's shelf of resolved threads is one more, a stand-in marked `shelf`.
+ * The panel draws from the same `panelItems`, so j/k never steps onto a
+ * comment that is not drawn or past one that is.
  */
 export function getInlineCommentOverlayDisplayOrder(state: AppState): Comment[] {
   const all = getInlineCommentOverlayComments(state)
   if (all.length === 0) return all
-  const threads = groupIntoThreads(all)
-  const toggled = state.inlineCommentOverlay.expandedThreadIds
-  return threads.flatMap((t) =>
-    isThreadCollapsed(t, toggled) ? [t.comments[0]!] : t.comments
-  )
+  return panelStops(panelItems(all, inlineCommentOverlayFolds(state)))
 }
 
 /**
@@ -992,14 +1014,35 @@ export function expandThreadFor(state: AppState, commentId: string): AppState {
   const thread = groupIntoThreads(getInlineCommentOverlayComments(state)).find((t) =>
     t.comments.some((c) => c.id === commentId)
   )
-  if (!thread || !isThreadCollapsed(thread, ov.expandedThreadIds)) return state
+  if (!thread) return state
+  // A resolved thread is on its file's shelf, which has to be open for it to be drawn at all.
+  const openShelves = thread.resolved && !ov.openShelves.has(thread.filename)
+    ? new Set([...ov.openShelves, thread.filename])
+    : ov.openShelves
+  if (!isThreadCollapsed(thread, ov.expandedThreadIds)) {
+    return openShelves === ov.openShelves ? state : { ...state, inlineCommentOverlay: { ...ov, openShelves } }
+  }
 
   // The set flips the default, so opening a collapsed thread means adding
   // its id when it is resolved and dropping it when the reader folded it.
   const next = new Set(ov.expandedThreadIds)
   if (next.has(thread.id)) next.delete(thread.id)
   else next.add(thread.id)
-  return { ...state, inlineCommentOverlay: { ...ov, expandedThreadIds: next } }
+  return { ...state, inlineCommentOverlay: { ...ov, expandedThreadIds: next, openShelves } }
+}
+
+/**
+ * Open or close a file's shelf of resolved threads. The highlight stays on
+ * the shelf's row, which the threads it lists come and go under.
+ */
+export function toggleInlineCommentOverlayShelf(state: AppState, filename: string): AppState {
+  const ov = state.inlineCommentOverlay
+  if (!ov.open) return state
+  const openShelves = new Set(ov.openShelves)
+  if (!openShelves.delete(filename)) openShelves.add(filename)
+  const next: AppState = { ...state, inlineCommentOverlay: { ...ov, openShelves } }
+  const row = getInlineCommentOverlayDisplayOrder(next).findIndex((c) => c.id === shelfId(filename))
+  return row === -1 ? next : { ...next, inlineCommentOverlay: { ...next.inlineCommentOverlay, highlightedIndex: row } }
 }
 
 export function toggleInlineCommentOverlayExpand(state: AppState, threadId: string): AppState {
@@ -1043,6 +1086,8 @@ export function highlightInlineComment(state: AppState, commentId: string): AppS
     )
     const rootId = thread?.comments[0]?.id
     if (rootId) next = derived.findIndex((c) => c.id === rootId)
+    // A thread on a closed shelf has no row of its own; the shelf's is the nearest drawn.
+    if (next === -1 && thread) next = derived.findIndex((c) => c.id === shelfId(thread.filename))
   }
   if (next === -1) return state
 

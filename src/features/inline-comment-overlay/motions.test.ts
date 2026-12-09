@@ -74,6 +74,11 @@ describe("entrySpans", () => {
     expect(entrySpans([reply], UNLAID, 80)).toEqual([3])
   })
 
+  test("guesses an unmounted shelf's stop as its one row under a blank one, whatever the stand-in holds", () => {
+    const shelf = { ...comment("resolved-shelf:a.ts", "one\ntwo\nthree"), shelf: { resolved: 3 } }
+    expect(entrySpans([shelf], UNLAID, 80)).toEqual([2])
+  })
+
   test("wraps an unmounted entry's long line to the columns its body has", () => {
     // A root's body starts four columns into the stack, a reply's six.
     expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 4)).toEqual([3 + 5])

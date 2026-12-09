@@ -162,8 +162,8 @@ export function threadPanelKeyDeps(ctx: AppKeyContext, links: LinksPicker): Thre
       if (!ov.open) return
       const derived = getInlineCommentOverlayDisplayOrder(s)
       const highlighted = derived[ov.highlightedIndex]
-      // The PR's conversation is on no line: the diff stays where it is (spec 119).
-      if (!highlighted || highlighted.conversation) return
+      // The PR's conversation is on no line, and a shelf's row stands for many: the diff stays where it is (spec 119).
+      if (!highlighted || highlighted.conversation || highlighted.shelf) return
 
       // Opened over the overview or the feed, the panel is talking about
       // code that is not on screen. Moving to a comment is the moment

@@ -103,7 +103,8 @@ describe("the thread panel's open-only toggle", () => {
   test("clamps the highlight when the comment it was on is hidden", () => {
     const base = panelOn(COMMENTS)
     const last = { ...base, inlineCommentOverlay: { ...base.inlineCommentOverlay, highlightedIndex: order(base).length - 1 } }
-    expect(highlightedId(last)).toBe("other")
+    // The last file holds one resolved thread, behind its shelf's row.
+    expect(highlightedId(last)).toBe("resolved-shelf:src/b.ts")
 
     const state = toggleThreadPanelOpenOnly(last)
     expect(state.inlineCommentOverlay.highlightedIndex).toBe(order(state).length - 1)

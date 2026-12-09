@@ -63,6 +63,11 @@ export interface Comment {
   createdAt: string
   status: "local" | "pending" | "synced"
 
+  /** Not a comment: the thread panel's stop on a file's shelf of resolved
+   *  threads, which j/k land on as they do on a comment. Made by the
+   *  panel's order (`panelItems`) and never stored. */
+  shelf?: { resolved: number }
+
   /** A note is a comment on code no diff is showing — written in file mode
    *  or from an editor — and GitHub cannot anchor one, so it never leaves
    *  the machine. Stored rather than worked out, because
