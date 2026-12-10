@@ -164,3 +164,32 @@ describe("the description's cursor row", () => {
     expect(bgAt(spans, 2, FIRST + 3)).toEqual(ints(theme.base))
   })
 })
+
+describe("the status block", () => {
+  const STATUS = [
+    "> 🟡 **Medium risk** · 🟣 **Decide**",
+    "> Changes what a customer sees.",
+    "> Team: decide. <small>[ⓘ](https://example.com/status.md)</small>",
+    "",
+    "---",
+    "",
+    "The fix.",
+  ].join("\n")
+
+  test("is drawn as its tags beside the author and branches, in their colours, and left out of the description", async () => {
+    const { lines, spans } = await mount({ info: prInfo(STATUS), comments: [] })
+    const top = lines.slice(0, 20).join("\n")
+    expect(lines.find((line) => line.includes("@someone"))).toContain("a-branch → master   🟡 Medium risk · 🟣 Decide")
+    expect(top).not.toContain("Changes what a customer sees.")
+    expect(top).not.toContain("Team: decide.")
+    expect(top).not.toContain("ⓘ")
+    expect(top).not.toContain("<small>")
+    expect(top).toContain("▼  Description (1)")
+    const [, row] = find(lines, "Medium risk")
+    const description = lines.findIndex((line) => line.includes("Description (1)"))
+    expect(row).toBeLessThan(description)
+    expect(lines.slice(description + 2, description + 3)).toEqual(["    The fix."])
+    expect(fgAt(spans, ...find(lines, "Medium risk"))).toEqual(ints(theme.yellow))
+    expect(fgAt(spans, ...find(lines, "Decide"))).toEqual(ints(theme.mauve))
+  })
+})

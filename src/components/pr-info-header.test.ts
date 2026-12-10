@@ -94,7 +94,7 @@ describe("the merge status header", () => {
 
 describe("panelMeta", () => {
   test("names the author and the branches", () => {
-    expect(panelMeta(prInfo(""))).toEqual({ author: "someone", branches: "a-branch → master", approvers: [] })
+    expect(panelMeta(prInfo(""))).toEqual({ author: "someone", branches: "a-branch → master", approvers: [], status: [] })
   })
 
   test("keeps whoever still approves, in the order their reviews landed", () => {
@@ -142,5 +142,19 @@ describe("stackLine", () => {
       fg: theme.subtext0,
       visible: true,
     })
+  })
+})
+
+describe("panelMeta's status", () => {
+  test("is empty for a description without a status block", () => {
+    expect(panelMeta(prInfo("Just prose")).status).toEqual([])
+  })
+
+  test("colours each tag by its glyph", () => {
+    const status = panelMeta(prInfo("> 🔴 **High risk** · 🔵 **Explore**\n> Payment.\n\n---\nBody")).status
+    expect(status).toEqual([
+      { text: "🔴 High risk", fg: theme.red },
+      { text: "🔵 Explore", fg: theme.blue },
+    ])
   })
 })

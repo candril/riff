@@ -4,6 +4,7 @@ import { theme } from "../theme"
 import { stackText, type StackInfo } from "../utils/stack"
 import { fitSpans, type SummarySpan } from "./fit-spans"
 import type { SectionConfig } from "./pr-info-sections"
+import { splitStatusBlock } from "./pr-status-block"
 
 export interface SectionHeaderRow {
   key: PRInfoPanelSection
@@ -60,6 +61,20 @@ export interface PanelMeta {
   branches: string
   /** Who has approved: the one review state that decides whether this can merge. */
   approvers: string[]
+  /**
+   * The tags of the status block the description opened with, lifted out of
+   * it. Its prose is left out: the row is a glance, and the diff says the rest.
+   */
+  status: SummarySpan[]
+}
+
+const TAG_COLORS: Record<string, string> = {
+  "🔴": theme.red,
+  "🟡": theme.yellow,
+  "🟢": theme.green,
+  "🟣": theme.mauve,
+  "🔵": theme.blue,
+  "⚪": theme.overlay1,
 }
 
 export function panelMeta(prInfo: PrInfo): PanelMeta {
@@ -69,7 +84,13 @@ export function panelMeta(prInfo: PrInfo): PanelMeta {
     approvers: [...latestReviewStates(prInfo.reviews ?? [])]
       .filter(([, state]) => state === "APPROVED")
       .map(([author]) => author),
+    status: panelStatus(prInfo.body),
   }
+}
+
+function panelStatus(body: string | null | undefined): SummarySpan[] {
+  const status = body ? splitStatusBlock(body).status : null
+  return (status?.tags ?? []).map(({ glyph, label }) => ({ text: `${glyph} ${label}`, fg: TAG_COLORS[glyph] ?? theme.subtext0 }))
 }
 
 /**

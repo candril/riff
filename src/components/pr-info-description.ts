@@ -1,6 +1,7 @@
 import type { PrInfo } from "../providers/github/types"
 import { extractCommentImages } from "../utils/comment-images"
 import { reactionPills, type Segment } from "./pr-info-conversation-parts"
+import { splitStatusBlock } from "./pr-status-block"
 
 /**
  * What the PR info panel's description shows. `body` is null when the PR
@@ -18,10 +19,16 @@ export function descriptionModel(
   prInfo: Pick<PrInfo, "body" | "bodyReactions">,
   { cursor, active }: { cursor: number; active: boolean }
 ): DescriptionModel {
-  const extracted = prInfo.body?.trim() ? extractCommentImages(prInfo.body) : null
+  const text = descriptionText(prInfo.body)
+  const extracted = text.trim() ? extractCommentImages(text) : null
   return {
     body: extracted && { text: extracted.text, images: extracted.images.map((image) => image.label) },
     reactions: reactionPills(prInfo.bodyReactions),
     cursorLine: active && cursor >= 0 ? cursor : null,
   }
+}
+
+/** The description as the panel shows it: without the status block, which the meta row carries. */
+export function descriptionText(body: string | null | undefined): string {
+  return body ? splitStatusBlock(body).rest : ""
 }

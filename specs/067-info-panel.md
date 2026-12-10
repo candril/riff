@@ -34,6 +34,12 @@ glance, with everything else one keystroke away.
 - The metadata block is one row: **Author** and **Branch**. Status, Changes
   and Reviews go, because the header already carries them; the repeated title
   goes.
+- A description that opens on a status quote (`> 🟡 **Medium risk** · 🟣
+  **Decide**`, its reason and ask below it, a `---` after it, as isomorph's
+  `.github/pull-request-status.md` writes them) loses it: its tags go at the
+  end of the metadata row in their colours, its prose is dropped, and the
+  description starts after the rule. A quote that does not open on a risk
+  stays the author's.
 - Every section is folded on arrival except **Description**, which opens,
   since it is what a reader came to see first; **Merge status**
   ([108](./108-merge-status.md)) stays folded. Each header carries its count and a

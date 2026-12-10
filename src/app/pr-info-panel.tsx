@@ -24,7 +24,7 @@ export interface PrInfoPanelModel {
 // A fresh object per island: a store wraps the object it is given, and two
 // stores built on one shared constant would write through to each other.
 const emptyState = (): PanelState => ({
-  meta: { author: "", branches: "", approvers: [] },
+  meta: { author: "", branches: "", approvers: [], status: [] },
   stack: { text: "", fg: theme.subtext0, visible: true },
   sections: [],
   filterOpen: false,

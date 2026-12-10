@@ -5,6 +5,7 @@ import type { PreviewSet } from "../utils/previews"
 import type { SummarySpan } from "./fit-spans"
 import type { MergeStatus } from "./merge-status-model"
 import { mergeHeaderSummary, openMergeSummary } from "./merge-status-summary"
+import { descriptionText } from "./pr-info-description"
 import { visibleRows, type ConversationItem } from "./pr-info-items"
 import {
   descriptionSummary,
@@ -42,7 +43,7 @@ export interface SectionConfigsInput {
 export function sectionConfigs(input: SectionConfigsInput): SectionConfig[] {
   const { prInfo, conversationItems, hiddenConversationIds, filter } = input
   const { commits, files, previews } = visibleRows(input, filter)
-  const bodyLines = (prInfo.body || "").split("\n").filter(l => l.trim()).length
+  const bodyLines = descriptionText(prInfo.body).split("\n").filter(l => l.trim()).length
 
   return [
     {

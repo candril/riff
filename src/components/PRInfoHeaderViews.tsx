@@ -25,7 +25,7 @@ export function PRInfoSectionHeader(props: { row: SectionHeaderRow }) {
   )
 }
 
-/** The PR info panel's top: who, which branches and who approves, then what it is stacked on. */
+/** The PR info panel's top: who, which branches and who approves, its status tags, then what it is stacked on. */
 export function PRInfoMeta(props: { meta: PanelMeta; stack: StackLine }) {
   return (
     <>
@@ -41,6 +41,9 @@ export function PRInfoMeta(props: { meta: PanelMeta; stack: StackLine }) {
         <Show when={props.meta.approvers.length > 0}>
           <span style={{ fg: theme.green }}>{`   ✓ ${props.meta.approvers.map((name) => `@${name}`).join(" ")}`}</span>
         </Show>
+        <For each={props.meta.status}>
+          {(tag, index) => <span style={{ fg: tag.fg }}>{`${index() === 0 ? "   " : " · "}${tag.text}`}</span>}
+        </For>
       </text>
       <text fg={props.stack.fg} visible={props.stack.visible}>
         {props.stack.text}
