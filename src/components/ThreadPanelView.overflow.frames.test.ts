@@ -46,6 +46,7 @@ function mount(props: Partial<ThreadPanelInput>) {
         composeFilename: "greet.ts",
         line: 3,
         replyTarget: null,
+        viewer: null,
         note: false,
         mode: "view",
         appMode: "local",

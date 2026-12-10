@@ -48,6 +48,7 @@ async function drawn(input: Partial<ThreadPanelInput>) {
         composeFilename: "src/a.ts",
         line: 1,
         replyTarget: null,
+        viewer: null,
         note: false,
         mode: "view",
         appMode: "local",
@@ -104,16 +105,15 @@ describe("the rows the thread window is chosen by", () => {
     }
   }
 
-  test("guess an entry's rows as the panel lays it out, a thread's first comment with the blank row above it", async () => {
+  test("guess an entry's rows as the panel lays it out: a comment and the blank row that parts it from the next", async () => {
     const comments = COMMENTS.filter((each) => each.filename === "src/a.ts")
     const { layout } = await drawn({ comments, scopeFilename: "src/a.ts" })
     const textWidth = threadTextWidth(WIDTH)
     const top = (id: string) => layout.tops.get(id)!
     const byId = (id: string) => comments.find((each) => each.id === id)!
     const gutter = gutterWidths(comments).get("src/a.ts")!
-    // A reply's guess is its own rows; the blank row under it is the next thread's.
-    expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth, gutter) + 1)
-    // A first comment's guess carries the blank row above its top.
-    expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth, gutter) - 1)
+    // From a reply to the next thread's first comment, and from a first comment to its reply.
+    expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth, gutter))
+    expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth, gutter))
   })
 })

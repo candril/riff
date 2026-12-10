@@ -70,10 +70,10 @@ describe("entrySpans", () => {
     expect(entrySpans(order, layout, 80, GUTTERS).slice(0, 3)).toEqual([3, 8, 4])
   })
 
-  test("guesses an unmounted entry's rows from its text, a thread's first comment carrying the blank row above it", () => {
+  test("guesses an unmounted entry's rows from its text, with the blank row that parts it from the next", () => {
     expect(entrySpans(order, UNLAID, 80, GUTTERS)).toEqual([3, 4, 3, 5])
     const reply = { ...comment("r", "one\n\ntwo"), inReplyTo: "a" }
-    expect(entrySpans([reply], UNLAID, 80, GUTTERS)).toEqual([3])
+    expect(entrySpans([reply], UNLAID, 80, GUTTERS)).toEqual([4])
   })
 
   test("guesses an unmounted shelf's stop as its one row under a blank one, whatever the stand-in holds", () => {
@@ -84,7 +84,7 @@ describe("entrySpans", () => {
   test("wraps an unmounted entry's long line to the columns its text has, past the caret and its file's gutter, a reply's as its thread's first", () => {
     expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 2 + 4, GUTTERS)).toEqual([2 + 5])
     const reply = { ...comment("r", "x".repeat(200)), inReplyTo: "w" }
-    expect(entrySpans([reply], UNLAID, 40 + 2 + 4, GUTTERS)).toEqual([1 + 5])
+    expect(entrySpans([reply], UNLAID, 40 + 2 + 4, GUTTERS)).toEqual([2 + 5])
     // A file with no gutter known leaves the text the caret's two columns only.
     expect(entrySpans([comment("w", "x".repeat(200))], UNLAID, 40 + 2, new Map())).toEqual([2 + 5])
   })

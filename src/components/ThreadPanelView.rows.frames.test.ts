@@ -2,6 +2,7 @@ import { test, expect, describe, afterEach } from "bun:test"
 import { TextAttributes, type CliRenderer } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { createThreadPanelIsland } from "../app/thread-panel"
+import { authorColour } from "./author-colour"
 import type { ThreadPanelInput } from "./thread-panel-model"
 import { attributesAt, bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
 import { colors, theme } from "../theme"
@@ -47,6 +48,7 @@ function panelInput(props: Partial<ThreadPanelInput>, width: number): ThreadPane
     composeFilename: "src/greet.ts",
     line: 3,
     replyTarget: null,
+    viewer: null,
     note: false,
     mode: "view",
     appMode: "local",
@@ -122,11 +124,13 @@ describe("the thread panel's open thread", () => {
     // What is said starts under who said it, past the caret's cells and the gutter.
     expect(rows[first + 1]!.slice(3)).toBe("      body of r1, edited")
 
-    // A reply follows with no blank row and no further indent: its author row is what parts it.
-    expect(rows[first + 2]!.slice(3)).toMatch(/^ {6}bob {2}◌ pending\s+2h$/)
-    expect(rows[first + 3]!.slice(3)).toBe("      body of r2")
+    // A reply follows under one blank row, with no further indent.
+    expect(rows[first + 2]!.trim()).toBe("")
+    expect(rows[first + 3]!.slice(3)).toMatch(/^ {6}bob {2}◌ pending\s+2h$/)
+    expect(rows[first + 4]!.slice(3)).toBe("      body of r2")
+    expect(rows[first + 5]!.trim()).toBe("")
     // A synced comment has nothing to say of itself.
-    expect(rows[first + 4]!.slice(3)).toMatch(/^ {6}you\s+5m$/)
+    expect(rows[first + 6]!.slice(3)).toMatch(/^ {6}you\s+5m$/)
     expect(rows.join("\n")).not.toMatch(/[@\[└●]/)
   })
 
@@ -137,20 +141,28 @@ describe("the thread panel's open thread", () => {
     expect(rows[file]!.length).toBe(WIDTH - 3)
     expect(fgAt(spans, rows[file]!.indexOf("src/"), file)).toEqual(ints(theme.overlay0))
     expect(fgAt(spans, rows[file]!.indexOf("greet.ts"), file)).toEqual(ints(theme.text))
-    expect(fgAt(spans, rows[file]!.indexOf("1 open"), file)).toEqual(ints(theme.overlay0))
+    expect(fgAt(spans, rows[file]!.indexOf("1 open"), file)).toEqual(ints(theme.subtext0))
     expect(rows[file + 1]!.trim()).toBe("")
     expect(rows[file + 2]!.slice(3)).toMatch(/^▸ :3 {2}alice/)
     expect(rows[0]).toContain("all files")
   })
 
-  test("keeps one rhythm: a blank row between threads and under a file's header, two over the next file's", async () => {
-    const comments = [comment("a1", 1), comment("b1", 2), comment("c1", 4, { filename: "src/util/format.ts" })]
+  test("keeps one rhythm: a blank row over every comment and under a file's header, two over the next file's", async () => {
+    const comments = [
+      comment("a1", 1),
+      comment("a2", 1, { inReplyTo: "a1", author: "bob" }),
+      comment("b1", 2),
+      comment("c1", 4, { filename: "src/util/format.ts" }),
+    ]
     const all = await mountPanel({ comments, scopeFilename: null })
     expect(stack(all.rows)).toEqual([
       "src/greet.ts 2 open",
       "",
       "▸ :1 alice 5m",
       " body of a1",
+      "",
+      " bob 5m",
+      " body of a2",
       "",
       " :2 alice 5m",
       " body of b1",
@@ -161,8 +173,8 @@ describe("the thread panel's open thread", () => {
       " :4 alice 5m",
       " body of c1",
     ])
-    const scoped = await mountPanel({ comments: comments.slice(0, 2) })
-    expect(stack(scoped.rows)).toEqual(["▸ :1 alice 5m", " body of a1", "", " :2 alice 5m", " body of b1"])
+    const scoped = await mountPanel({ comments: comments.slice(0, 3) })
+    expect(stack(scoped.rows)).toEqual(["▸ :1 alice 5m", " body of a1", "", " bob 5m", " body of a2", "", " :2 alice 5m", " body of b1"])
   })
 
   test("starts every comment of a file in one column, as wide as the file's widest line asks", async () => {
@@ -176,30 +188,69 @@ describe("the thread panel's open thread", () => {
     expect(rows[rowWith(rows, ":1190-1200")]!.indexOf(":1190-1200")).toBe(3 + 2)
   })
 
-  test("is drawn in greys, the highlight's caret the one accent", async () => {
-    const { rows, spans } = await mountPanel({ comments: thread, scopeFilename: null })
-    expect(fgOf(rows, spans, ":3 ")).toEqual(ints(theme.overlay1))
-    expect(fgOf(rows, spans, "alice")).toEqual(ints(theme.subtext1))
-    const author = rowWith(rows, "alice")
-    expect(attributesAt(spans, rows[author]!.indexOf("alice"), author)! & TextAttributes.BOLD).toBe(TextAttributes.BOLD)
-    expect(fgOf(rows, spans, "◌ local")).toEqual(ints(theme.overlay1))
-    expect(fgOf(rows, spans, "◌ pending")).toEqual(ints(theme.overlay1))
+  test("counts a file's resolved threads in green beside the open ones", async () => {
+    const comments = [...thread, comment("s1", 9, { isThreadResolved: true })]
+    const { rows, spans } = await mountPanel({ comments, scopeFilename: null })
+    const file = rowWith(rows, "src/greet.ts")
+    expect(rows[file]!.slice(3)).toMatch(/^src\/greet\.ts\s+1 open · 1 ✓$/)
+    expect(rows[file]!.length).toBe(WIDTH - 3)
+    expect(fgAt(spans, rows[file]!.indexOf("1 open"), file)).toEqual(ints(theme.subtext0))
+    expect(fgAt(spans, rows[file]!.indexOf("·"), file)).toEqual(ints(theme.overlay0))
+    expect(fgAt(spans, rows[file]!.indexOf("1 ✓"), file)).toEqual(ints(theme.green))
+    expect(fgAt(spans, rows[file]!.indexOf("✓"), file)).toEqual(ints(theme.green))
+  })
+
+  test("has a few colours, each for one thing: who, where, and what is out of the ordinary", async () => {
+    const { rows, spans } = await mountPanel({ comments: thread, scopeFilename: null, editingId: "r1" })
+    const boldAt = (text: string) => {
+      const y = rowWith(rows, text)
+      return (attributesAt(spans, rows[y]!.indexOf(text), y)! & TextAttributes.BOLD) === TextAttributes.BOLD
+    }
+    // A thread's line, as the diff's cursor line number, but for the weight.
+    expect(fgOf(rows, spans, ":3 ")).toEqual(ints(theme.lavender))
+    expect(boldAt(":3 ")).toBe(false)
+    // Each author their own, and the viewer green.
+    expect(fgOf(rows, spans, "alice")).toEqual(ints(authorColour("alice", null)))
+    expect(fgOf(rows, spans, "bob")).toEqual(ints(authorColour("bob", null)))
+    expect(fgOf(rows, spans, "you")).toEqual(ints(theme.green))
+    expect(new Set(["alice", "bob", "you"].map((name) => String(fgOf(rows, spans, name)))).size).toBe(3)
+    for (const name of ["alice", "bob", "you"]) expect(boldAt(name)).toBe(true)
+    // Not yet on GitHub is yellow; that it was edited is only said.
+    expect(fgOf(rows, spans, "◌ local")).toEqual(ints(theme.yellow))
+    expect(fgOf(rows, spans, "◌ pending")).toEqual(ints(theme.yellow))
+    expect(fgOf(rows, spans, "edited")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "editing")).toEqual(ints(theme.overlay1))
     expect(fgOf(rows, spans, " 3d")).toEqual(ints(theme.overlay0))
     expect(fgOf(rows, spans, "body of r1")).toEqual(ints(theme.text))
     expect(fgOf(rows, spans, "▸")).toEqual(ints(theme.blue))
 
-    // Every cell of text between the panel's header and its hints.
-    const greys = [theme.text, theme.subtext1, theme.overlay1, theme.overlay0].map((shade) => String(ints(shade)))
-    const drawn = new Set<string>()
+    // Every cell of text between the panel's header and its hints is one of these and nothing else.
+    const palette = [
+      theme.text,
+      theme.subtext0,
+      theme.overlay1,
+      theme.overlay0,
+      theme.lavender,
+      theme.yellow,
+      theme.blue,
+      theme.green,
+      authorColour("alice", null),
+      authorColour("bob", null),
+    ].map((shade) => String(ints(shade)))
     for (let y = 1; y < rows.length - 1; y++) {
-      for (const span of spans.lines[y]!.spans) if (span.text.trim() !== "") drawn.add(String(span.fg.toInts()))
+      for (const span of spans.lines[y]!.spans) {
+        if (span.text.trim() !== "") expect(palette).toContain(String(span.fg.toInts()))
+      }
     }
-    expect([...drawn].filter((shade) => !greys.includes(shade))).toEqual([String(ints(theme.blue))])
   })
 
-  test("sets the highlighted comment on surface0, the others on mantle", async () => {
+  test("sets the highlighted comment on surface0, the others and the blank rows around it on mantle", async () => {
     const { rows, spans } = await mountPanel({ comments: thread, highlightedIndex: 1 })
     const reply = rowWith(rows, "bob")
+    for (const blank of [reply - 1, reply + 2]) {
+      expect(rows[blank]!.trim()).toBe("")
+      expect(bgAt(spans, 10, blank)).toEqual(ints(theme.mantle))
+    }
     expect(rows[reply]!.slice(3, 5)).toBe("▸ ")
     expect(bgAt(spans, rows[reply]!.indexOf("bob"), reply)).toEqual(ints(theme.surface0))
     expect(bgAt(spans, rows[reply + 1]!.indexOf("body"), reply + 1)).toEqual(ints(theme.surface0))
@@ -212,9 +263,9 @@ describe("the thread panel's open thread", () => {
     const outdated = [comment("o1", 7, { outdated: true }), comment("o2", 7, { inReplyTo: "o1", author: "bob" })]
     const { rows, spans } = await mountPanel({ comments: outdated, unseenIds: new Set(["o2"]) })
     expect(rows[rowWith(rows, ":7")]!.slice(3)).toMatch(/^▸ :7 {2}alice {2}⊘ outdated\s+5m$/)
-    expect(fgOf(rows, spans, "⊘ outdated")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "⊘ outdated")).toEqual(ints(theme.peach))
     expect(rows[rowWith(rows, "bob")]!.slice(3)).toMatch(/^ {6}bob\s+● 5m$/)
-    // The one mark that is not a grey: the dot the tree and the feed mark the unseen with.
+    // The dot the tree and the feed mark the unseen with.
     expect(fgOf(rows, spans, "●")).toEqual(ints(theme.blue))
   })
 
@@ -233,11 +284,12 @@ describe("the thread panel's open thread", () => {
     expect(fgOf(rows, spans, "▣")).toEqual(ints(theme.overlay0))
     expect(fgOf(rows, spans, "before")).toEqual(ints(theme.sapphire))
 
-    // Straight under what the comment says and shows, above the reply.
+    // Straight under what the comment says and shows; the reply follows the blank row after.
     const reactions = rowWith(rows, "👍 2")
     expect(reactions).toBe(first + 2)
     expect(fgOf(rows, spans, "👍 2")).toEqual(ints(theme.subtext1))
-    expect(rows[reactions + 1]!.slice(3)).toMatch(/^ {6}alice\s+5m$/)
+    expect(rows[reactions + 1]!.trim()).toBe("")
+    expect(rows[reactions + 2]!.slice(3)).toMatch(/^ {6}alice\s+5m$/)
 
     const single = rowWith(rows, "▣ shot")
     expect(rows[single]!.indexOf("▣")).toBe(3 + 6)
@@ -367,20 +419,21 @@ describe("the thread panel's folded thread", () => {
     expect(rows[rowWith(rows, ":5  alice")]!.slice(3)).toBe("▸ :5  alice  body of c0")
   })
 
-  test("is overlay0 throughout when resolved", async () => {
+  test("is overlay0 when resolved, but for who started it", async () => {
     const { rows, spans } = await mountPanel({ comments: [comment("x1", 1), ...resolved(2)], openShelves })
     const row = rowWith(rows, ":5  alice")
-    for (const text of [":5 ", "alice", "body of c0", "+1"]) {
+    for (const text of [":5 ", "body of c0", "+1"]) {
       expect(fgOf(rows, spans, text, row)).toEqual(ints(theme.overlay0))
     }
+    expect(fgOf(rows, spans, "alice", row)).toEqual(ints(authorColour("alice", null)))
   })
 
-  test("keeps an open thread's greys when one is folded by hand", async () => {
+  test("keeps an open thread's colours when one is folded by hand", async () => {
     const open = [comment("u1", 5), comment("u2", 5, { inReplyTo: "u1" })]
     const { rows, spans } = await mountPanel({ comments: open, expandedThreadIds: new Set(["u1"]) })
     expect(rows[rowWith(rows, ":5  alice")]!.slice(3)).toMatch(/^▸ :5 {2}alice {2}body of u1\s+\+1$/)
-    expect(fgOf(rows, spans, ":5 ")).toEqual(ints(theme.overlay1))
-    expect(fgOf(rows, spans, "alice")).toEqual(ints(theme.subtext1))
+    expect(fgOf(rows, spans, ":5 ")).toEqual(ints(theme.lavender))
+    expect(fgOf(rows, spans, "alice")).toEqual(ints(authorColour("alice", null)))
     expect(fgOf(rows, spans, "body of u1")).toEqual(ints(theme.overlay1))
     expect(fgOf(rows, spans, "+1")).toEqual(ints(theme.overlay0))
   })
@@ -421,7 +474,9 @@ describe("the thread panel's shelf of resolved threads", () => {
     expect(rows.join("\n")).not.toContain("body of a1")
     expect(rows.join("\n")).not.toContain("bob")
     expect(fgAt(spans, 3, shelf)).toEqual(ints(theme.overlay0))
-    expect(fgOf(rows, spans, "✓ 2 resolved")).toEqual(ints(theme.overlay0))
+    // Done is green; how many is said quietly.
+    expect(fgAt(spans, rows[shelf]!.indexOf("✓"), shelf)).toEqual(ints(theme.green))
+    expect(fgAt(spans, rows[shelf]!.indexOf("2 resolved"), shelf)).toEqual(ints(theme.overlay0))
     expect(bgAt(spans, 5, shelf)).toEqual(ints(theme.mantle))
   })
 
@@ -625,8 +680,15 @@ describe("the thread panel while a reply is written", () => {
     expect(rows[label]!.trim()).toBe("↳ alice's thread · greet.ts:10")
     expect(rows[label + 1]!.trim()).toBe("> bob: Done in the next push.")
     expect(rows[label + 2]).toContain("Type a comment")
-    expect(fgOf(rows, spans, "↳ alice's")).toEqual(ints(theme.blue))
-    expect(fgOf(rows, spans, "> bob")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, "↳ ")).toEqual(ints(theme.blue))
+    expect(fgOf(rows, spans, " thread · ")).toEqual(ints(theme.blue))
+    expect(fgOf(rows, spans, "> ")).toEqual(ints(theme.overlay1))
+    expect(fgOf(rows, spans, ": Done in the next push.")).toEqual(ints(theme.overlay1))
+    // Each author is named in the colour the thread above names them in.
+    expect(fgOf(rows, spans, "alice's")).toEqual(fgOf(rows, spans, "alice "))
+    expect(fgOf(rows, spans, "alice's")).toEqual(ints(authorColour("alice", null)))
+    expect(fgAt(spans, rows[label + 1]!.indexOf("bob"), label + 1)).toEqual(fgOf(rows, spans, "bob "))
+    expect(fgOf(rows, spans, "bob ")).toEqual(ints(authorColour("bob", null)))
     for (const y of [label, label + 1, label + 2]) expect(bgAt(spans, rows[label]!.indexOf("↳"), y)).toEqual(ints(theme.surface0))
     expect(rows[0]!.trim()).toMatch(/^greet\.ts\s+Replying$/)
   })
@@ -646,17 +708,33 @@ describe("the thread panel while a reply is written", () => {
     expect(rows[first]!.slice(3, 5)).toBe("▸ ")
     expect(fgAt(spans, 3, first)).toEqual(ints(theme.blue))
     // Whichever comment `r` was pressed on, here the reply: its row has no caret of its own.
-    expect(rows[first + 2]!.slice(3)).toMatch(/^ {7}bob\s+5m$/)
-    for (const y of [first, first + 1, first + 2, first + 3]) {
+    expect(rows[first + 3]!.slice(3)).toMatch(/^ {7}bob\s+5m$/)
+    // One block, the blank row between its comments included.
+    expect(rows[first + 2]!.trim()).toBe("")
+    for (const y of [first, first + 1, first + 2, first + 3, first + 4]) {
       expect(bgAt(spans, 3, y)).toEqual(ints(theme.surface0))
       expect(bgAt(spans, WIDTH - 4, y)).toEqual(ints(theme.surface0))
     }
-    expect(bgAt(spans, 3, first + 4)).toEqual(ints(theme.mantle))
+    expect(bgAt(spans, 3, first + 5)).toEqual(ints(theme.mantle))
     const others = rowWith(rows, ":20  carol")
     expect(bgAt(spans, rows[others]!.indexOf("carol"), others)).toEqual(ints(theme.mantle))
-    // It keeps its own shades.
-    expect(fgOf(rows, spans, "bob")).toEqual(ints(theme.subtext1))
+    // It keeps its own colours.
+    expect(fgOf(rows, spans, "bob")).toEqual(ints(authorColour("bob", null)))
     expect(fgOf(rows, spans, "body of t1")).toEqual(ints(theme.text))
+  })
+
+  test("dims a shelf and the threads it lists wholly, the green of done and their authors' colours included", async () => {
+    const settled = comment("s1", 30, { author: "dave", isThreadResolved: true })
+    const openShelves = new Set(["src/greet.ts"])
+    const reading = await mountPanel({ ...replying, comments: [...thread, other, settled], openShelves, mode: "view", replyTarget: null })
+    const shelf = shelfRow(reading.rows)
+    expect(fgAt(reading.spans, reading.rows[shelf]!.indexOf("✓"), shelf)).toEqual(ints(theme.green))
+    expect(fgOf(reading.rows, reading.spans, "dave")).toEqual(ints(authorColour("dave", null)))
+
+    const { rows, spans } = await mountPanel({ ...replying, comments: [...thread, other, settled], openShelves })
+    expect(fgAt(spans, rows[shelf]!.indexOf("✓"), shelf)).toEqual(ints(theme.overlay0))
+    expect(fgOf(rows, spans, "dave")).toEqual(ints(theme.overlay0))
+    expect(rows.map((row) => row.replace("▸", " ")).slice(1, shelf + 2)).toEqual(reading.rows.map((row) => row.replace("▸", " ")).slice(1, shelf + 2))
   })
 
   test("a new comment dims nothing and leaves the highlight where it was", async () => {
@@ -674,6 +752,7 @@ describe("the thread panel while a reply is written", () => {
   test("dims the other threads to overlay0, what they say included", async () => {
     const { rows, spans } = await mountPanel(replying)
     const from = rowWith(rows, ":20  carol")
+    // Its line and its author give up their colours too.
     for (const text of [":20 ", "carol", "5m"]) {
       expect(fgOf(rows, spans, text, from)).toEqual(ints(theme.overlay0))
     }

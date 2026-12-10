@@ -67,8 +67,8 @@ spec 010; that panel is retired.
   or `:10-14` for a range. The gutter is as wide as the file's widest line
   and two columns more, measured over every thread of the file, so all of
   a file's comments, first ones and replies alike, start in one column
-  whichever page is shown. A reply is not indented: its author row is what
-  parts it from the comment above. The PR's conversation is on no line and
+  whichever page is shown. A reply is not indented: a blank row and its
+  author row part it from the comment above. The PR's conversation is on no line and
   has no gutter.
 - **A comment is who, then what**: its author's name without the `@`
   (`you` for one written here) with its age at the right edge, and under
@@ -78,23 +78,39 @@ spec 010; that panel is retired.
   `◌ pending` while GitHub does not have the comment, `edited`, `editing`.
   A comment that is unseen ([069](./069-visit-watermark.md)) has a `●`
   before its age.
-- **One accent.** Only the highlight is accented: `surface0` under the
-  highlighted comment, and its caret in blue. Everything else is a grey
-  that says how much it matters: what is said in `text`, file names in
-  `text` and bold, authors in `subtext1` and bold, lines and notes in
-  `overlay1`, ages, counts and directories in `overlay0`. The unseen mark
-  is the one other colour, the blue dot the tree and the feed mark the
-  same thing with.
+- **A few colours, each for one thing.** Most of the panel is grey by
+  weight: what is said in `text`, file names in `text` and bold, ages and
+  directories in `overlay0`. Colour says:
+  - *who*: each author is named in a colour of their own, picked from
+    their login out of eight (blue, mauve, peach, teal, pink, sapphire,
+    flamingo, lavender), so the same author has the same colour in every
+    row, on the shelf, and in the composer's label and quote. The viewer
+    is always green: a comment written here, and their own login once
+    riff knows it. Two authors can share a colour; their names still
+    differ.
+  - *where*: a thread's line in lavender, as the diff's cursor line
+    number, but not bold.
+  - *what is out of the ordinary*: `⊘ outdated` in peach, `◌ local` and
+    `◌ pending` in yellow, the `✓` of what is resolved and an approving
+    review in green, a review that requests changes in red; `edited`,
+    `editing` and a review that only commented stay `overlay1`.
+  - *unseen*: the blue dot the tree and the feed mark the same thing with.
+
+  The highlight is `surface0` under the highlighted comment, with its
+  caret in blue. Red, yellow and green are no author's colour, since they
+  mean something.
 - **A folded thread is one row** and a navigable item: its line, who
   started it, the start of its first comment cut with `…` to the row, and
   at the right edge `+N` for the replies the fold hides and the unseen
-  mark. A resolved thread folded this way is `overlay0` throughout.
+  mark. A resolved thread folded this way is `overlay0` but for its
+  author's name, which keeps its colour.
 - **The all-files panel groups threads under file headers**: the path, its
-  directories cut from the left where the row is narrow, and
-  `N open · M ✓` at the right edge. The PR's conversation has a header of
-  its own.
+  directories cut from the left where the row is narrow, and at the right
+  edge `N open` in `subtext0` and `M ✓` in green. The PR's conversation
+  has a header of its own.
 - **A file's resolved threads are shelved under its open ones**, behind one
-  row in `overlay0`, `▸ ✓ 3 resolved`, that is a single stop for `j`/`k`.
+  row in `overlay0` with its `✓` in green, `▸ ✓ 3 resolved`, that is a
+  single stop for `j`/`k`.
   `za` or Enter on it opens it (`▾`) to its threads, folded to a row each
   in line order with no blank row between, and closes it again with the
   highlight on its row; `za` on one of those rows opens that thread in full. The keys that
@@ -114,16 +130,21 @@ spec 010; that panel is retired.
   while it is written the thread is what is marked: every row of it is on
   `surface0`, with the caret once on its first comment. While a reply or
   an edit is written, every thread it is not written in is dimmed to
-  `overlay0`, bodies included: all but the answered thread for a reply,
+  `overlay0`, bodies and every colour included: all but the answered
+  thread for a reply,
   all but the edited comment's thread for an edit. A new comment is
   written in no thread: it dims none, and the list stays as it was, the
   highlight included.
-- **One rhythm.** One blank row parts two threads, and a file's header
-  from its first thread; two part a file's header from the file above, so
-  a header reads with what is under it. None parts the comments of one
-  thread, nor the folded rows a shelf lists. The highlight, the focus and
-  the composer change shades and nothing else: no row's height and no
-  blank row depends on them, so nothing moves when they change.
+- **One rhythm.** One blank row stands over every comment, a reply as
+  much as a thread's first, and between a file's header and its first
+  thread; two part a file's header from the file above, so a header reads
+  with what is under it. Only the folded rows a shelf lists have none
+  between them. A thread is told from a reply by the line in its gutter,
+  not by more space. The highlight, the focus and the composer change
+  shades and nothing else: no row's height and no blank row depends on
+  them, so nothing moves when they change. The highlighted comment's
+  shade stops at its own rows; a thread marked whole while it is answered
+  is one block, the blank rows between its comments included.
 - **The panel turns a page at a time.** The threads and shelves are dealt
   into pages, each as many as fit the panel's viewport by their estimated
   height, and the panel shows the page the highlight is on. Moving the

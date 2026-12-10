@@ -57,6 +57,7 @@ function input(width: number, fields: Partial<ThreadPanelInput> = {}): ThreadPan
     composeFilename: "src/greet.ts",
     line: 3,
     replyTarget: null,
+    viewer: null,
     note: false,
     mode: "view",
     appMode: "local",

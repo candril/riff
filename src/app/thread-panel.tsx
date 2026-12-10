@@ -124,7 +124,8 @@ export function createThreadPanelIsland(renderer: CliRenderer) {
         }
         for (const comment of thread.comments) {
           const row = children[at++]
-          if (row) tops.set(comment.key, row.y)
+          // The blank row over a reply is the top of its box, and no part of the entry.
+          if (row) tops.set(comment.key, row.y + (comment.reply ? comment.gap : 0))
         }
       }
       // The viewport's padding rows carry the edge hints, so they are not page.

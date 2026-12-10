@@ -4,7 +4,8 @@ import { colors, theme } from "../theme"
 import type { PanelMarkdownStyle } from "./PanelMarkdown"
 import { BottomThreadHint, TopThreadHint } from "./ThreadEdgeHints"
 import { ThreadPanelPickerView, type Picker } from "./ThreadPanelPicker"
-import { CommentRow, FileHeader, ThreadRow } from "./ThreadPanelRows"
+import type { Segment } from "./pr-info-conversation-parts"
+import { CommentRow, FileHeader, Segments, ThreadRow } from "./ThreadPanelRows"
 import type {
   FileHeaderModel,
   Hint,
@@ -208,13 +209,13 @@ function Composer(props: { model: ThreadPanelModel; textarea: JSX.Element }) {
       <box flexDirection="column" paddingX={COMPOSER_SURFACE_PADDING_X} paddingY={0} backgroundColor={theme.surface0}>
         {/* `height: 1` so the row keeps its line under flex pressure — without it the label collapses to zero rows and paints over the textarea. */}
         <box flexDirection="row" height={1}>
-          <text fg={theme.blue} wrapMode="none">{props.model.composer?.label ?? ""}</text>
+          <Segments segments={props.model.composer?.label ?? []} />
         </box>
         {/* What a reply follows, cut at the surface's edge: it is there to be recognised, not read. */}
         <Show when={props.model.composer?.quote}>
-          {(quote: () => string) => (
+          {(quote: () => Segment[]) => (
             <box flexDirection="row" height={1} overflow="hidden">
-              <text fg={theme.overlay1} wrapMode="none">{quote()}</text>
+              <Segments segments={quote()} />
             </box>
           )}
         </Show>

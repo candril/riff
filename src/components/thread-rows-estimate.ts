@@ -27,6 +27,8 @@ export const COMPOSER_MAX_ROWS = 12
 export const FOLDED_THREAD_ROWS = 1
 /** A comment's author row, above its body. */
 const AUTHOR_ROWS = 1
+/** The blank row over every comment but the first of a stack. */
+const COMMENT_GAP = 1
 
 /**
  * What the window of threads is chosen by: the columns the comment stack is
@@ -123,19 +125,19 @@ function commentRows(comment: Comment, textWidth: number, gutter: number): numbe
 
 /**
  * The rows from a comment's top to the next entry's, for an entry no layout
- * can be read for: a thread's first comment carries the blank row above it,
- * and a shelf's stop is the blank row and the shelf's row. `gutter` is the
- * comment's file's.
+ * can be read for: its own rows and the blank row that parts it from what
+ * follows, as a shelf's stop is the shelf's row and a blank one. `gutter`
+ * is the comment's file's.
  */
 export function estimatedCommentRows(comment: Comment, textWidth: number, gutter: number): number {
   if (comment.shelf) return 1 + FOLDED_THREAD_ROWS
-  return (comment.inReplyTo ? 0 : 1) + commentRows(comment, textWidth, gutter)
+  return COMMENT_GAP + commentRows(comment, textWidth, gutter)
 }
 
 /** A thread's own rows, without what leads it: its one row while folded, every comment while open. */
 export function estimatedThreadRows(comments: readonly Comment[], folded: boolean, textWidth: number, gutter: number): number {
   if (folded) return FOLDED_THREAD_ROWS
-  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth, gutter), 0)
+  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth, gutter), (comments.length - 1) * COMMENT_GAP)
 }
 
 /** What is drawn above a thread: its file's header where it starts the file's group, and the blank rows. */

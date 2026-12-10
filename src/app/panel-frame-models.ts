@@ -19,12 +19,13 @@ import { promptOpenIn } from "./open-prompt"
 import type { Frame } from "./frame"
 
 /** What the thread panel is handed for `frame`, or null while it is closed. */
-export function threadPanelFrameInput({ state, chatOpen, chatExpanded, flashState, width, height, now, mentions, commentDrafts, composerText, composerPickers, visit }: Frame): (ThreadPanelInput & { now: number }) | null {
+export function threadPanelFrameInput({ state, cachedCurrentUser, chatOpen, chatExpanded, flashState, width, height, now, mentions, commentDrafts, composerText, composerPickers, visit }: Frame): (ThreadPanelInput & { now: number }) | null {
   const overlay = state.inlineCommentOverlay
   if (!overlay.open) return null
   const panel = threadPanelGeometry(state, { open: chatOpen, expanded: chatExpanded }, { width, height }, () => composerText)
   return {
     comments: getInlineCommentOverlayComments(state),
+    viewer: cachedCurrentUser,
     scopeFilename: getCommentsPanelScopeFilename(state),
     composeFilename: overlay.filename,
     line: overlay.line,

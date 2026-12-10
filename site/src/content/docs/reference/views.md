@@ -196,8 +196,13 @@ included. A comment says in words only what is unusual about it: `⊘ outdated`,
 has not been published, `edited`. With every file in view the threads are grouped under their
 file's path, which counts the open and the resolved ones.
 
-The panel is grey on purpose. The one thing it accents is the comment you are on; a blue `●`
-before a comment's age marks one that arrived since you last looked.
+The panel is mostly grey, and what has a colour has it for a reason. Each author is named in a
+colour of their own — the same one wherever they appear, and green for you — so you can follow who
+is talking without reading the names. A thread's line is lavender. `⊘ outdated` is peach,
+`◌ local` yellow, the `✓` of resolved threads green. A blue `●` before a comment's age marks one
+that arrived since you last looked, and the comment you are on has the highlight.
+
+One blank row stands over every comment; the line at the left is what starts a new thread.
 
 The panel's header counts the threads still open and the resolved ones. Its last row names the
 keys that fit and ends with `g? more`, which draws the rest.

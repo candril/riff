@@ -1,4 +1,4 @@
-import type { Comment, ReactionSummary } from "../types"
+import type { Comment, ConversationRef, ReactionSummary } from "../types"
 import type { InlineCommentOverlayMode } from "../state"
 import type { EmojiPickerState, MentionPickerState, SymbolPickerState } from "../features/inline-comment-overlay/composer-pickers-state"
 import { colors, theme } from "../theme"
@@ -10,6 +10,8 @@ import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
 import { CARET_WIDTH, lineLabel, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
+import { authorColour } from "./author-colour"
+import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 
@@ -20,6 +22,8 @@ export { displayAuthor } from "./display-author"
 
 export interface ThreadPanelInput {
   comments: Comment[]
+  /** The GitHub user riff runs as, once known: whose comments are named in the viewer's colour. */
+  viewer: string | null
   /** Scope shown in the header — the user's currently selected file,
    *  or null in all-files view (header reads "all files"). */
   scopeFilename: string | null
@@ -111,8 +115,8 @@ export interface FileHeaderModel {
   /** The path's directories, cut from the left where the row is too narrow. */
   dir: string
   name: string
-  /** How many of the file's threads are open and how many resolved. */
-  counts: string
+  /** How many of the file's threads are open and how many resolved, the resolved ones in the colour of done. */
+  counts: Segment[]
 }
 
 /**
@@ -121,17 +125,20 @@ export interface FileHeaderModel {
  * which says only how many it holds. Either is a stop for the highlight.
  */
 export interface ThreadRowModel {
-  /** `✓ 3 resolved` on a shelf's row, whose caret says whether it is open; null on a thread's. */
+  /** `3 resolved` on a shelf's row, drawn after a `✓`, whose caret says whether it is open; null on a thread's. */
   shelf: string | null
   gap: 0 | 1
   caret: string
   caretFg: string
   highlighted: boolean
-  /** A resolved thread, or any thread but the one being written in. */
+  /** Any thread but the one being written in: every colour gives way to one grey. */
   dim: boolean
+  /** A resolved thread: said quietly, but for who started it. */
+  muted: boolean
   /** The thread's line, padded to its file's gutter; empty on a shelf. */
   gutter: string
   author: string
+  authorFg: string
   preview: string | null
   /** `+2` for the replies the fold hides; null without any. */
   replies: string | null
@@ -145,15 +152,23 @@ export interface ThreadRowModel {
  */
 export interface ThreadCommentModel {
   key: string
-  /** The blank row over a thread's first comment. */
+  /** The blank row over the comment: none only over the first of a stack. */
   gap: 0 | 1
+  /**
+   * The comment is a reply: the blank row over it is inside its thread, so
+   * it belongs to the comment's own rows rather than standing over them.
+   */
+  reply: boolean
+  /** The blank row is inside a thread marked whole, and takes its shade. */
+  gapMarked: boolean
   caret: string
   caretFg: string
   /** The thread's line on its first comment, blank on a reply; as wide as the file's gutter either way. */
   gutter: string
   author: string
-  /** What is out of the ordinary about the comment or its thread, in words: outdated, not yet on GitHub, edited. */
-  notes: string
+  authorFg: string
+  /** What is out of the ordinary about the comment or its thread, in words, each in the colour of what it says. */
+  notes: Segment[]
   time: string
   /** It arrived since the reader's last visit (spec 069). */
   unseen: boolean
@@ -186,8 +201,11 @@ export interface ThreadPanelModel {
   threadSizes: number[]
   empty: boolean
   emptyText: string
-  /** `quote` is the last comment of the thread a reply answers, on a row under the label. */
-  composer: { mode: "compose" | "edit"; label: string; quote: string | null } | null
+  /**
+   * `quote` is the last comment of the thread a reply answers, on a row
+   * under the label. Both name an author in that author's colour.
+   */
+  composer: { mode: "compose" | "edit"; label: Segment[]; quote: Segment[] | null } | null
   picker: ThreadPanelPicker
   /** Null while composing: the composer's keys would not fit the panel's width. */
   hints: Hint[] | null
@@ -251,7 +269,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
       ? {
           mode: mode === "edit" ? "edit" : "compose",
           label: composerLabel(input, highlighted),
-          quote: input.replyTarget && mode === "compose" ? replyQuote(input.replyTarget.last) : null,
+          quote: input.replyTarget && mode === "compose" ? replyQuote(input.replyTarget.last, input.viewer) : null,
         }
       : null,
     picker: isComposing ? fitPicker(threadPanelPicker(input), input.pickerRoom) : null,
@@ -282,18 +300,32 @@ function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLe
   const ofFile = threads.filter((thread) => thread.filename === filename)
   // The conversation is on no file (spec 119), and its entries are not threads to resolve.
   if (filename === "") {
-    return { gap: lead.fileGap, dir: "", name: "PR conversation", counts: String(ofFile.length) }
+    return { gap: lead.fileGap, dir: "", name: "PR conversation", counts: [{ text: String(ofFile.length), fg: COUNT_FG }] }
   }
   const resolved = ofFile.filter((thread) => thread.resolved).length
   const open = ofFile.length - resolved
-  const counts = [open > 0 ? `${open} open` : null, resolved > 0 ? `${resolved} ✓` : null].filter(Boolean).join(" · ")
+  const counts: Segment[] = [
+    ...(open > 0 ? [{ text: `${open} open`, fg: COUNT_FG }] : []),
+    ...(open > 0 && resolved > 0 ? [{ text: " · ", fg: theme.overlay0 }] : []),
+    ...(resolved > 0 ? [{ text: `${resolved} ✓`, fg: DONE_FG }] : []),
+  ]
   const name = basename(filename)
   return {
     gap: lead.fileGap,
-    dir: fitDir(filename.slice(0, filename.length - name.length), textWidth - Bun.stringWidth(name) - Bun.stringWidth(counts) - 2),
+    dir: fitDir(filename.slice(0, filename.length - name.length), textWidth - Bun.stringWidth(name) - Bun.stringWidth(textOf(counts)) - 2),
     name,
     counts,
   }
+}
+
+/** What a file's header counts as still open: a step under the file's name, a step over the age of a comment. */
+const COUNT_FG = theme.subtext0
+/** Resolved, approved: done. */
+const DONE_FG = theme.green
+
+/** What a run of segments reads as. */
+export function textOf(segments: readonly Segment[]): string {
+  return segments.map((segment) => segment.text).join("")
 }
 
 /** The directories of a path in `room` columns: what does not fit is cut from the left, since the near ones say most. */
@@ -353,15 +385,17 @@ function shelfModel(
     key: shelf.stop.id,
     file: lead.file,
     row: {
-      shelf: `✓ ${shelf.threads.length} resolved`,
+      shelf: `${shelf.threads.length} resolved`,
       gap: lead.gap,
       // The caret's cells say the fold; the row's shade says the highlight.
       caret: flashLabel !== undefined ? flashLabelCell(flashLabel) : shelf.open ? "▾ " : "▸ ",
       caretFg: caretFg(flashLabel, highlighted),
       highlighted,
-      dim: true,
+      dim: writingIn(input) !== null,
+      muted: true,
       gutter: "",
       author: "",
+      authorFg: theme.overlay0,
       preview: null,
       replies: null,
       unseen: shelf.threads.some((thread) => thread.comments.some((comment) => input.unseenIds.has(comment.id))),
@@ -389,7 +423,9 @@ function threadModel(
       row: null,
       comments: thread.comments.map((comment, i) =>
         commentModel(comment, input, {
-          gap: i === 0 ? lead.gap : 0,
+          gap: i === 0 ? lead.gap : 1,
+          reply: i > 0,
+          gapMarked: replying && i > 0,
           gutter: i === 0 ? gutter : "".padEnd(lead.gutter),
           // A reply goes to the thread, whichever of its comments `r` was pressed on, so the whole thread is marked.
           highlighted: replying || comment.id === (written && input.mode === "edit" ? input.editingId : highlightedId),
@@ -422,9 +458,11 @@ function threadModel(
       caret: caretContent(flashLabel, highlighted),
       caretFg: caretFg(flashLabel, highlighted),
       highlighted,
-      dim: dim || thread.resolved,
+      dim,
+      muted: thread.resolved,
       gutter,
       author,
+      authorFg: authorColour(root.author, input.viewer),
       preview: fitText(previewOf(root), lead.textWidth - taken),
       replies,
       unseen,
@@ -444,19 +482,29 @@ function authorName(comment: Comment): string {
  * resolved or outdated (said once, on the thread's first comment), that
  * GitHub does not have it yet, that it is edited or being edited.
  */
-function notesOn(comment: Comment, thread: Thread, editing: boolean): string {
+function notesOn(comment: Comment, thread: Thread, editing: boolean): Segment[] {
   const first = comment.id === thread.comments[0]!.id
-  const review = comment.conversation?.kind === "review" ? conversationLabel(comment.conversation) : null
-  return [
-    review,
-    first && thread.resolved ? "✓ resolved" : null,
-    first && thread.outdated ? "⊘ outdated" : null,
-    comment.status === "synced" ? null : `◌ ${comment.status}`,
-    comment.localEdit !== undefined ? "edited" : null,
-    editing ? "editing" : null,
+  const quiet = theme.overlay1
+  const notes: Segment[][] = [
+    comment.conversation?.kind === "review" ? [{ text: conversationLabel(comment.conversation), fg: REVIEW_FG[comment.conversation.state] }] : [],
+    first && thread.resolved ? [{ text: "✓", fg: DONE_FG }, { text: " resolved", fg: quiet }] : [],
+    // Outdated asks for care, as a file changed since it was viewed does, in the same peach.
+    first && thread.outdated ? [{ text: "⊘ outdated", fg: theme.peach }] : [],
+    // Not on GitHub yet: pending, in the colour riff says pending in.
+    comment.status === "synced" ? [] : [{ text: `◌ ${comment.status}`, fg: theme.yellow }],
+    comment.localEdit !== undefined ? [{ text: "edited", fg: quiet }] : [],
+    editing ? [{ text: "editing", fg: quiet }] : [],
   ]
-    .filter((note) => note !== null)
-    .join("  ")
+  // Two spaces part one note from the next, and the first from the author.
+  return notes.filter((note) => note.length > 0).flatMap((note) => [{ text: "  ", fg: quiet }, ...note])
+}
+
+/** A review's verdict: approval is done, a request for changes is the one thing here that is red. */
+const REVIEW_FG: Record<Extract<ConversationRef, { kind: "review" }>["state"], string> = {
+  APPROVED: DONE_FG,
+  CHANGES_REQUESTED: theme.red,
+  COMMENTED: theme.overlay1,
+  DISMISSED: theme.overlay1,
 }
 
 function commentModel(
@@ -464,6 +512,8 @@ function commentModel(
   input: ThreadPanelInput & { now: number },
   row: {
     gap: 0 | 1
+    reply: boolean
+    gapMarked: boolean
     gutter: string
     highlighted: boolean
     /** Whether the row carries the caret, where that is not simply the highlighted one: a thread marked whole has it once. */
@@ -478,10 +528,13 @@ function commentModel(
   return {
     key: comment.id,
     gap: row.gap,
+    reply: row.reply,
+    gapMarked: row.gapMarked,
     caret: caretContent(label, caret),
     caretFg: caretFg(label, caret),
     gutter: row.gutter,
     author: authorName(comment),
+    authorFg: authorColour(comment.author, input.viewer),
     notes: notesOn(comment, row.thread, comment.id === input.editingId),
     time: formatTimeAgo(comment.createdAt, input.now),
     unseen: input.unseenIds.has(comment.id),
@@ -499,23 +552,29 @@ function commentModel(
   }
 }
 
-function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined): string {
+/** The colour the composer says what it is writing in. */
+const LABEL_FG = theme.blue
+
+function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined): Segment[] {
   const { mode, note, replyTarget, line, composeFilename } = input
-  if (input.conversation) return mode === "edit" ? "Editing PR comment" : "Reply to the conversation"
+  const plain = (text: string): Segment[] => [{ text, fg: LABEL_FG }]
+  if (input.conversation) return plain(mode === "edit" ? "Editing PR comment" : "Reply to the conversation")
   const composeFile = basename(composeFilename)
   const onALineWithAThread =
     highlighted !== undefined && highlighted.line === line && highlighted.filename === composeFilename
+  if (mode === "edit") return plain("Editing comment")
   // A note says so before anything is typed. Finding out at publish time
   // that a comment can never be published is finding out too late.
-  return mode === "edit"
-    ? "Editing comment"
-    : note
-      ? `Note @ ${composeFile}:${line} — local only, never published`
-      : replyTarget
-        ? `↳ ${threadOwner(replyTarget.root)} thread · ${basename(replyTarget.root.filename)}${lineLabel(replyTarget.root)}`
-        : onALineWithAThread
-          ? `New thread @ ${composeFile}:${line}`
-          : `New comment @ ${composeFile}:${line}`
+  if (note) return plain(`Note @ ${composeFile}:${line} — local only, never published`)
+  if (replyTarget) {
+    // Whose thread it is in that author's colour: the same one their comments in the thread above are named in.
+    return [
+      { text: "↳ ", fg: LABEL_FG },
+      { text: threadOwner(replyTarget.root), fg: authorColour(replyTarget.root.author, input.viewer) },
+      { text: ` thread · ${basename(replyTarget.root.filename)}${lineLabel(replyTarget.root)}`, fg: LABEL_FG },
+    ]
+  }
+  return plain(onALineWithAThread ? `New thread @ ${composeFile}:${line}` : `New comment @ ${composeFile}:${line}`)
 }
 
 /** Whose thread a reply answers, by who started it: `alice's`, or `your` for one written here. */
@@ -525,8 +584,12 @@ function threadOwner(root: Comment): string {
 }
 
 /** The comment a reply follows, as one line: who, and the first thing they said. */
-function replyQuote(last: Comment): string {
-  return `> ${authorName(last)}: ${previewOf(last)}`
+function replyQuote(last: Comment, viewer: string | null): Segment[] {
+  return [
+    { text: "> ", fg: theme.overlay1 },
+    { text: authorName(last), fg: authorColour(last.author, viewer) },
+    { text: `: ${previewOf(last)}`, fg: theme.overlay1 },
+  ]
 }
 
 export function formatTimeAgo(isoDate: string, now: number): string {

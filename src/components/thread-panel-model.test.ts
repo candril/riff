@@ -3,6 +3,7 @@ import {
   caretContent,
   displayAuthor,
   formatTimeAgo,
+  textOf,
   threadPanelModel,
   visibleOverlayCommentIds,
   type ThreadPanelInput,
@@ -11,6 +12,7 @@ import { emptyPickerMessage } from "./thread-panel-picker"
 import { threadTextWidth } from "./thread-rows-estimate"
 import { colors, theme } from "../theme"
 import type { Comment } from "../types"
+import { authorColour } from "./author-colour"
 import { shelfId } from "../utils/threads"
 
 const NOW = Date.parse("2026-10-21T12:00:00Z")
@@ -40,6 +42,7 @@ function model(input: Partial<ThreadPanelInput> = {}) {
     composeFilename: "src/greet.ts",
     line: 3,
     replyTarget: null,
+    viewer: null,
     note: false,
     mode: "view",
     appMode: "local",
@@ -124,6 +127,9 @@ describe("the thread panel's window", () => {
   })
 })
 
+/** What a comment's notes read as, without the space that parts them from its author. */
+const said = (notes: Parameters<typeof textOf>[0]) => textOf(notes).trimStart()
+
 /** The blank rows over an item: over its one row, or over its first comment. */
 const gapOf = (thread: ReturnType<typeof model>["threads"][number]) => thread.row?.gap ?? thread.comments[0]!.gap
 
@@ -131,13 +137,13 @@ describe("the thread panel's threads", () => {
   const replies = [comment("r1", 3), comment("r2", 3, { inReplyTo: "r1", author: "bob" })]
   const resolved = replies.map((c) => ({ ...c, isThreadResolved: c.id === "r1" }))
 
-  test("an open thread is its comments and no row of its own: the first says the line in the gutter, a reply starts in the same column", () => {
+  test("an open thread is its comments and no row of its own: the first says the line in the gutter, a reply starts in the same column under a blank row", () => {
     const m = model({ comments: replies })
     const [thread] = m.threads
     expect(thread).toMatchObject({ file: null, row: null })
     expect(thread!.comments.map((c) => [c.key, c.gap, c.gutter, c.author, c.bodyIndent])).toEqual([
       ["r1", 0, ":3  ", "alice", 6],
-      ["r2", 0, "    ", "bob", 6],
+      ["r2", 1, "    ", "bob", 6],
     ])
     expect(m.threadSizes).toEqual([2])
   })
@@ -162,7 +168,7 @@ describe("the thread panel's threads", () => {
     const closed = model({ comments })
     expect(closed.threads.map((thread) => thread.key)).toEqual(["x1", SHELF])
     expect(closed.threads[1]!.row).toMatchObject({
-      shelf: "✓ 2 resolved",
+      shelf: "2 resolved",
       caret: "▸ ",
       caretFg: theme.overlay0,
       highlighted: false,
@@ -224,20 +230,59 @@ describe("the thread panel's threads", () => {
   test("says what is out of the ordinary in words, and nothing of an ordinary comment", () => {
     const notes = (fields: Partial<Comment>, input: Partial<ThreadPanelInput> = {}) =>
       byKey(model({ comments: [comment("n1", 1, fields)], ...input }), "n1").comments[0]!.notes
-    expect(notes({})).toBe("")
-    expect(notes({ outdated: true })).toBe("⊘ outdated")
-    expect(notes({ status: "local" })).toBe("◌ local")
-    expect(notes({ status: "pending" })).toBe("◌ pending")
-    expect(notes({ localEdit: "new body" })).toBe("edited")
-    expect(notes({}, { mode: "edit", editingId: "n1" })).toBe("editing")
-    expect(notes({ outdated: true, status: "local", localEdit: "new body" })).toBe("⊘ outdated  ◌ local  edited")
+    expect(notes({})).toEqual([])
+    expect(said(notes({ outdated: true }))).toBe("⊘ outdated")
+    expect(said(notes({ status: "local" }))).toBe("◌ local")
+    expect(said(notes({ status: "pending" }))).toBe("◌ pending")
+    expect(said(notes({ localEdit: "new body" }))).toBe("edited")
+    expect(said(notes({}, { mode: "edit", editingId: "n1" }))).toBe("editing")
+    // Two spaces part each from the one before, and the first from the author.
+    expect(textOf(notes({ outdated: true, status: "local", localEdit: "new body" }))).toBe("  ⊘ outdated  ◌ local  edited")
     const opened = { openShelves: SHELF_OPEN, expandedThreadIds: new Set(["n1"]) }
-    expect(notes({ isThreadResolved: true }, opened)).toBe("✓ resolved")
+    expect(said(notes({ isThreadResolved: true }, opened))).toBe("✓ resolved")
+  })
+
+  test("colours each note by what it says: outdated peach, not yet on GitHub yellow, done green, the rest quiet", () => {
+    const colours = (fields: Partial<Comment>, input: Partial<ThreadPanelInput> = {}) =>
+      byKey(model({ comments: [comment("n1", 1, fields)], ...input }), "n1")
+        .comments[0]!.notes.filter((note) => note.text.trim() !== "")
+        .map((note) => [note.text, note.fg])
+    expect(colours({ outdated: true })).toEqual([["⊘ outdated", theme.peach]])
+    expect(colours({ status: "local" })).toEqual([["◌ local", theme.yellow]])
+    expect(colours({ status: "pending" })).toEqual([["◌ pending", theme.yellow]])
+    expect(colours({ localEdit: "new body" }, { mode: "edit", editingId: "n1" })).toEqual([
+      ["edited", theme.overlay1],
+      ["editing", theme.overlay1],
+    ])
+    const opened = { openShelves: SHELF_OPEN, expandedThreadIds: new Set(["n1"]) }
+    expect(colours({ isThreadResolved: true }, opened)).toEqual([["✓", theme.green], [" resolved", theme.overlay1]])
+  })
+
+  test("names each author in their own colour, the same in every row, and the viewer in green", () => {
+    const comments = [
+      comment("a1", 1),
+      comment("a2", 1, { inReplyTo: "a1", author: "bob" }),
+      comment("a3", 1, { inReplyTo: "a1", author: "@you" }),
+      comment("b1", 5, { author: "bob", isThreadResolved: true }),
+      comment("c1", 9, { author: "carol" }),
+    ]
+    const m = model({ comments, openShelves: SHELF_OPEN, expandedThreadIds: new Set(["c1"]) })
+    expect(byKey(m, "a1").comments.map((c) => c.authorFg)).toEqual([
+      authorColour("alice", null),
+      authorColour("bob", null),
+      theme.green,
+    ])
+    // A resolved thread's row and a folded one name their author as the open comments do.
+    expect(byKey(m, "b1").row).toMatchObject({ authorFg: authorColour("bob", null), muted: true, dim: false })
+    expect(byKey(m, "c1").row).toMatchObject({ authorFg: authorColour("carol", null), muted: false })
+    // Once riff knows who is reading, their own login is theirs wherever it stands.
+    const mine = model({ comments, viewer: "bob" })
+    expect(byKey(mine, "a1").comments.map((c) => c.authorFg)).toEqual([authorColour("alice", null), theme.green, theme.green])
   })
 
   test("says a thread's state once, on its first comment", () => {
     const outdated = [comment("o1", 7, { outdated: true }), comment("o2", 7, { inReplyTo: "o1", status: "local" })]
-    expect(model({ comments: outdated }).threads[0]!.comments.map((c) => c.notes)).toEqual(["⊘ outdated", "◌ local"])
+    expect(model({ comments: outdated }).threads[0]!.comments.map((c) => said(c.notes))).toEqual(["⊘ outdated", "◌ local"])
   })
 
   test("times each comment and marks the ones that are unseen", () => {
@@ -246,11 +291,11 @@ describe("the thread panel's threads", () => {
     expect(rows.map((c) => [c.time, c.unseen])).toEqual([["3d", false], ["2h", true]])
   })
 
-  test("only a resolved thread's row is dim while the panel is read", () => {
-    const dim = (comments: Comment[], expanded: string[] = []) =>
-      byKey(model({ comments, expandedThreadIds: new Set(expanded), openShelves: SHELF_OPEN }), "r1").row!.dim
-    expect(dim(resolved)).toBe(true)
-    expect(dim(replies, ["r1"])).toBe(false)
+  test("only a resolved thread's row is muted, and nothing is dim while the panel is read", () => {
+    const row = (comments: Comment[], expanded: string[] = []) =>
+      byKey(model({ comments, expandedThreadIds: new Set(expanded), openShelves: SHELF_OPEN }), "r1").row!
+    expect(row(resolved)).toMatchObject({ muted: true, dim: false })
+    expect(row(replies, ["r1"])).toMatchObject({ muted: false, dim: false })
     expect(byKey(model({ comments: resolved, expandedThreadIds: new Set(["r1"]), openShelves: SHELF_OPEN }), "r1").comments[0]!.dim).toBe(false)
   })
 
@@ -285,15 +330,25 @@ describe("the thread panel's threads", () => {
     ]
     const m = model({ comments, scopeFilename: null })
     expect(m.threads.map((thread) => thread.file)).toEqual([
-      { gap: 0, dir: "src/", name: "greet.ts", counts: "1 open · 1 ✓" },
+      {
+        gap: 0,
+        dir: "src/",
+        name: "greet.ts",
+        // What is still open a step under the name, what is done in green.
+        counts: [
+          { text: "1 open", fg: theme.subtext0 },
+          { text: " · ", fg: theme.overlay0 },
+          { text: "1 ✓", fg: theme.green },
+        ],
+      },
       null,
-      { gap: 2, dir: "src/util/", name: "format.ts", counts: "1 open" },
+      { gap: 2, dir: "src/util/", name: "format.ts", counts: [{ text: "1 open", fg: theme.subtext0 }] },
     ])
     expect(m.threads.map(gapOf)).toEqual([1, 1, 1])
     expect(m.threadSizes).toEqual([2, 1, 2])
     // The shelf of a file with nothing open sits under the header as a thread would.
     const settled = model({ comments: comments.slice(1, 2), scopeFilename: null }).threads[0]!
-    expect(settled).toMatchObject({ key: SHELF, file: { counts: "1 ✓" }, row: { gap: 1 } })
+    expect(settled).toMatchObject({ key: SHELF, file: { counts: [{ text: "1 ✓", fg: theme.green }] }, row: { gap: 1 } })
   })
 
   test("cuts a file header's directories from the left where the row is too narrow", () => {
@@ -419,14 +474,18 @@ describe("the thread panel's empty text", () => {
 
 describe("the thread panel's composer", () => {
   const onLine3 = [comment("a1", 3)]
-  const label = (input: Partial<ThreadPanelInput>) => model({ comments: onLine3, mode: "compose", ...input }).composer?.label
+  const label = (input: Partial<ThreadPanelInput>) => textOf(model({ comments: onLine3, mode: "compose", ...input }).composer!.label)
 
   test("is absent outside compose and edit", () => {
     expect(model().composer).toBeNull()
   })
 
   test("labels what is written and where", () => {
-    expect(model({ mode: "edit" }).composer).toEqual({ mode: "edit", label: "Editing comment", quote: null })
+    expect(model({ mode: "edit" }).composer).toEqual({
+      mode: "edit",
+      label: [{ text: "Editing comment", fg: theme.blue }],
+      quote: null,
+    })
     expect(label({ note: true })).toBe("Note @ greet.ts:3 — local only, never published")
     expect(label({})).toBe("New thread @ greet.ts:3")
     expect(label({ line: 4 })).toBe("New comment @ greet.ts:4")
@@ -452,22 +511,39 @@ describe("the thread panel while a reply is written", () => {
     })
 
   test("the composer names the thread by who started it and where, and quotes the comment the reply follows", () => {
-    expect(replying().composer).toEqual({
-      mode: "compose",
-      label: "↳ alice's thread · greet.ts:8-10",
-      quote: "> bob: Done in the next push.",
-    })
+    const composer = replying().composer!
+    expect(textOf(composer.label)).toBe("↳ alice's thread · greet.ts:8-10")
+    expect(textOf(composer.quote!)).toBe("> bob: Done in the next push.")
     expect(replying().header.right).toBe("Replying")
   })
 
-  test("a thread written here is the reader's own", () => {
+  test("the composer names each author in the colour the thread above names them in", () => {
+    const composer = replying().composer!
+    expect(composer.label).toEqual([
+      { text: "↳ ", fg: theme.blue },
+      { text: "alice's", fg: authorColour("alice", null) },
+      { text: " thread · greet.ts:8-10", fg: theme.blue },
+    ])
+    expect(composer.quote).toEqual([
+      { text: "> ", fg: theme.overlay1 },
+      { text: "bob", fg: authorColour("bob", null) },
+      { text: ": Done in the next push.", fg: theme.overlay1 },
+    ])
+    const m = replying()
+    expect(byKey(m, "t1").comments.map((c) => c.authorFg)).toEqual([composer.label[1]!.fg, composer.quote![1]!.fg])
+  })
+
+  test("a thread written here is the reader's own, in the viewer's green", () => {
     const mine = { ...thread[0]!, author: "@you" }
-    expect(replying({ replyTarget: { root: mine, last: mine } }).composer).toMatchObject({
-      label: "↳ your thread · greet.ts:8-10",
-      quote: "> you: body of t1",
-    })
+    const composer = replying({ replyTarget: { root: mine, last: mine } }).composer!
+    expect(textOf(composer.label)).toBe("↳ your thread · greet.ts:8-10")
+    expect(textOf(composer.quote!)).toBe("> you: body of t1")
+    expect([composer.label[1], composer.quote![1]]).toEqual([
+      { text: "your", fg: theme.green },
+      { text: "you", fg: theme.green },
+    ])
     const unsigned = { ...thread[0]!, author: undefined }
-    expect(replying({ replyTarget: { root: unsigned, last: unsigned } }).composer!.label).toBe("↳ your thread · greet.ts:8-10")
+    expect(textOf(replying({ replyTarget: { root: unsigned, last: unsigned } }).composer!.label)).toBe("↳ your thread · greet.ts:8-10")
   })
 
   test("the thread is what is marked, every comment of it, with the caret once on its first", () => {
@@ -505,7 +581,7 @@ describe("the thread panel while a reply is written", () => {
 
   test("an edit keeps its comment highlighted in its thread, and dims the others", () => {
     const m = replying({ mode: "edit", replyTarget: null, editingId: "t2" })
-    expect(byKey(m, "t1").comments.map((c) => [c.key, c.highlighted, c.notes, c.dim])).toEqual([
+    expect(byKey(m, "t1").comments.map((c) => [c.key, c.highlighted, said(c.notes), c.dim])).toEqual([
       ["t1", false, "", false],
       ["t2", true, "editing", false],
     ])
@@ -513,10 +589,10 @@ describe("the thread panel while a reply is written", () => {
     expect(m.composer!.quote).toBeNull()
   })
 
-  test("nothing is dimmed while reading but the shelf", () => {
+  test("nothing is dimmed while reading: the shelf is only muted", () => {
     const m = replying({ mode: "view", replyTarget: null })
     expect(m.threads.flatMap((t) => t.comments.map((c) => c.dim))).toEqual([false, false, false])
-    expect(byKey(m, SHELF).row!.dim).toBe(true)
+    expect(byKey(m, SHELF).row).toMatchObject({ dim: false, muted: true })
   })
 
   test("writing moves nothing: every item keeps its rows and the blank rows over it, whatever is written and wherever the highlight is", () => {
@@ -739,18 +815,29 @@ describe("the PR's conversation in the panel", () => {
   test("each entry is a comment under a header of its own, on no line", () => {
     const threads = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads
     // An entry is on no line, so its group has no gutter; a review says its verdict beside its author.
-    expect(threads.map((t) => [t.comments[0]!.gutter, t.comments[0]!.notes])).toEqual([
+    expect(threads.map((t) => [t.comments[0]!.gutter, said(t.comments[0]!.notes)])).toEqual([
       ["", ""],
       ["", "review · approved"],
       [":3  ", ""],
     ])
     expect(threads.map((t) => t.file?.name ?? null)).toEqual(["PR conversation", null, "greet.ts"])
-    expect(threads[0]!.file!.counts).toBe("2")
+    expect(textOf(threads[0]!.file!.counts)).toBe("2")
+  })
+
+  test("a review's verdict has its colour: approval green, a request for changes red, the rest quiet", () => {
+    const verdict = (state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED") => {
+      const entry = comment("review-R", 0, { filename: "", conversation: { kind: "review", reviewId: 2, state } })
+      return unscoped({ comments: [entry] }).threads[0]!.comments[0]!.notes.at(-1)
+    }
+    expect(verdict("APPROVED")).toEqual({ text: "review · approved", fg: theme.green })
+    expect(verdict("CHANGES_REQUESTED")).toEqual({ text: "review · changes requested", fg: theme.red })
+    expect(verdict("COMMENTED")).toEqual({ text: "review · commented", fg: theme.overlay1 })
+    expect(verdict("DISMISSED")).toEqual({ text: "review · dismissed", fg: theme.overlay1 })
   })
 
   test("the composer says it writes to the conversation", () => {
-    expect(unscoped({ comments: [prComment], mode: "compose", conversation: true }).composer?.label).toBe("Reply to the conversation")
-    expect(unscoped({ comments: [prComment], mode: "edit", conversation: true }).composer?.label).toBe("Editing PR comment")
+    expect(unscoped({ comments: [prComment], mode: "compose", conversation: true }).composer!.label[0]!.text).toBe("Reply to the conversation")
+    expect(unscoped({ comments: [prComment], mode: "edit", conversation: true }).composer!.label[0]!.text).toBe("Editing PR comment")
   })
 
   test("its hints leave out what needs code, a thread or a local comment", () => {

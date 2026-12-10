@@ -73,6 +73,7 @@ function panel(renderer: CliRenderer, width: number) {
     composeFilename: "greet.ts",
     line: 0,
     replyTarget: null,
+    viewer: null,
     note: false,
     mode: "view",
     appMode: "local",
