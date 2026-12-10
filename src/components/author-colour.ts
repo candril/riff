@@ -44,7 +44,12 @@ function hash(text: string): number {
  * name beside it still tells them apart.
  */
 export function authorColour(author: string | undefined, viewer: string | null): string {
+  if (isViewer(author, viewer)) return VIEWER_COLOUR
+  return AUTHOR_PALETTE[hash(normalised(author ?? "")) % AUTHOR_PALETTE.length]!
+}
+
+/** Whether a comment is the viewer's: written here (`@you`, or no author), or under their own login. */
+export function isViewer(author: string | undefined, viewer: string | null): boolean {
   const login = normalised(author ?? "")
-  if (login === "" || login === "you" || (viewer !== null && login === normalised(viewer))) return VIEWER_COLOUR
-  return AUTHOR_PALETTE[hash(login) % AUTHOR_PALETTE.length]!
+  return login === "" || login === "you" || (viewer !== null && viewer !== "" && login === normalised(viewer))
 }

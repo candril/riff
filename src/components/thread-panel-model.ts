@@ -10,7 +10,7 @@ import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
 import { CARET_WIDTH, lineLabel, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
-import { authorColour } from "./author-colour"
+import { authorColour, isViewer } from "./author-colour"
 import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
@@ -438,7 +438,7 @@ function threadModel(
   }
   const highlighted = replying || root.id === highlightedId
   const flashLabel = input.flashLabels.get(root.id)
-  const author = authorName(root)
+  const author = authorName(root, input.viewer)
   const replies = thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
   // The row's cells around the preview: the caret, the gutter, who, and at the right edge how many and the unseen mark.
@@ -472,8 +472,9 @@ function threadModel(
 }
 
 /** Who wrote a comment, as the panel says it: the login bare, and `you` for one written here. */
-function authorName(comment: Comment): string {
-  return (comment.author || "you").replace(/^@/, "")
+/** The viewer's comments are `you` whether written here or synced under their login, so one person reads as one. */
+function authorName(comment: Comment, viewer: string | null): string {
+  return isViewer(comment.author, viewer) ? "you" : (comment.author ?? "").replace(/^@/, "")
 }
 
 /**
@@ -533,7 +534,7 @@ function commentModel(
     caret: caretContent(label, caret),
     caretFg: caretFg(label, caret),
     gutter: row.gutter,
-    author: authorName(comment),
+    author: authorName(comment, input.viewer),
     authorFg: authorColour(comment.author, input.viewer),
     notes: notesOn(comment, row.thread, comment.id === input.editingId),
     time: formatTimeAgo(comment.createdAt, input.now),
@@ -570,7 +571,7 @@ function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined
     // Whose thread it is in that author's colour: the same one their comments in the thread above are named in.
     return [
       { text: "↳ ", fg: LABEL_FG },
-      { text: threadOwner(replyTarget.root), fg: authorColour(replyTarget.root.author, input.viewer) },
+      { text: threadOwner(replyTarget.root, input.viewer), fg: authorColour(replyTarget.root.author, input.viewer) },
       { text: ` thread · ${basename(replyTarget.root.filename)}${lineLabel(replyTarget.root)}`, fg: LABEL_FG },
     ]
   }
@@ -578,16 +579,15 @@ function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined
 }
 
 /** Whose thread a reply answers, by who started it: `alice's`, or `your` for one written here. */
-function threadOwner(root: Comment): string {
-  const author = root.author ?? ""
-  return author === "" || author === "@you" ? "your" : `${author.replace(/^@/, "")}'s`
+function threadOwner(root: Comment, viewer: string | null): string {
+  return isViewer(root.author, viewer) ? "your" : `${authorName(root, viewer)}'s`
 }
 
 /** The comment a reply follows, as one line: who, and the first thing they said. */
 function replyQuote(last: Comment, viewer: string | null): Segment[] {
   return [
     { text: "> ", fg: theme.overlay1 },
-    { text: authorName(last), fg: authorColour(last.author, viewer) },
+    { text: authorName(last, viewer), fg: authorColour(last.author, viewer) },
     { text: `: ${previewOf(last)}`, fg: theme.overlay1 },
   ]
 }

@@ -278,6 +278,8 @@ describe("the thread panel's threads", () => {
     // Once riff knows who is reading, their own login is theirs wherever it stands.
     const mine = model({ comments, viewer: "bob" })
     expect(byKey(mine, "a1").comments.map((c) => c.authorFg)).toEqual([authorColour("alice", null), theme.green, theme.green])
+    // …and named as one person, whether the comment was synced under their login or written here.
+    expect(byKey(mine, "a1").comments.map((c) => c.author)).toEqual(["alice", "you", "you"])
   })
 
   test("says a thread's state once, on its first comment", () => {

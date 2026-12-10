@@ -9,6 +9,7 @@ import { fetchBehindBy, fetchIssueComment, fetchRunJobs, fetchStackInfo, getPrCh
 import { updateIssueComment } from "./providers/github/mutations"
 import { createPreviewDeploys } from "./features/preview-deploys"
 import { getPendingReview } from "./providers/github/review"
+import { getCurrentUser } from "./providers/github/exec"
 import { fetchCommitDiff, fetchCommitRangeDiff } from "./providers/github/diff"
 import { getCommitParentSha } from "./providers/github/content"
 import {
@@ -1634,6 +1635,16 @@ export async function createApp(options: AppOptions = {}) {
 
   if (mode === "pr" && prInfo) {
     void loadPendingReview(pendingReviewLoad, prInfo)
+  }
+
+  // The thread panel names and colours the viewer's own comments as `you`,
+  // which it can only tell once it knows their login.
+  if (mode === "pr" && cachedCurrentUser === null) {
+    void getCurrentUser().then((login) => {
+      if (cachedCurrentUser !== null) return
+      cachedCurrentUser = login
+      render()
+    })
   }
 
   // Fetch the repo's @mention pool in the background (spec 046). Silent and
