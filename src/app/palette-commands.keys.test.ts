@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test"
 import { jumpScenario, KEY, type JumpScenario } from "../testing/jump-scenarios"
 import { executeAction, type ActionHandlers } from "../features/action-menu/execute"
 import { paletteCommandRunner } from "./palette-commands"
-import { fgAt, ints } from "../testing/frame"
-import { colors } from "../theme"
+import { bgAt, fgAt, ints } from "../testing/frame"
+import { colors, theme } from "../theme"
 import { openInlineCommentOverlay } from "../state"
 
 const scenarios: JumpScenario[] = []
@@ -67,11 +67,11 @@ async function choose(opened: JumpScenario, query: string) {
 /** The diff without riff's header row, whose clock may tick between two apps. */
 const body = (frame: string) => frame.split("\n").slice(1).join("\n")
 
-/** The colour of a row's name in the tree: an unfocused tree names the file the cursor is in in the primary colour. */
-function treeNameFg(opened: JumpScenario, name: string) {
+/** The shade behind a row's name in the tree: the file the cursor is in sits on surface0, focused or not. */
+function treeNameBg(opened: JumpScenario, name: string) {
   const rows = opened.mounted.setup.captureCharFrame().split("\n")
   const y = rows.findIndex((row) => row.includes(` ${name}`))
-  return fgAt(opened.mounted.setup.captureSpans(), rows[y]!.indexOf(` ${name}`) + 1, y)
+  return bgAt(opened.mounted.setup.captureSpans(), rows[y]!.indexOf(` ${name}`) + 1, y)
 }
 
 test("Next File moves the diff to the second file, as ]f does", async () => {
@@ -81,11 +81,11 @@ test("Next File moves the diff to the second file, as ]f does", async () => {
 
   const opened = await paletteApp()
   await opened.mounted.frame()
-  expect(treeNameFg(opened, "beta.ts")).not.toEqual(ints(colors.primary))
+  expect(treeNameBg(opened, "beta.ts")).not.toEqual(ints(theme.surface0))
   const drawn = await choose(opened, "next file")
   expect(opened.where()).toEqual(typed.where())
   expect(opened.where().file).toBe("src/beta.ts")
-  expect(treeNameFg(opened, "beta.ts")).toEqual(ints(colors.primary))
+  expect(treeNameBg(opened, "beta.ts")).toEqual(ints(theme.surface0))
   expect(body(drawn)).toBe(body(byKey))
 })
 
@@ -99,7 +99,7 @@ test("Jump Back after ]f walks back to the first file, and leaves the jumplist a
   expect(opened.where().file).toBe("src/beta.ts")
   const drawn = await choose(opened, "jump back")
   expect(opened.where().file).toBe("src/alpha.ts")
-  expect(treeNameFg(opened, "alpha.ts")).toEqual(ints(colors.primary))
+  expect(treeNameBg(opened, "alpha.ts")).toEqual(ints(theme.surface0))
   expect(opened.where()).toEqual(typed.where())
   expect(opened.list()).toEqual(typed.list())
   expect(body(drawn)).toBe(body(byKey))
@@ -172,6 +172,6 @@ test("Focus Content out of a tree selection drops it, so the tree goes on follow
   opened.press("]", "f")
   await opened.mounted.frame()
   expect(opened.where().file).toBe("src/beta.ts")
-  expect(treeNameFg(opened, "beta.ts")).toEqual(ints(colors.primary))
-  expect(treeNameFg(opened, "alpha.ts")).not.toEqual(ints(colors.primary))
+  expect(treeNameBg(opened, "beta.ts")).toEqual(ints(theme.surface0))
+  expect(treeNameBg(opened, "alpha.ts")).not.toEqual(ints(theme.surface0))
 })

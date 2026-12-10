@@ -490,7 +490,6 @@ export async function createApp(options: AppOptions = {}) {
       files: state.files,
       fileTree: state.fileTree,
       highlightIndex: state.treeHighlightIndex,
-      selectedFileIndex: state.selectedFileIndex,
       focused: state.focusedPanel === "tree",
       fileStatuses: state.fileStatuses,
       ignoredFiles: state.ignoredFiles,

@@ -40,7 +40,6 @@ async function frame(options: { width?: number; statuses: Map<string, FileReview
     files: FILES,
     fileTree: TREE,
     highlightIndex: 0,
-    selectedFileIndex: null,
     focused: true,
     fileStatuses: options.statuses,
     unviewedOnly: { keep: options.keep ?? null },

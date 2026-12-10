@@ -63,7 +63,6 @@ interface TreeState {
   fileStatuses: Map<string, FileReviewStatus>
   treeFilter: string
   treeFilterInput: boolean
-  selectedFileIndex: number | null
   multiSelectedFilenames: Set<string>
   unseenFiles: Set<string>
   changedSinceVisit: Set<string>
@@ -80,7 +79,6 @@ async function mountTree(state: Partial<TreeState> = {}) {
     fileStatuses: new Map(),
     treeFilter: "",
     treeFilterInput: false,
-    selectedFileIndex: null,
     multiSelectedFilenames: new Set(),
     unseenFiles: new Set(),
     changedSinceVisit: new Set(),
@@ -95,7 +93,6 @@ async function mountTree(state: Partial<TreeState> = {}) {
     files: FILES,
     fileTree: s.fileTree,
     highlightIndex: s.treeHighlightIndex,
-    selectedFileIndex: s.selectedFileIndex,
     focused: s.focused,
     fileStatuses: s.fileStatuses,
     multiSelectedFilenames: s.multiSelectedFilenames,
@@ -219,13 +216,12 @@ describe("shades", () => {
     expect(bgAt(spans, rows[other]!.indexOf("manual.md"), other)).toEqual(ints(theme.mantle))
   })
 
-  test("unfocused, the file you are in keeps the mantle and is named in the accent colour", async () => {
-    const selectedFileIndex = FILES.findIndex((file) => file.filename === "README.md")
-    const { rows, spans } = await mountTree({ treeHighlightIndex: 0, focused: false, selectedFileIndex })
+  test("unfocused, the cursor row keeps its surface0 and the name its status colour", async () => {
+    const { rows, spans } = await mountTree({ treeHighlightIndex: 8, focused: false })
     const readme = rowOf(rows, "README.md")
     const name = rows[readme]!.indexOf("README.md")
-    expect(bgAt(spans, name, readme)).toEqual(ints(theme.mantle))
-    expect(fgAt(spans, name, readme)).toEqual(ints(colors.primary))
+    for (let x = 1; x < WIDTH - 2; x++) expect(bgAt(spans, x, readme)).toEqual(ints(theme.surface0))
+    expect(fgAt(spans, name, readme)).toEqual(ints(colors.fileModified))
   })
 
   test("a V-mode range is surface0 on each of its rows", async () => {

@@ -269,7 +269,6 @@ export async function mountApp(
           files: synced.files,
           fileTree: synced.fileTree,
           highlightIndex: synced.treeHighlightIndex,
-          selectedFileIndex: synced.selectedFileIndex,
           focused: synced.focusedPanel === "tree",
           fileStatuses: synced.fileStatuses,
           ignoredFiles: synced.ignoredFiles,

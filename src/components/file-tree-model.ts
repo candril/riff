@@ -12,8 +12,6 @@ export interface FileTreeModelInput {
   fileTree: FileTreeNode[]
   /** The navigation cursor, as a flat row index. */
   highlightIndex: number
-  /** The file that scopes the views; null is all files. */
-  selectedFileIndex: number | null
   focused: boolean
   fileStatuses: ReadonlyMap<string, FileReviewStatus>
   ignoredFiles: ReadonlySet<string>
@@ -123,13 +121,10 @@ function reviewProgress(
 
 function treeRow(item: FlatTreeItem, input: FileTreeModelInput): FileTreeRow {
   const { node, depth, index } = item
-  const isHighlighted = index === input.highlightIndex && input.focused
-  // Unfocused, the highlight is still where the diff cursor is. It marks the
-  // file you are in rather than drawing the cursor, so the tree answers which
-  // file you are reading without claiming focus.
-  const isSelected =
-    item.fileIndex === input.selectedFileIndex ||
-    (!input.focused && index === input.highlightIndex && item.fileIndex !== undefined)
+  // Unfocused, the highlight follows the diff cursor, so the same shade marks
+  // the file you are reading whichever panel has focus, and the name keeps
+  // its status colour.
+  const isHighlighted = index === input.highlightIndex
   const isMultiSelected = !!node.file && input.multiSelectedFilenames.has(node.file.filename)
 
   const { viewed, stale, partlyViewed } = viewedState(node, input.files, input.fileStatuses)
@@ -137,11 +132,7 @@ function treeRow(item: FlatTreeItem, input: FileTreeModelInput): FileTreeRow {
   const indent = "  ".repeat(depth)
   const icon = node.isDirectory ? (node.expanded ? "▼ " : "▶ ") : "  "
 
-  // The panel has one shade for "selected", and the cursor owns it, so the
-  // file you are in is told apart by its name's colour instead.
-  const nameFg = isSelected
-    ? colors.primary
-    : viewed
+  const nameFg = viewed
       ? colors.fileViewed
       : node.isDirectory
         ? theme.subtext0

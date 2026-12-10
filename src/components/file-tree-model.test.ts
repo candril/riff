@@ -54,7 +54,6 @@ function model(input: Partial<FileTreeModelInput> = {}) {
     files: FILES,
     fileTree: TREE,
     highlightIndex: 0,
-    selectedFileIndex: null,
     focused: true,
     fileStatuses: new Map(),
     ignoredFiles: new Set(),
@@ -104,20 +103,11 @@ describe("rows", () => {
     expect(rows[4]!.name.fg).toBe(colors.fileModified)
   })
 
-  test("unfocused, the file you are in has no shade and is named in the accent colour", () => {
-    const selectedFileIndex = FILES.findIndex((file) => file.filename === "README.md")
-    const { rows, header } = model({ focused: false, highlightIndex: 0, selectedFileIndex })
-    const readme = rowNamed(rows, "README.md")
-    expect(readme.bg).toBeNull()
-    expect(readme.name.fg).toBe(colors.primary)
-    expect(rows.every((row) => row.bg === null)).toBe(true)
+  test("unfocused, the cursor row keeps its surface0 and its status colour, only the header dims", () => {
+    const { rows, header } = model({ focused: false, highlightIndex: 4 })
+    expect(rows.map((row) => row.bg)).toEqual([null, null, null, null, theme.surface0, null, null, null, null])
+    expect(rows[4]!.name.fg).toBe(colors.fileModified)
     expect(header.fg).toBe(colors.textMuted)
-  })
-
-  test("unfocused, the cursor on a file marks it as the one you are in", () => {
-    const { rows } = model({ focused: false, highlightIndex: 4 })
-    expect(rows[4]!.bg).toBeNull()
-    expect(rows[4]!.name.fg).toBe(colors.primary)
   })
 
   test("a V-range is surface0 on each of its rows", () => {

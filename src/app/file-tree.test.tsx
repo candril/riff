@@ -32,7 +32,7 @@ async function mountIsland(input: Partial<FileTreeInput>, { screenWidth = 35, he
     return tree.host
   }, { width: screenWidth, height })
   const push = (over: Partial<FileTreeInput> = {}) =>
-    tree.update({ files: FILES, fileTree: TREE, highlightIndex: 0, selectedFileIndex: null, focused: true, ...input, ...over })
+    tree.update({ files: FILES, fileTree: TREE, highlightIndex: 0, focused: true, ...input, ...over })
   push()
   return { tree, push, frame: () => mounted!.frame(), setup: mounted.setup }
 }

@@ -46,7 +46,7 @@ async function mountTree(names: string[] = NAMES, height = HEIGHT) {
   }, { width: WIDTH, height })
   const setup = mounted.setup
   const push = (over: Partial<FileTreeInput> = {}) =>
-    tree.update({ files, fileTree, highlightIndex: 0, selectedFileIndex: null, focused: true, ...over })
+    tree.update({ files, fileTree, highlightIndex: 0, focused: true, ...over })
   push()
   const frame = async () => (await mounted!.frame()).split("\n")
   await frame()
