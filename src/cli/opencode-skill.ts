@@ -107,16 +107,17 @@ final message already lands in its thread, so it needs no \`reply\`.
 
 \`\`\`sh
 riff open <pr-url> [file[:line]]   # the PR, or that line of it
-riff open                          # this directory's changes against trunk
+riff open                          # this workspace: its PR if all pushed, else local
 \`\`\`
 
 shows riff in the riff that already has the PR open, otherwise in a new
-tmux window to the left of this one, in this directory. Use it to point the
+tmux window to the left of this one, in this directory. \`riff open\` alone
+decides from the workspace it runs in: its PR when everything is pushed and
+the bookmark or branch has an open one, otherwise the local changes against
+trunk. Run it from the workspace the work is in. Use it to point the
 reviewer at what a thread is about, and when the user asks:
 
-- "open in riff": \`riff open <pr-url>\` when the last thing this session
-  worked on is a PR (it created or pushed one, or was asked about one);
-  otherwise \`riff open\` for the local changes.
+- "open in riff": plain \`riff open\`; riff decides.
 - "open pr": \`riff open <url of that PR>\`. Without one in the
   conversation, find the PR of the current bookmark or branch with
   \`gh pr list --head <bookmark> --json url\` (or \`gh pr view --json url\`).

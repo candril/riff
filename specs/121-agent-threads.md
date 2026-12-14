@@ -164,10 +164,15 @@ thread, and start one on a line itself.
 - **The skill, the other way.** From opencode the session can open riff
   on the PR or on `file:line` in a new tmux window left of its own, in
   its tmux session, or jump an open riff there (`riff goto`, spec 115):
-  `riff open <pr-url> [file[:line]]`. `riff open` alone opens the same
-  window on the directory's local changes against trunk. The skill maps
-  "open in riff" to the PR the session last worked on, else the local
-  changes, and "open pr" to that PR's link, found with `gh` when needed.
+  `riff open <pr-url> [file[:line]]`. `riff open` alone decides from the
+  caller's workspace (a jj workspace under `../agents/` reads as itself):
+  when the bookmark on `@` or its nearest ancestor after `trunk()` equals
+  its `@origin`, nothing but empty changes sits above it, and `gh` finds
+  an open PR with it as head, it opens that PR; otherwise the same window
+  on the workspace's local changes against trunk. In git without jj, the
+  current branch against its upstream, clean and not ahead. The skill
+  maps "open in riff" to plain `riff open` and "open pr" to that PR's
+  link, found with `gh` when needed.
 
 ### P2
 

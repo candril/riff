@@ -289,7 +289,7 @@ src/
 ├── actions/
 │   ├── registry.ts       # Ctrl-p palette actions (add new actions here!)
 │   └── types.ts          # Action types
-├── cli/                  # args, `riff comments`, `riff open` (PR or local changes, tmux window left of the caller), the skills
+├── cli/                  # args, `riff comments`, `riff open` (a PR link, or alone the workspace's PR when all is pushed, else its local changes; tmux window left of the caller), the skills
 ├── config/               # schema, defaults, loader for config.toml
 ├── providers/
 │   ├── local.ts          # git/jj diffs

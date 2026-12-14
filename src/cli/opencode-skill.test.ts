@@ -53,9 +53,9 @@ describe("riff-threads skill", () => {
     expect(RIFF_THREADS_SKILL).toContain("riff open <pr-url> [file[:line]]")
   })
 
-  test("opens riff on request: the PR this session worked on, else the local changes; open pr finds the PR", () => {
-    expect(RIFF_THREADS_SKILL).toContain('"open in riff": \`riff open <pr-url>\`')
-    expect(RIFF_THREADS_SKILL).toContain("otherwise \`riff open\` for the local changes")
+  test("opens riff on request: plain riff open lets riff decide; open pr names the PR", () => {
+    expect(RIFF_THREADS_SKILL).toContain('"open in riff": plain \`riff open\`; riff decides.')
+    expect(RIFF_THREADS_SKILL).toContain("its PR when everything is pushed")
     expect(RIFF_THREADS_SKILL).toContain('"open pr": \`riff open <url of that PR>\`')
     expect(RIFF_THREADS_SKILL).toContain("tmux window to the left of this one")
   })

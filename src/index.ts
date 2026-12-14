@@ -109,8 +109,9 @@ const HELP_TEXT = `
 \x1b[1mRUNNING INSTANCE\x1b[0m
     riff goto <github-pr-url>               Show the link's comment, review or file in the riff that has
                                             that PR open; exits 1 when none has, never starts one
-    riff open                               Review this directory's changes against trunk in a new tmux
-                                            window left of yours; outside tmux prints the command
+    riff open                               In a new tmux window left of yours: this workspace's PR when
+                                            everything is pushed and it has an open one, else its changes
+                                            against trunk; outside tmux prints the command
     riff open <github-pr-url> [file[:line]] Show the PR, or that line of it: in the riff that has it open,
                                             else in a new tmux window left of yours
 
