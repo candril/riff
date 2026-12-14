@@ -59,9 +59,19 @@ export const messageKey = (message: AgentMessage) => `${message.at}\u0000${messa
 
 const stamp = (at: string) => at.slice(0, 16).replace("T", " ")
 
+/**
+ * A message's text with what its `@` tokens named ahead of it, as the chat
+ * sends attachments ahead of a question; each opens with its own
+ * `[@line: …]` header, so the token in the text reads against it.
+ */
+function messageBodyLines(message: AgentMessage): string[] {
+  const attached = (message.attachments ?? []).flatMap((attachment) => [...attachment.split("\n"), ""])
+  return [...attached, ...message.body.split("\n")]
+}
+
 function messageLines(message: AgentMessage, summary: string | null): string[] {
   const did = summary ? ` - it reports: ${summary}` : ""
-  return [`--- ${WHO[message.author]}, ${stamp(message.at)}${did}`, ...message.body.split("\n")]
+  return [`--- ${WHO[message.author]}, ${stamp(message.at)}${did}`, ...messageBodyLines(message)]
 }
 
 const ROLES =

@@ -1,70 +1,48 @@
 /**
  * Handing an agent thread to the PR's opencode session (spec 121). The lead
- * session gets the whole thread as a prompt it reads with the riff-threads
- * skill (src/cli/opencode-skill.ts): the thread id it titles the subagent
- * with, where in the PR the thread is, and everything said so far, riff's
- * answers included, since a subagent starts knowing nothing of the review.
+ * session gets a terse prompt: one header line naming the thread, the PR
+ * and the anchor, what the reviewer's `@` tokens named, then what was said
+ * that it has not seen. What to do with it is the riff-threads skill's
+ * (src/cli/opencode-skill.ts), so the prompt carries no instructions.
  */
 
-import { anchorPlace } from "../../providers/agent/thread-prompt"
-import { formatDiffLine, hunksOf } from "../../providers/agent/hunks"
 import type { OpencodeTransport } from "../../providers/opencode/transport"
 import { appendMessage, patchThread, type StoredAgentThread } from "../../storage/agent-threads"
-import type { DiffFile } from "../../utils/diff-parser"
 import type { ThreadStore } from "./riff-answer"
 import type { AgentMessage, AgentThreadAnchor } from "./types"
 
 const fileStore: ThreadStore = { appendMessage, patchThread }
 
-const WHO: Record<AgentMessage["author"], string> = {
-  you: "reviewer",
-  riff: "riff's agent",
-  opencode: "opencode",
+/** `path:line`, `path:start-end`, or `whole PR`; a removed line's side is said, since its number is the base's. */
+export function invitePlace(anchor: AgentThreadAnchor | null): string {
+  if (!anchor) return "whole PR"
+  const lines = anchor.startLine && anchor.startLine !== anchor.line ? `${anchor.startLine}-${anchor.line}` : String(anchor.line)
+  return `${anchor.filename}:${lines}${anchor.side === "LEFT" ? " (old)" : ""}`
 }
 
-/** The hunk the anchor sits in and the lines it covers, or null where the diff no longer shows it. */
-function anchoredLines(anchor: AgentThreadAnchor, files: readonly DiffFile[]): { header: string; selected: string[] } | null {
-  const file = files.find((f) => f.filename === anchor.filename)
-  if (!file) return null
-  const side = anchor.side === "LEFT" ? "oldLine" : "newLine"
-  const first = Math.min(anchor.startLine ?? anchor.line, anchor.line)
-  for (const hunk of hunksOf(file)) {
-    const selected = hunk.lines.filter((line) => {
-      const at = line[side]
-      return at !== undefined && at >= first && at <= anchor.line
-    })
-    if (selected.some((line) => line[side] === anchor.line)) {
-      return { header: hunk.header, selected: selected.map(formatDiffLine) }
-    }
-  }
-  return null
+const OPENCODE_TOKEN = /(^|\s)@opencode\b[.,;:!?]?/g
+
+const said = (message: AgentMessage) => {
+  const body = message.author === "you" ? message.body.replace(OPENCODE_TOKEN, "$1").replace(/[ \t]{2,}/g, " ").trim() : message.body
+  return `${message.author}: ${body}`
 }
 
-function anchorLines(anchor: AgentThreadAnchor | null, files: readonly DiffFile[]): string[] {
-  if (!anchor) return ["Anchor: the whole PR, no particular line."]
-  const side = anchor.side === "LEFT" ? "old (the base, a removed line)" : "new (the PR's head)"
-  const lines = [`Anchor: ${anchorPlace(anchor)}, ${side} side.`]
-  const shown = anchoredLines(anchor, files)
-  if (!shown) return [...lines, "The diff no longer shows that line; read the file at the PR's head."]
-  return [...lines, `Hunk: ${shown.header}`, "Selected lines:", "```diff", ...shown.selected, "```"]
+/**
+ * The messages the session has not seen: everything after opencode's last
+ * message in the thread, which is already in its history, or the whole
+ * thread before it has answered.
+ */
+export function unseenByOpencode(messages: readonly AgentMessage[]): readonly AgentMessage[] {
+  return messages.slice(messages.findLastIndex((m) => m.author === "opencode") + 1)
 }
 
-/** What the lead session is sent for `thread`, whose last message is the reviewer's request. */
-export function opencodePrompt(thread: StoredAgentThread, files: readonly DiffFile[], prUrl: string | null): string {
-  const lines = [
-    `riff thread ${thread.id}`,
-    "",
-    `A reviewer invited you from a riff agent thread${prUrl ? ` on ${prUrl}` : ""}. ` +
-      `Use the riff-threads skill: hand this to a subagent whose title contains "riff thread ${thread.id}".`,
-    "",
-    ...anchorLines(thread.anchor, files),
-    "",
-    "The thread so far:",
-  ]
-  for (const message of thread.messages) {
-    lines.push(`--- ${WHO[message.author]}, ${message.at.slice(0, 16).replace("T", " ")}`, ...message.body.split("\n"))
-  }
-  lines.push("", "Act on the reviewer's last message. Your subagent's final message is what riff shows in the thread.")
+/** What the lead session is sent for `thread`, whose last message is the reviewer's request. `source` is the PR as riff keys it. */
+export function opencodePrompt(thread: StoredAgentThread, source: string): string {
+  const messages = unseenByOpencode(thread.messages)
+  const attachments = messages.flatMap((m) => m.attachments ?? [])
+  const lines = [`riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`]
+  if (attachments.length > 0) lines.push("", attachments.join("\n\n"))
+  lines.push("", ...messages.map(said))
   return lines.join("\n")
 }
 
@@ -72,10 +50,7 @@ export interface OpencodeInviterDeps {
   /** The transport to the PR's session, or null while none is linked. */
   transport: () => OpencodeTransport | null
   source: string
-  files: () => readonly DiffFile[]
-  prUrl: () => string | null
   store?: ThreadStore
-  now?: () => Date
   /** The thread's files changed, so its reader loads them again. */
   saved?: (threadId: string) => void
 }
@@ -84,7 +59,6 @@ export type OpencodeInviter = ReturnType<typeof createOpencodeInviter>
 
 export function createOpencodeInviter(deps: OpencodeInviterDeps) {
   const store = deps.store ?? fileStore
-  const now = deps.now ?? (() => new Date())
 
   async function write(threadId: string, run: () => Promise<unknown>) {
     await run().catch(() => {})
@@ -102,17 +76,11 @@ export function createOpencodeInviter(deps: OpencodeInviterDeps) {
       if (!transport) return false
       await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "queued", summary: null }))
       try {
-        await transport.send(thread.id, opencodePrompt(thread, deps.files(), deps.prUrl()))
+        await transport.send(thread.id, opencodePrompt(thread, deps.source))
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
-        await write(thread.id, async () => {
-          await store.patchThread(deps.source, thread.id, { state: "failed" })
-          await store.appendMessage(deps.source, thread.id, {
-            author: "riff",
-            at: now().toISOString(),
-            body: `Could not hand this to opencode. ${reason}`,
-          })
-        })
+        // The panel says why on opencode's row, until the next message.
+        await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "failed", summary: `could not hand it over: ${reason}` }))
       }
       return true
     },

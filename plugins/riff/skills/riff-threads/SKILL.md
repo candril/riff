@@ -7,9 +7,36 @@ description: Handle messages riff sends from its agent threads — prompts that 
 
 riff is a code review tool. A reviewer writes `@opencode` in a thread on a
 line of a pull request, and riff sends that thread to this session as a
-prompt. The prompt carries the thread's id, the anchor (file and line) and
-the whole thread so far. There is no slash command: a message from riff is
-the only way in.
+prompt. There is no slash command: a message from riff is the only way in.
+
+## What riff sends
+
+A prompt that starts with `riff thread <id>` comes from riff:
+
+```
+riff thread 3f9c2a1e · owner/repo#7 · src/greet.ts:10-12
+
+[@line: src/greet.ts:12 (new side)]
+@@ -8,6 +8,8 @@
+…
+
+you: why a template literal?
+riff: It reads better than concatenation.
+you: switch the farewell too
+```
+
+- The header line is the thread id, the PR, and where the thread sits:
+  `path:line`, `path:start-end`, or `whole PR`. `(old)` after it means
+  the base's line numbers, a removed line. Read the file at the PR's head
+  for the code around it.
+- Blocks in brackets, like `[@line: …]`, are what the reviewer's `@`
+  tokens (`@line`, `@selection`, `@file`, `@pr`, a path) named when
+  the message was sent; the token stays in the message text.
+- Then who said what: `you:` is the reviewer, `riff:` is riff's own
+  agent, which reads the diff and answers questions. The first prompt for
+  a thread carries all of it; a later one only what was said since your
+  last reply in that thread, which you already have.
+- Act on the last `you:` line, with the rest as its context.
 
 ## One subagent per thread
 
@@ -22,7 +49,8 @@ this session.
   with the id glued to other letters or digits, leaves the thread stuck at
   queued.
 - A later message for the same thread id goes to a new subagent titled the
-  same way, with the thread as riff sent it.
+  same way. Hand it what riff sent, and what the earlier subagent for that
+  thread found and did, since riff now sends only what is new.
 - Never put two threads in one subagent.
 
 ## One edit at a time
@@ -33,9 +61,13 @@ change a file. Tell each subagent which one it is.
 
 ## What a subagent ends with
 
-The subagent's final message is what riff shows in the thread. Keep it
-short: what was found or changed, and which files. No transcript, no tool
-log, no restating the request.
+The subagent's final message is what riff shows in the thread, in a
+narrow panel beside the diff. Tell the subagent so, and keep it short: at
+most two or three short sentences, or a few bullets. Lead with the
+outcome: done, not done and why, or the question you need answered. Then
+which files, if any. No file contents, no long reasoning, no transcript,
+no tool log, no restating the request: the details stay here in opencode,
+where the reviewer can read them. The same goes for `riff threads reply`.
 
 A subagent that made a fix ends by offering to push, with the word "push",
 e.g. "Fixed in src/a.ts. Want me to push?". It never pushes on its own.

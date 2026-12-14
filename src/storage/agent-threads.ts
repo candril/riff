@@ -98,7 +98,7 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
     messages: messages
       .filter((m): m is AgentMessage & { file: string } => m !== null)
       .sort(byTime)
-      .map(({ author, at, body }) => ({ author, at, body })),
+      .map(({ file: _, ...message }) => message),
   }
 }
 

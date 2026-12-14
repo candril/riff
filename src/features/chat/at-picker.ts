@@ -21,7 +21,28 @@ interface Session {
 }
 
 // Paths carry dots and slashes, so the query runs to the next whitespace.
-const QUERY_CHARS = /\S/
+export const ATTACH_QUERY_CHARS = /\S/
+
+/** The `@attach` list for an open session: the chat's, and the agent composer's (spec 121). */
+export function attachPickerView(
+  candidates: readonly AtCandidate[],
+  open: { query: string; selectedIndex: number },
+): AtPicker {
+  const found = filterAtMatches(candidates, open.query, (candidate) => candidate.keys)
+  if (found.length === 0) return { kind: "empty", text: `No match for @${open.query}` }
+  return {
+    kind: "rows",
+    title: "@attach",
+    accent: theme.blue,
+    rows: found.map(({ item: { text, fg, detail, keys }, field, positions }) => ({
+      text,
+      fg,
+      detail,
+      spans: atRowSpans(text, keyOf(keys, field), positions),
+    })),
+    selected: clampSelection(open.selectedIndex, found.length),
+  }
+}
 
 /** `input` is the chat's textarea, which an accepted token is spliced into. */
 export function createChatAtPicker(
@@ -66,28 +87,14 @@ export function createChatAtPicker(
     candidates: matches,
     view(): AtPicker | null {
       const open = session()
-      if (!open) return null
-      const found = hits()
-      if (found.length === 0) return { kind: "empty", text: `No match for @${open.query}` }
-      return {
-        kind: "rows",
-        title: "@attach",
-        accent: theme.blue,
-        rows: found.map(({ item: { text, fg, detail, keys }, field, positions }) => ({
-          text,
-          fg,
-          detail,
-          spans: atRowSpans(text, keyOf(keys, field), positions),
-        })),
-        selected: clampSelection(open.selectedIndex, found.length),
-      }
+      return open ? attachPickerView(candidates(), open) : null
     },
     /**
      * Called on every edit and cursor move. The selection survives one that
      * leaves the trigger alone, or the chosen row would snap back to the top.
      */
     follow(text: string, cursorOffset: number) {
-      const trigger = detectAtTrigger(text, cursorOffset, QUERY_CHARS)
+      const trigger = detectAtTrigger(text, cursorOffset, ATTACH_QUERY_CHARS)
       const open = session()
       if (!trigger) return close()
       if (open && open.query === trigger.query && open.atOffset === trigger.atOffset) return

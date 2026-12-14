@@ -25,26 +25,119 @@ async function panel() {
 
 const at = (line: number) => ({ filename: "src/greet.ts", line, side: "RIGHT" as const })
 
-test("each thread says where its subagent is: queued, working with the spinner, done with what it did, failed", async () => {
+const SPIN = SPINNER_FRAMES[Math.floor(AGENT_NOW / 100) % SPINNER_FRAMES.length]!
+
+const ASKED = [
+  { author: "you" as const, at: "2026-12-14T11:50:00Z", body: "hi there" },
+  { author: "riff" as const, at: "2026-12-14T11:51:00Z", body: "hello" },
+  { author: "you" as const, at: "2026-12-14T11:52:00Z", body: "@opencode set the status to approved" },
+]
+
+/** The drawn lines, and the index of the first that holds `text`. */
+function linesOf(drawn: string) {
+  const lines = drawn.split("\n")
+  return { lines, row: (text: string) => lines.findIndex((line) => line.includes(text)) }
+}
+
+test("opencode's row ends the thread while it has it: queued, then working, the spinner turning; nothing on your message", async () => {
   const { island, frame } = await panel()
-  island.update(
-    agentPanelInput(
-      [
-        agentThread("q", { anchor: at(1), state: "queued" }),
-        agentThread("w", { anchor: at(2), state: "working" }),
-        agentThread("d", { anchor: at(3), state: "done", summary: "edited 3 files" }),
-        agentThread("f", { anchor: at(4), state: "failed" }),
-      ],
-      { width: 70 }
-    )
-  )
-  const drawn = await frame()
-  expect(drawn).toContain("agent threads")
-  expect(drawn).toContain("◷ queued")
-  expect(drawn).toContain(`${SPINNER_FRAMES[Math.floor(AGENT_NOW / 100) % SPINNER_FRAMES.length]} working`)
-  expect(drawn).toContain("✓ done · edited 3 files")
-  expect(drawn).toContain("✗ failed")
-  expect(drawn).not.toContain("◌ local")
+  for (const state of ["queued", "working"] as const) {
+    island.update(agentPanelInput([agentThread("pr", { anchor: null, state, messages: ASKED })], { width: 70 }))
+    const { lines, row } = linesOf(await frame())
+    const pending = row(`${SPIN} ${state}`)
+    expect(lines[pending]).toContain("opencode")
+    expect(pending).toBeGreaterThan(row("@opencode set the status"))
+    expect(lines.filter((line) => line.includes(`${SPIN} `))).toHaveLength(1)
+  }
+})
+
+test("riff's row says it is thinking, then fills in with what it has streamed", async () => {
+  const { island, frame } = await panel()
+  const thread = agentThread("pr", { anchor: null, messages: ASKED.slice(0, 1) })
+  island.update(agentPanelInput([thread], { width: 70 }, { streaming: new Map([["pr", ""]]) }))
+  let view = linesOf(await frame())
+  expect(view.lines[view.row(`${SPIN} thinking`)]).toContain("riff")
+  expect(view.row(`${SPIN} thinking`)).toBeGreaterThan(view.row("hi there"))
+  expect(view.lines.join("\n")).not.toContain("…")
+
+  island.update(agentPanelInput([thread], { width: 70 }, { streaming: new Map([["pr", "The greeting comes from"]]) }))
+  view = linesOf(await frame())
+  expect(view.row("The greeting comes from")).toBeGreaterThan(view.row(`${SPIN} answering`))
+})
+
+test("a failure stays on opencode's row, its reason wrapping under it", async () => {
+  const { island, frame } = await panel()
+  const reason = "opencode finished without starting a subagent for this thread, so nothing was changed"
+  island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "failed", summary: reason, messages: ASKED })], { width: 50 }))
+  const { lines, row } = linesOf(await frame())
+  expect(lines[row("✗ failed")]).toMatch(/opencode\s+✗ failed\s*$/)
+  expect(row("✗ failed")).toBeGreaterThan(row("@opencode set the status"))
+  expect(row("opencode finished without")).toBe(row("✗ failed") + 1)
+  expect(lines.join("\n")).toContain("so nothing was")
+})
+
+test("the row goes when the answer is stored, which then says done", async () => {
+  const { island, frame } = await panel()
+  island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "working", messages: ASKED })], { width: 70 }))
+  expect(await frame()).toContain(`${SPIN} working`)
+  const answered = [...ASKED, { author: "opencode" as const, at: "2026-12-14T11:53:00Z", body: "Approved the PR." }]
+  island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "done", summary: "no edits", messages: answered })], { width: 70 }))
+  const { lines, row } = linesOf(await frame())
+  expect(lines.join("\n")).not.toContain("working")
+  expect(row("✓ done · no edits")).toBeLessThan(row("Approved the PR."))
+  expect(lines.filter((line) => line.includes("opencode") && !line.includes("@opencode"))).toHaveLength(1)
+})
+
+test("a highlighted answer taller than the panel shows from its top, and scrollBy walks it to its last line and back", async () => {
+  const { island, frame } = await panel()
+  const answer = Array.from({ length: 40 }, (_, i) => `line ${i + 1} of the answer`).join("\n\n")
+  const thread = agentThread("t", {
+    anchor: null,
+    messages: [
+      { author: "you", at: "2026-12-14T11:50:00Z", body: "explain it" },
+      { author: "riff", at: "2026-12-14T11:51:00Z", body: answer },
+    ],
+  })
+  island.update(agentPanelInput([thread], { width: 70, highlightedIndex: 1 }))
+  let drawn = await frame()
+  expect(drawn).toContain("line 1 of the answer")
+  expect(drawn).not.toContain("line 40 of the answer")
+  expect(drawn).toContain("↓")
+
+  let steps = 0
+  while (island.scrollBy(1)) {
+    steps++
+    expect(steps).toBeLessThan(200)
+  }
+  drawn = await frame()
+  expect(drawn).toContain("line 40 of the answer")
+  expect(drawn).not.toContain("line 1 of the answer\n")
+  expect(drawn).toContain("↑")
+  expect(island.scrollBy(1)).toBe(false)
+
+  while (island.scrollBy(-1)) steps--
+  drawn = await frame()
+  expect(drawn).toContain("line 1 of the answer")
+  expect(island.scrollBy(-1)).toBe(false)
+})
+
+test("moving the highlight to an answer below the fold scrolls it into view", async () => {
+  const { island, frame } = await panel()
+  const long = (n: number) => Array.from({ length: n }, (_, i) => `para ${i + 1}`).join("\n\n")
+  const thread = agentThread("t", {
+    anchor: null,
+    messages: [
+      { author: "you", at: "2026-12-14T11:50:00Z", body: long(6) },
+      { author: "riff", at: "2026-12-14T11:51:00Z", body: "short reply at the end" },
+    ],
+  })
+  island.update(agentPanelInput([thread], { width: 70, highlightedIndex: 0 }))
+  await frame()
+  const longer = agentThread("t", { ...thread, messages: [{ ...thread.messages[0]!, body: long(30) }, thread.messages[1]!] })
+  island.update(agentPanelInput([longer], { width: 70, highlightedIndex: 0 }))
+  expect(await frame()).not.toContain("short reply at the end")
+  island.update(agentPanelInput([longer], { width: 70, highlightedIndex: 1 }))
+  expect(await frame()).toContain("short reply at the end")
 })
 
 test("null hides the panel, and with no threads it says so", async () => {

@@ -76,8 +76,6 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
       const inviter = createOpencodeInviter({
         transport: link.transport,
         source: deps.source(),
-        files: deps.files,
-        prUrl: deps.prUrl,
         saved: deps.reload,
       })
       // The session went away between the route and the send: riff's agent answers rather than no one.

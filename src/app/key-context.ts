@@ -152,6 +152,8 @@ export interface AppKeyContext {
   agentThreads?: AgentThreadsState
   /** The agent panel's own textarea, which its composer keys read (spec 121). */
   agentComposer?: ComposerHandle
+  /** Scrolls the agent panel a row within the highlighted message, while it runs past that edge. */
+  agentPanelScroll?: (delta: 1 | -1) => boolean
   /** Who answers a message sent in an agent thread; nobody where it is absent. */
   agentDispatch?: AgentThreadDispatch
   /** The help overlay's state, the same instance the frame pass reads. */

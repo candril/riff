@@ -61,6 +61,20 @@ describe("matching children to threads", () => {
     expect(run(t, [created("ses_x", "thr-1", "ses_other_lead"), started("ses_x"), succeeded("ses_x")])).toEqual([])
   })
 
+  test("each invite of one thread gets a child of its own, and each ends the thread done", () => {
+    const t = createTracker(LEAD)
+    const thread = "5296c552-b3b2-45e5-84e5-ada9876c6e86"
+    const children = [`riff thread ${thread}`, `riff thread ${thread} approve`, `riff thread ${thread} set approved`]
+    children.forEach((title, i) => {
+      const child = `ses_c${i}`
+      expect(t.sent(thread, `in${i}`)).toEqual([{ kind: "queued", threadId: thread }])
+      const events = run(t, [delivered(`in${i}`), created(child, title), started(child), text(child, `m${i}`, `answer ${i}`), succeeded(child)])
+      expect(events.map((e) => e.kind)).toEqual(["working", "result", "done"])
+      // The lead going idle after it fails nothing: the subagent already took the thread.
+      expect(run(t, [ev("session.idle", { sessionID: LEAD })])).toEqual([])
+    })
+  })
+
   test("follow ties a thread from before a restart to a child already there", () => {
     const t = createTracker(LEAD)
     run(t, [created("ses_c", "thr-9"), started("ses_c")])

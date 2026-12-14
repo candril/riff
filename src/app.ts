@@ -1574,6 +1574,7 @@ export async function createApp(options: AppOptions = {}) {
     chat: { state: chat, column: chatColumnState, input: chatColumn.input, atPicker: chatColumn.atPicker },
     agentThreads,
     agentComposer: agentThreadPanel.composer,
+    agentPanelScroll: agentThreadPanel.scrollBy,
     agentDispatch: agentDispatch.dispatch,
     help,
     confirm,

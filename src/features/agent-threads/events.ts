@@ -46,14 +46,8 @@ export function followOpencodeEvents(transport: Pick<OpencodeTransport, "on">, d
         write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: event.kind }))
         return
       case "failed":
-        write(event.threadId, async () => {
-          await store.patchThread(deps.source, event.threadId, { state: "failed" })
-          await store.appendMessage(deps.source, event.threadId, {
-            author: "riff",
-            at: now().toISOString(),
-            body: `opencode did not finish this thread: ${event.reason}`,
-          })
-        })
+        // The panel says why on opencode's row, until the next message.
+        write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: "failed", summary: event.reason }))
         return
       case "result":
         write(event.threadId, async () => {

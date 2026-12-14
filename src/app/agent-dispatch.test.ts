@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
 import { sendAgentMessage } from "../features/agent-threads/compose"
-import { createAgentThreadsState } from "../features/agent-threads/state"
+import { createAgentThreadsState, type AgentThreadsLoader } from "../features/agent-threads/state"
 import { fakeAgent } from "../features/chat/fake-agent"
 import type { CardoSession } from "../providers/opencode/cardo"
 import { createFakeTransport, type FakeTransport } from "../providers/opencode/fake-transport"
@@ -50,8 +50,8 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 1))
 }
 
-function setup(found: CardoSession | null = SESSION, demo = false) {
-  const agentThreads = createAgentThreadsState(() => loadAgentThreads(SOURCE))
+function setup(found: CardoSession | null = SESSION, demo = false, loader: AgentThreadsLoader = () => loadAgentThreads(SOURCE)) {
+  const agentThreads = createAgentThreadsState(loader)
   const riff = fakeAgent()
   const transports: FakeTransport[] = []
   let pushes = 0
@@ -90,9 +90,7 @@ test("an invite goes to the lead with the thread, and the session's reports land
   const transport = transports[0]!
   const thread = (await send("@opencode inline this"))!
   expect(transport.sent).toHaveLength(1)
-  expect(transport.sent[0]!.prompt).toContain(`riff thread ${thread.id}`)
-  expect(transport.sent[0]!.prompt).toContain("@opencode inline this")
-  expect(transport.sent[0]!.prompt).toContain("Anchor: src/greet.ts:2")
+  expect(transport.sent[0]!.prompt).toBe(`riff thread ${thread.id} · owner/repo#1 · src/greet.ts:2\n\nyou: inline this`)
   await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("queued"))
 
   transport.emit({ kind: "working", threadId: thread.id })
@@ -109,6 +107,52 @@ test("an invite goes to the lead with the thread, and the session's reports land
   })
 })
 
+test("riff's answer, two invites and a plain message riff answers leave the thread done, on disk and in the panel", async () => {
+  // The invite's reload, which nothing waits for, is slow: it lands after opencode's reports that followed it.
+  let slowInviteRead = false
+  const slowWhileQueued: AgentThreadsLoader = async () => {
+    const threads = await loadAgentThreads(SOURCE)
+    if (slowInviteRead && threads.some((t) => t.state === "queued")) {
+      slowInviteRead = false
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    return threads
+  }
+  const { app, agentThreads, riff, transports, send } = setup(SESSION, false, slowWhileQueued)
+  await app.relink()
+  const transport = transports[0]!
+  const thread = (await send("hi there"))!
+  const stored = async () => (await loadAgentThread(SOURCE, thread.id))!
+  const shown = () => agentThreads.threads().find((t) => t.id === thread.id)!
+  riff.answer("Hi. Ask me about any file.")
+  await eventually(async () => expect((await stored()).messages.map((m) => m.author)).toEqual(["you", "riff"]))
+
+  for (const [ask, reply] of [
+    ["@opencode does this work?", "Yes, the mention reaches opencode."],
+    ["@opencode set the status to approved", "Not setting it yet."],
+  ] as const) {
+    slowInviteRead = true
+    await send(ask, thread.id)
+    transport.emit({ kind: "working", threadId: thread.id })
+    await eventually(async () => expect((await stored()).state).toBe("working"))
+    transport.emit({ kind: "result", threadId: thread.id, text: reply, summary: "no edits", offersPush: false })
+    transport.emit({ kind: "done", threadId: thread.id })
+    await eventually(async () => expect((await stored()).state).toBe("done"))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(shown().state).toBe("done")
+  }
+
+  await send("but we resolve them before merging", thread.id)
+  riff.answer("That message didn't mention @opencode.")
+  await eventually(async () => {
+    expect((await stored()).messages.map((m) => m.author)).toEqual(["you", "riff", "you", "opencode", "you", "opencode", "you", "riff"])
+    expect(shown().messages).toHaveLength(8)
+  })
+  expect((await stored()).state).toBe("done")
+  expect(shown().state).toBe("done")
+  expect(agentThreads.working()).toBe(false)
+})
+
 test("a failed subagent fails the thread with its reason", async () => {
   const { app, transports, send } = setup()
   await app.relink()
@@ -117,7 +161,9 @@ test("a failed subagent fails the thread with its reason", async () => {
   await eventually(async () => {
     const failed = (await loadAgentThread(SOURCE, thread.id))!
     expect(failed.state).toBe("failed")
-    expect(failed.messages.at(-1)!.body).toContain("without starting a subagent")
+    expect(failed.summary).toContain("without starting a subagent")
+    // Said on opencode's row, not as a message of riff's.
+    expect(failed.messages.at(-1)!.author).toBe("you")
   })
 })
 
@@ -134,7 +180,7 @@ test("two threads are tracked apart", async () => {
   await eventually(async () => {
     const [ta, tb] = [(await loadAgentThread(SOURCE, a.id))!, (await loadAgentThread(SOURCE, b.id))!]
     expect([ta.state, ta.summary, ta.messages.at(-1)!.body]).toEqual(["done", "no edits", "done a"])
-    expect([tb.state, tb.summary]).toEqual(["failed", null])
+    expect([tb.state, tb.summary]).toEqual(["failed", "stopped"])
   })
   expect(transport.sent.map((s) => s.threadId)).toEqual([a.id, b.id])
 })

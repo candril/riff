@@ -8,6 +8,7 @@ import { composerTextareaIn } from "../testing/composer"
 import { send } from "../testing/composer-keys"
 import { createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../storage/agent-threads"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
+import { prInfo } from "../testing/pr-info"
 
 const FILE = `diff --git a/src/greet.ts b/src/greet.ts
 new file mode 100644
@@ -38,10 +39,10 @@ afterAll(async () => {
 })
 
 /** A PR with the agent panel open and focused, every sent message recorded with who it went to. */
-async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[] } = {}) {
+async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[]; pr?: boolean } = {}) {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
-  mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0 })
+  mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0, ...(options.pr ? { prInfo: prInfo("Greets.", { number: 7 }) } : {}) })
   mounted.agentThreads.set(options.threads ?? [])
   if (options.linked) mounted.agentThreads.setLinkedSession(options.linked)
   const sent: Array<{ to: "riff" | "opencode"; thread: StoredAgentThread }> = []
@@ -230,9 +231,54 @@ test("without a linked session @opencode is not offered, and the message goes to
   const panel = await agentPanel()
   panel.press("n")
   await panel.mounted.setup.mockInput.typeText("@op")
-  await panel.mounted.frame()
-  expect(panel.mounted.agentThreads.mention()).toBeNull()
+  const drawn = await panel.mounted.frame()
+  expect(drawn).toContain("No match for @op")
+  expect(drawn).not.toContain("@opencode")
   await sendText(panel, "encode fix it")
   expect(panel.sent.map((s) => s.to)).toEqual(["riff"])
   expect(panel.sent[0]!.thread.messages[0]!.body).toBe("@opencode fix it")
+})
+
+test("@ offers what the chat attached, @opencode first once a session is linked", async () => {
+  const panel = await agentPanel({ linked: "ses_1", pr: true })
+  panel.press("n")
+  await panel.mounted.setup.mockInput.typeText("@")
+  const drawn = await panel.mounted.frame()
+  for (const token of ["@opencode", "@line", "@selection", "@file", "@pr", "@src/greet.ts"]) expect(drawn).toContain(token)
+  expect(drawn.indexOf("@opencode")).toBeLessThan(drawn.indexOf("@line"))
+  await panel.mounted.setup.mockInput.typeText("gree")
+  panel.mounted.setup.mockInput.pressTab()
+  expect(panel.textarea().plainText).toBe("@src/greet.ts ")
+})
+
+test("@line in the PR thread attaches the diff cursor's line as it was sent, stored with the message as typed", async () => {
+  const panel = await agentPanel()
+  const { mounted, keys } = panel
+  panel.press("h", { ctrl: true })
+  moveTo(mounted, keys.vimState, "export const line3 = 3")
+  panel.press("r", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
+
+  await sendText(panel, "why is @line three? ")
+  const message = panel.sent[0]!.thread.messages[0]!
+  expect(message.body).toBe("why is @line three?")
+  expect(message.attachments).toHaveLength(1)
+  expect(message.attachments![0]).toStartWith("[@line: src/greet.ts:3 (new side)]")
+  expect(message.attachments![0]).toMatch(/^>\s+3 \+export const line3 = 3$/m)
+  const [stored] = await loadAgentThreads(SOURCE)
+  expect(stored!.messages[0]!.attachments).toEqual(message.attachments)
+})
+
+test("@line with the cursor on no line keeps the message in the composer, unsent", async () => {
+  const panel = await agentPanel()
+  panel.press("n")
+  await panel.mounted.setup.mockInput.typeText("why @line? ")
+  panel.mounted.setup.mockInput.pressEnter()
+  const drawn = await panel.mounted.frame()
+  expect(drawn).toContain("@line needs the diff cursor on a line")
+  expect(panel.mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
+  expect(panel.textarea().plainText).toBe("why @line? ")
+  expect(panel.sent).toEqual([])
+  expect(await loadAgentThreads(SOURCE)).toEqual([])
 })

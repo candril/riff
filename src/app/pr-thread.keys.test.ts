@@ -221,7 +221,7 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
   expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: thread!.id })
   await sendText("@opencode add a test for it", () => transport.sent.length === 1)
   expect(transport.sent[0]!.threadId).toBe(thread!.id)
-  expect(transport.sent[0]!.prompt).toContain("@opencode add a test for it")
+  expect(transport.sent[0]!.prompt).toEndWith("\nyou: add a test for it")
   expect(riff.asked).toHaveLength(1)
   agentDispatch.close()
 })
@@ -271,7 +271,7 @@ test("riff's answer is drawn under its thread as it streams, and the stored mess
   const asked = lines.findIndex((line) => line.includes("why the retry?"))
   const answering = lines.findIndex((line, i) => i > asked && line.includes("riff "))
   expect(answering).toBeGreaterThan(asked)
-  expect(lines[answering + 1]).toContain("…")
+  expect(lines[answering]).toMatch(/riff {2}\S thinking/)
 
   riff.events().text("Because the API ")
   drawn = await mounted.frame()

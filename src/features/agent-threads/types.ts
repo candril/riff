@@ -12,7 +12,15 @@ export interface AgentMessage {
   author: AgentAuthor
   /** ISO time the message was written. */
   at: string
+  /** As typed: an `@line` or `@pr` stays a token here, and its expansion is in `attachments`. */
   body: string
+  /**
+   * What the reviewer's `@` tokens named when the message was sent (the
+   * chat's attachments, spec 102), read from the cursor then. Kept with the
+   * message, so a later answer or an opencode invite reads the same lines
+   * wherever the cursor has gone since.
+   */
+  attachments?: string[]
 }
 
 /** Anchored as a comment is: the last line of the range, and its first where it spans several. */

@@ -20,6 +20,7 @@ import type { ReplyTarget } from "../features/inline-comment-overlay/reply-targe
 import type { ComposerModel } from "./composer-model"
 import type { Comment } from "../types"
 import { agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
+import { agentAtPicker } from "../features/agent-threads/attach"
 import { chatInputFocused } from "./diff-focus"
 import { promptOpenIn } from "./open-prompt"
 import type { Frame } from "./frame"
@@ -99,9 +100,10 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     width: panelWidth,
     viewportRows: threadViewportRows(panelRows, composerHeight),
     pickerRoom: pickerRoom > 0 ? pickerRoom : null,
-    mentionPicker: composing && agentThreads.linked ? agentThreads.mention ?? null : null,
+    mentionPicker: null,
+    attachPicker: composing ? agentAtPicker(state, agentThreads.linked === true, agentThreads.mention ?? null) : null,
     emojiPicker: null,
-    mentionCandidates: agentThreads.linked ? ["opencode"] : [],
+    mentionCandidates: [],
     mentionSearchQuery: null,
     symbolPicker: null,
     symbolCandidates: [],
@@ -112,7 +114,7 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     filterInput: false,
     openOnly: null,
     flashLabels: new Map(),
-    agent: { statuses: agentThreadStatuses(agentThreads.threads), ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}) },
+    agent: { statuses: agentThreadStatuses(agentThreads.threads, agentThreads.streaming), ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}) },
     now,
     composer: composing
       ? {

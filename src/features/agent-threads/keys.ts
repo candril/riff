@@ -15,7 +15,11 @@
  * with `c`, which writes in whichever thread panel is open.
  *
  * While the composer is open it holds every key: Enter sends, Esc drops
- * the message, and Tab completes `@opencode` once a session is linked.
+ * the message, and an `@` opens the chat's attach picker (spec 102):
+ * `@line`, `@selection`, `@file`, `@pr` and the change's paths, with
+ * `@opencode` among them once a session is linked. The tokens stay in the
+ * message as typed and are expanded from the cursor as it is sent
+ * (attach.ts); one with nothing to name keeps the message in the composer.
  */
 
 import type { KeyEvent } from "@opentui/core"
@@ -24,8 +28,11 @@ import { anyModifiers, without } from "../../app/key-variants"
 import { registerAtPickerLayer, type InputPicker } from "../../app/at-picker-keys"
 import type { ComposerHandle } from "../../app/island-composer"
 import { closeInlineCommentOverlay, focusLeft, type AppState } from "../../state"
-import { getFilteredMentionCandidates } from "../../components/thread-panel-picker"
-import { detectAtTrigger, MENTION_QUERY_CHARS } from "../../utils/mentions"
+import { filterAtCandidates, clampSelection } from "../../components/at-picker"
+import { detectAtTrigger } from "../../utils/mentions"
+import type { Expanded } from "../chat/references"
+import { ATTACH_QUERY_CHARS } from "../chat/at-picker"
+import { agentAtCandidates } from "./attach"
 import type { ToastState } from "../toast/state"
 import { agentShelfAtStop, agentThreadAtStop } from "./adapter"
 import { noDispatch, setAgentThreadResolved, sendAgentMessage, type AgentThreadDispatch } from "./compose"
@@ -40,11 +47,10 @@ export interface AgentThreadsKeyDeps {
   composer?: ComposerHandle
   dispatch?: AgentThreadDispatch
   toast?: Pick<ToastState, "show">
-}
-
-/** What the `@opencode` completion offers: the session alone, and only once one is linked. */
-export function opencodeCandidates(agentThreads: Pick<AgentThreadsState, "linkedSession">): string[] {
-  return agentThreads.linkedSession() !== null ? ["opencode"] : []
+  /** A message's `@` tokens expanded from the diff cursor as it is now; none attached without it. */
+  attach?: (text: string) => Expanded
+  /** Scrolls the panel a row while the highlighted message runs past that edge; false when j/k should move instead. */
+  scroll?: (delta: 1 | -1) => boolean
 }
 
 export const AGENT_THREADS_TOGGLE = "agentThreads.toggle"
@@ -99,11 +105,11 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
     enabled: () => captured.holds(),
     commands: [
       command("down", "Next thread", () => {
-        deps.agentThreads.move(1)
+        if (!deps.scroll?.(1)) deps.agentThreads.move(1)
         deps.render()
       }),
       command("up", "Previous thread", () => {
-        deps.agentThreads.move(-1)
+        if (!deps.scroll?.(-1)) deps.agentThreads.move(-1)
         deps.render()
       }),
       command("close", "Close the agent threads", () => toggleAgentThreads(deps)),
@@ -171,23 +177,36 @@ export function sendComposed(deps: AgentThreadsKeyDeps): Promise<unknown> {
   const text = deps.composer?.value() ?? ""
   if (!composing) return Promise.resolve()
   if (!text.trim()) return Promise.resolve()
+  const expanded = deps.attach?.(text) ?? { attachments: [] }
+  // As the chat does: a message that did not go keeps its text, so a mistyped @path is fixed rather than retyped.
+  if ("error" in expanded) {
+    deps.toast?.show(expanded.error, "error")
+    deps.render()
+    return Promise.resolve()
+  }
   deps.agentThreads.stopComposing()
   deps.render()
   return sendAgentMessage(
     { source: deps.getState().source, agentThreads: deps.agentThreads, dispatch: deps.dispatch ?? noDispatch },
     composing,
-    text
+    text,
+    expanded.attachments
   ).then(
     () => deps.render(),
     (error: unknown) => failed(deps, error)
   )
 }
 
-function opencodePicker(deps: AgentThreadsKeyDeps): InputPicker {
+function attachPicker(deps: AgentThreadsKeyDeps): InputPicker {
   const { agentThreads } = deps
-  const matches = () => getFilteredMentionCandidates(opencodeCandidates(agentThreads), agentThreads.mention()?.query ?? "")
+  const matches = () =>
+    filterAtCandidates(
+      agentAtCandidates(deps.getState(), agentThreads.linkedSession() !== null),
+      agentThreads.mention()?.query ?? "",
+      (candidate) => candidate.keys
+    )
   return {
-    open: () => agentThreads.mention() !== null && matches().length > 0,
+    open: () => agentThreads.mention() !== null,
     matches: () => matches().length,
     close: () => {
       agentThreads.setMention(null)
@@ -199,9 +218,11 @@ function opencodePicker(deps: AgentThreadsKeyDeps): InputPicker {
     },
     accept: () => {
       const open = agentThreads.mention()
-      const chosen = open && matches()[Math.min(open.selectedIndex, matches().length - 1)]
+      const found = matches()
+      const chosen = open && found[clampSelection(open.selectedIndex, found.length)]
       if (!open || !chosen || !deps.composer) return
-      deps.composer.replaceRange(open.atOffset, deps.composer.cursorOffset(), `@${chosen} `)
+      // The trailing space ends the trigger, so the edit's own activity leaves the picker shut.
+      deps.composer.replaceRange(open.atOffset, deps.composer.cursorOffset(), `${chosen.text} `)
       agentThreads.setMention(null)
       deps.render()
     },
@@ -235,10 +256,10 @@ function registerAgentComposerKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKey
     ],
   })
   const unregisterPicker = registerAtPickerLayer(riffKeymap, {
-    prefix: "agentThreads.composer.opencode",
+    prefix: "agentThreads.composer.at",
     category: "Agent threads",
     holds: captured.holds,
-    picker: opencodePicker(deps),
+    picker: attachPicker(deps),
   })
   return () => {
     captured()
@@ -249,14 +270,12 @@ function registerAgentComposerKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKey
 
 /**
  * What the agent composer's textarea reports on every change: an `@` being
- * typed opens the `@opencode` completion, but only once a session is
- * linked and only while what is typed could still be its name.
+ * typed opens the attach picker, as the chat's does.
  */
 export function agentComposerActivity(agentThreads: AgentThreadsState, render: () => void) {
   return (text: string, cursorOffset: number) => {
-    const trigger = agentThreads.composing() ? detectAtTrigger(text, cursorOffset, MENTION_QUERY_CHARS) : null
-    const offered = trigger !== null && opencodeCandidates(agentThreads).some((name) => name.startsWith(trigger.query.toLowerCase()))
-    agentThreads.setMention(offered ? trigger : null)
+    const trigger = agentThreads.composing() ? detectAtTrigger(text, cursorOffset, ATTACH_QUERY_CHARS) : null
+    agentThreads.setMention(trigger)
     render()
   }
 }

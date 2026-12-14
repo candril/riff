@@ -93,6 +93,18 @@ describe("sendAgentMessage", () => {
     expect(await files.loadAgentThreads(SOURCE)).toEqual([])
   })
 
+  test("a failure is said until the next message: a reply to riff clears it, on disk and in the list", async () => {
+    await files.createThread(SOURCE, { id: "t1", anchor, message: { author: "you", at: "2026-12-14T09:00:00.000Z", body: "@opencode fix it" } })
+    await files.patchThread(SOURCE, "t1", { state: "failed", summary: "no session" })
+    const { calls, dispatch } = recording()
+    const d = deps(dispatch)
+    await sendAgentMessage(d, { kind: "reply", threadId: "t1" }, "what went wrong?")
+    const [stored] = await files.loadAgentThreads(SOURCE)
+    expect([stored!.state, stored!.summary]).toEqual(["idle", null])
+    expect([calls[0]!.thread.state, calls[0]!.thread.summary]).toEqual(["idle", null])
+    expect(d.agentThreads.threads()[0]!.state).toBe("idle")
+  })
+
   test("a reply to a thread that is gone is dropped, not written into a new folder", async () => {
     const { calls, dispatch } = recording()
     expect(await sendAgentMessage(deps(dispatch), { kind: "reply", threadId: "gone" }, "hello?")).toBeNull()

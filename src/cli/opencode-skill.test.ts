@@ -49,8 +49,22 @@ describe("riff-threads skill", () => {
 
   test("one edit at a time, results not transcripts, and riff open", () => {
     expect(RIFF_THREADS_SKILL).toContain("Only one of them edits")
-    expect(RIFF_THREADS_SKILL).toContain("No transcript")
+    expect(RIFF_THREADS_SKILL).toContain("no transcript")
     expect(RIFF_THREADS_SKILL).toContain("riff open <pr-url> [file[:line]]")
+  })
+
+  test("holds what the terse prompt leaves out: where riff's prompts start, whom to act for, what only a first prompt carries", () => {
+    expect(RIFF_THREADS_SKILL).toContain("A prompt that starts with \`riff thread <id>\` comes from riff")
+    expect(RIFF_THREADS_SKILL).toContain("Act on the last \`you:\` line")
+    expect(RIFF_THREADS_SKILL).toContain("a later one only what was said since your")
+    expect(RIFF_THREADS_SKILL).toContain("\`[@line: …]\`")
+  })
+
+  test("replies are short for riff's narrow panel, the outcome first, the details left in opencode", () => {
+    expect(RIFF_THREADS_SKILL).toContain("narrow panel")
+    expect(RIFF_THREADS_SKILL).toContain("at\nmost two or three short sentences")
+    expect(RIFF_THREADS_SKILL).toContain("Lead with the\noutcome: done, not done and why, or the question")
+    expect(RIFF_THREADS_SKILL).toContain("the details stay here in opencode")
   })
 
   // The skill exists twice on purpose, as skill.test.ts explains for riff-comments.

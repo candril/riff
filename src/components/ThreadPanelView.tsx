@@ -33,6 +33,8 @@ export function ThreadPanelView(props: {
   markdown: PanelMarkdownStyle
   /** The threads' clipping viewport, for the half-page motions to read their layout off. */
   viewportRef?: (viewport: BoxRenderable) => void
+  /** Whether the stack is scrolled down by rows within the window, which the top edge then says. */
+  scrolled?: boolean
 }) {
   return (
     <>
@@ -47,7 +49,7 @@ export function ThreadPanelView(props: {
           </box>
         }
       >
-        <Threads model={props.model} markdown={props.markdown} viewportRef={props.viewportRef} />
+        <Threads model={props.model} markdown={props.markdown} viewportRef={props.viewportRef} scrolled={props.scrolled ?? false} />
       </Show>
       <Composer model={props.model} textarea={props.composer} />
       {/*
@@ -138,6 +140,7 @@ function Threads(props: {
   model: ThreadPanelModel
   markdown: PanelMarkdownStyle
   viewportRef?: (viewport: BoxRenderable) => void
+  scrolled: boolean
 }) {
   const rows = createMemo(() =>
     props.model.threads.flatMap((thread): (FileHeaderModel | ThreadRowModel | ThreadCommentModel)[] => [
@@ -171,7 +174,7 @@ function Threads(props: {
           }
         </For>
       </box>
-      <TopThreadHint before={props.model.window.before} />
+      <TopThreadHint before={props.model.window.before} scrolled={props.scrolled} />
       <BottomThreadHint threadSizes={props.model.threadSizes} after={props.model.window.after} />
     </box>
   )

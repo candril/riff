@@ -2,9 +2,13 @@ import type { Comment } from "../../types"
 import { panelItems, panelStops } from "../../utils/threads"
 import type { AgentMessage, AgentThread, AgentThreadState } from "./types"
 
-/** What the panel says about a thread's subagent, keyed by the thread's root comment. */
+/**
+ * What the panel says on an agent's row: the opencode session's state, or
+ * riff's agent thinking before its first word and answering after it. The
+ * summary is what opencode touched, once done.
+ */
 export interface AgentThreadStatus {
-  state: AgentThreadState
+  state: AgentThreadState | "thinking" | "answering"
   summary: string | null
 }
 
@@ -24,22 +28,25 @@ export interface AgentPanelView {
   openShelves?: ReadonlySet<string>
 }
 
-/** The id of the reply an answer streams into, until the stored message takes its place. */
+/** The id of the row riff's answer streams into, until the stored message takes its place. */
 export const streamingId = (threadId: string) => `${threadId}#streaming`
 
-/** Shown while riff's agent has not said its first word. */
-export const STREAMING_PLACEHOLDER = "…"
+/** The id of the row opencode's answer is awaited in, until the stored message takes its place. */
+export const opencodePendingId = (threadId: string) => `${threadId}#opencode`
 
 /**
  * Agent threads as the comments the thread panel's model and the diff's
  * signs read. They exist only at those two inputs: never in
  * `state.comments`, so sync, the pickers and the counts never see one, and
  * `kind: "agent"` keeps publishing refusing them should one get there.
- * An answer still streaming is the thread's last reply.
+ * While an agent answers, the thread ends in a row for it (`withPending`,
+ * which the diff's signs leave out): riff's with what it has streamed so
+ * far, opencode's empty, its state said by `agentThreadStatuses`.
  */
 export function agentThreadsAsComments(
   threads: readonly AgentThread[],
-  streaming: ReadonlyMap<string, string> = new Map()
+  streaming: ReadonlyMap<string, string> = new Map(),
+  withPending = true
 ): Comment[] {
   return threads.flatMap((thread) => {
     // A thread on the PR is on no file: the empty name sorts it first, as the PR's conversation is in the human panel.
@@ -60,19 +67,49 @@ export function agentThreadsAsComments(
       ...(thread.resolved ? { isThreadResolved: true } : {}),
     })
     const stored = thread.messages.map((message, i) => comment(agentMessageId(thread.id, i), message, i > 0))
-    const pending = streaming.get(thread.id)
-    if (pending === undefined || stored.length === 0) return stored
-    // After every stored message, so it sorts last in the thread whatever the clocks say.
+    if (stored.length === 0 || !withPending) return stored
+    // After every stored message, so they sort last in the thread whatever the clocks say. Replies sort by
+    // their time as text, so whole seconds later: `…:00.002Z` sorts before a stored `…:00Z`.
     const last = Math.max(...thread.messages.map((m) => Date.parse(m.at)))
-    const answer: AgentMessage = { author: "riff", at: new Date(last + 1).toISOString(), body: pending.trim() || STREAMING_PLACEHOLDER }
-    return [...stored, comment(streamingId(thread.id), answer, true)]
+    const after = (seconds: number) => new Date(last + seconds * 1000).toISOString()
+    const answering = streaming.get(thread.id)
+    return [
+      ...stored,
+      ...(answering !== undefined ? [comment(streamingId(thread.id), { author: "riff", at: after(1), body: answering.trim() }, true)] : []),
+      // Why it failed is the row's text, which wraps as a message does.
+      ...(opencodePending(thread)
+        ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: thread.state === "failed" ? (thread.summary ?? "") : "" }, true)]
+        : []),
+    ]
   })
 }
 
-/** Each thread's subagent state and summary, by root id; a thread nobody invited (`idle`) has none. */
-export function agentThreadStatuses(threads: readonly AgentThread[]): ReadonlyMap<string, AgentThreadStatus> {
+/** Whether the thread ends in a row for opencode: while it has the thread, and after it failed until the next message. */
+function opencodePending(thread: AgentThread): boolean {
+  return thread.state === "queued" || thread.state === "working" || thread.state === "failed"
+}
+
+/**
+ * What each pending row says, by its id: riff thinking until its first
+ * word and answering after, opencode queued, working or failed (the
+ * reason is the row's text). The stored messages carry none, but the last
+ * of opencode's says it is done, and what it touched, once it is.
+ */
+export function agentThreadStatuses(
+  threads: readonly AgentThread[],
+  streaming: ReadonlyMap<string, string> = new Map()
+): ReadonlyMap<string, AgentThreadStatus> {
   return new Map(
-    threads.filter((thread) => thread.state !== "idle").map((thread) => [thread.id, { state: thread.state, summary: thread.summary }])
+    threads.flatMap((thread): [string, AgentThreadStatus][] => {
+      if (thread.messages.length === 0) return []
+      const answering = streaming.get(thread.id)
+      const riff: [string, AgentThreadStatus][] =
+        answering !== undefined ? [[streamingId(thread.id), { state: answering.trim() ? "answering" : "thinking", summary: null }]] : []
+      if (opencodePending(thread)) return [...riff, [opencodePendingId(thread.id), { state: thread.state, summary: null }]]
+      const answered = thread.messages.findLastIndex((m) => m.author === "opencode")
+      if (thread.state === "done" && answered >= 0) return [...riff, [agentMessageId(thread.id, answered), { state: "done", summary: thread.summary }]]
+      return riff
+    })
   )
 }
 
@@ -88,7 +125,7 @@ export function agentThreadStops(threads: readonly AgentThread[], view: AgentPan
 
 /** The comments the diff signs: the review's, and the agent threads' after them, which a line's review comment outranks. */
 export function withAgentThreads(comments: Comment[], threads: readonly AgentThread[]): Comment[] {
-  return threads.length === 0 ? comments : [...comments, ...agentThreadsAsComments(threads)]
+  return threads.length === 0 ? comments : [...comments, ...agentThreadsAsComments(threads, new Map(), false)]
 }
 
 /** The stop a thread's root sits at, for j and k; null for a thread folded away on a closed shelf. */

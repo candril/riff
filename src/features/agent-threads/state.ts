@@ -32,8 +32,10 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [streaming, setStreamingMap] = createSignal<ReadonlyMap<string, string>>(new Map())
   const [openShelves, setOpenShelves] = createSignal<ReadonlySet<string>>(new Set())
   const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves() })
-  // Only the mention picker is used, for `@opencode`; the rest go unset.
+  // Only the mention picker's session is used, for the `@` attach picker (attach.ts); the rest go unset.
   const pickers = createComposerPickersState()
+  let loadsStarted = 0
+  let loadApplied = 0
 
   const clampHighlight = (list: readonly AgentThread[]) =>
     setHighlightedIndex((at) => Math.max(0, Math.min(at, agentThreadStops(list, view()) - 1)))
@@ -70,7 +72,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       })
       clampHighlight(threads())
     },
-    /** The `@opencode` completion while it is being typed. */
+    /** The `@` being typed, which the attach picker completes. */
     mention: pickers.mention,
     setMention: pickers.setMention,
     moveMention: pickers.moveMention,
@@ -92,8 +94,15 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     },
     /** Whether any thread's subagent is at work, which keeps the spinner turning. */
     working: () => threads().some((thread) => thread.state === "working"),
+    /**
+     * Reads run side by side (the answerer, opencode's reports, the invite and the watcher each reload),
+     * so an older read can settle after a newer one; it is dropped rather than put back what the files said before.
+     */
     async load() {
+      const ticket = ++loadsStarted
       const loaded = await loader()
+      if (ticket <= loadApplied) return
+      loadApplied = ticket
       setThreads(loaded)
       clampHighlight(loaded)
     },
@@ -121,6 +130,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     },
     /** A switch to another review: the threads were that review's, and the panel opens on the next one's own. */
     reset() {
+      // A read still out belongs to the review left behind.
+      loadApplied = loadsStarted
       setThreads([])
       setOpen(false)
       setHighlightedIndex(0)

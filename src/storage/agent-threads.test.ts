@@ -205,6 +205,18 @@ describe("agent thread store", () => {
     })
   })
 
+  test("a message's attachments are kept with it, multi-line and in order, its body as typed", async () => {
+    await withHome(async () => {
+      const attachments = ["[@line: src/a.ts:3 (new side)]\n@@ -1,3 +1,3 @@\n>   3 +b: c", "[@pr: pull request #7]\n#7 Title"]
+      const message = { author: "you" as const, at: "2026-12-14T10:00:00.000Z", body: "why @line, given @pr?", attachments }
+      await createThread(SOURCE, { id: "a1", message })
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages).toEqual([message])
+      await appendMessage(SOURCE, "a1", { author: "riff", at: "2026-12-14T10:01:00.000Z", body: "Because." })
+      expect((await loadAgentThreads(SOURCE))[0]!.messages[1]).toEqual({ author: "riff", at: "2026-12-14T10:01:00.000Z", body: "Because." })
+    })
+  })
+
   test("a patch can move a thread onto the PR as a whole and back onto a line", async () => {
     await withHome(async () => {
       await createThread(SOURCE, { id: "t1", anchor, createdAt: "2026-12-14T10:00:00.000Z" })

@@ -72,3 +72,11 @@ test("a PR-level thread says so", () => {
   const thread = { id: "t3", anchor: null, summary: null, messages: [you("is this ready?")] }
   expect(threadPrompt(thread, thread.messages, "full")).toContain("Agent thread t3, on the PR as a whole.")
 })
+
+test("what a message's @ tokens named goes ahead of its text, in the full transcript and in what is new", () => {
+  const asked: AgentMessage = { ...you("why is @line like this?", "2026-12-14T10:02:00.000Z"), attachments: ["[@line: src/greet.ts:2 (new side)]\n@@ -1,5 +1,5 @@"] }
+  const thread = { id: "t1", anchor: null, summary: null, messages: [you("hi"), riff("hello"), asked] }
+  const expected = "--- you (the reviewer), 2026-12-14 10:02\n[@line: src/greet.ts:2 (new side)]\n@@ -1,5 +1,5 @@\n\nwhy is @line like this?"
+  expect(threadPrompt(thread, thread.messages, "full")).toContain(expected)
+  expect(threadPrompt(thread, [asked], "new")).toContain(expected)
+})

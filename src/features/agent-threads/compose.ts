@@ -51,28 +51,41 @@ export function agentAnchorOf(block: BlockAnchor): AgentThreadAnchor {
 }
 
 /**
- * Stores `text` as the reviewer's message, then hands the thread to whoever
- * the message asks for. Null for an empty message or a reply to a thread
- * that is gone.
+ * Stores `text` as the reviewer's message, with what its `@` tokens named,
+ * then hands the thread to whoever the message asks for. Null for an empty
+ * message or a reply to a thread that is gone.
  */
 export async function sendAgentMessage(
   deps: AgentComposeDeps,
   composing: AgentComposing,
-  text: string
+  text: string,
+  attachments: readonly string[] = []
 ): Promise<StoredAgentThread | null> {
   const body = text.trim()
   if (!body) return null
   const writer = deps.writer ?? fileWriter
-  const message: AgentMessage = { author: "you", at: (deps.now?.() ?? new Date()).toISOString(), body }
+  const message: AgentMessage = {
+    author: "you",
+    at: (deps.now?.() ?? new Date()).toISOString(),
+    body,
+    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+  }
   const thread =
     composing.kind === "new"
       ? await writer.createThread(deps.source, { anchor: composing.anchor, message })
       : await reply(writer, deps.source, composing.threadId, message)
   if (!thread) return null
-  deps.agentThreads.upsert(thread)
   const route = routeMessage(body, deps.agentThreads.linkedSession() !== null)
-  await (route.to === "opencode" ? deps.dispatch.toOpencode(thread) : deps.dispatch.toRiff(thread))
-  return thread
+  // A failure is said until the next message; an invite sets the state anew itself.
+  const settled = thread.state === "failed" && route.to !== "opencode" ? await clearFailure(writer, deps.source, thread) : thread
+  deps.agentThreads.upsert(settled)
+  await (route.to === "opencode" ? deps.dispatch.toOpencode(settled) : deps.dispatch.toRiff(settled))
+  return settled
+}
+
+async function clearFailure(writer: AgentThreadWriter, source: string, thread: StoredAgentThread): Promise<StoredAgentThread> {
+  await writer.patchThread(source, thread.id, { state: "idle", summary: null })
+  return { ...thread, state: "idle", summary: null }
 }
 
 async function reply(writer: AgentThreadWriter, source: string, threadId: string, message: AgentMessage) {

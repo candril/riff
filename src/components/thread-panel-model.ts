@@ -5,6 +5,7 @@ import { colors, theme } from "../theme"
 import { flashLabelCell } from "../vim-diff/flash-state"
 import { extractCommentImages, type CommentImage } from "../utils/comment-images"
 import { suggestionsInFileLanguage } from "../utils/suggestion-fence"
+import type { AtPicker } from "./at-picker"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
 import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
@@ -15,7 +16,6 @@ import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 import type { AgentThreadStatus } from "../features/agent-threads/adapter"
-import type { AgentThreadState } from "../features/agent-threads/types"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -68,6 +68,8 @@ export interface ThreadPanelInput {
   pickerRoom: number | null
   /** Active @mention picker session (null when no `@<query>` trigger). */
   mentionPicker: MentionPickerState | null
+  /** The agent composer's `@attach` list (spec 121), drawn in the mention picker's place. */
+  attachPicker?: AtPicker | null
   /** Active `:shortcode` session (spec 082). */
   emojiPicker: EmojiPickerState | null
   /** Full PR-participant pool — filtered against `mentionPicker.query`
@@ -95,9 +97,10 @@ export interface ThreadPanelInput {
   /** Flash labels by comment id, while `s` is labelling the panel (spec 066). */
   flashLabels: ReadonlyMap<string, string>
   /**
-   * Set on the agent panel (spec 121): each thread's subagent state and
-   * summary by root id, for the chip on the thread. Absent on the human
-   * panel, which never lists an agent thread.
+   * Set on the agent panel (spec 121): what each agent's row says, by its
+   * id: the pending row an agent answers in, and opencode's last answer
+   * once it is done. Absent on the human panel, which never lists an
+   * agent thread.
    */
   agent?: {
     statuses: ReadonlyMap<string, AgentThreadStatus>
@@ -434,7 +437,6 @@ function threadModel(
   const replying = written && writing.replying
   const dim = writing !== null && !written
   const gutter = (onNoLine(root) ? "" : lineLabel(root)).padEnd(lead.gutter)
-  const status = agentStatusOf(root, input)
   if (!collapsed) {
     return {
       key: root.id,
@@ -451,7 +453,7 @@ function threadModel(
           caret: replying ? i === 0 : undefined,
           dim,
           thread,
-          status: i === 0 ? status : null,
+          status: agentStatusOf(comment, input),
         })
       ),
     }
@@ -461,6 +463,8 @@ function threadModel(
   const author = authorName(root, input.viewer)
   const replies = thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
+  // Folded, the thread's one row says where its agent is, which the last row that says so does.
+  const status = thread.comments.map((comment) => agentStatusOf(comment, input)).findLast((s) => s !== null) ?? null
   const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...statusChip(status, input.now)] : null
   // The row's cells around the preview: the caret, the gutter, who and the subagent's state, and at the right edge how many and the unseen mark.
   const taken =
@@ -494,8 +498,8 @@ function threadModel(
   }
 }
 
-function agentStatusOf(root: Comment, input: ThreadPanelInput): AgentThreadStatus | null {
-  return input.agent?.statuses.get(root.id) ?? null
+function agentStatusOf(comment: Comment, input: ThreadPanelInput): AgentThreadStatus | null {
+  return input.agent?.statuses.get(comment.id) ?? null
 }
 
 /** The braille spinner a working subagent turns, one frame per tenth of a second of the pass's clock. */
@@ -505,22 +509,28 @@ function spinnerFrame(now: number): string {
   return SPINNER_FRAMES[Math.floor(now / 100) % SPINNER_FRAMES.length]!
 }
 
-/** Queued waits as pending does, in yellow; working turns in sapphire; done is green, failed red. */
-const STATUS_FG: Record<Exclude<AgentThreadState, "idle">, string> = {
+/** Queued waits as pending does, in yellow; an agent at work turns in sapphire; done is green, failed red. */
+const STATUS_FG: Record<Exclude<AgentThreadStatus["state"], "idle">, string> = {
   queued: theme.yellow,
   working: theme.sapphire,
+  thinking: theme.sapphire,
+  answering: theme.sapphire,
   done: DONE_FG,
   failed: theme.red,
 }
 
+const STATUS_SIGN: Record<"done" | "failed", string> = { done: "✓", failed: "✗" }
+
 /**
- * An agent thread's subagent state as a chip (spec 121), with what it
- * touched after it once it says: `✓ done · edited 3 files`.
+ * An agent's state as a chip (spec 121), the spinner turning while it is
+ * on the way, queued too, with what opencode touched once it is done:
+ * `✓ done · edited 3 files`.
  */
 export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   if (status.state === "idle") return []
-  const sign = status.state === "working" ? spinnerFrame(now) : status.state === "queued" ? "◷" : status.state === "done" ? "✓" : "✗"
-  const chip: Segment[] = [{ text: `${sign} ${status.state}`, fg: STATUS_FG[status.state] }]
+  const state = status.state
+  const sign = state === "done" || state === "failed" ? STATUS_SIGN[state] : spinnerFrame(now)
+  const chip: Segment[] = [{ text: `${sign} ${state}`, fg: STATUS_FG[state] }]
   return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
 }
 
@@ -583,7 +593,7 @@ function commentModel(
     caret: boolean | undefined
     dim: boolean
     thread: Thread
-    /** The subagent's state, on an agent thread's first comment. */
+    /** Where the agent is, on the row it answers in. */
     status: AgentThreadStatus | null
   }
 ): ThreadCommentModel {
@@ -601,7 +611,8 @@ function commentModel(
     author: authorName(comment, input.viewer),
     authorFg: authorColour(comment.author, input.viewer),
     notes: notesOn(comment, row.thread, comment.id === input.editingId, row.status && statusChip(row.status, input.now)),
-    time: formatTimeAgo(comment.createdAt, input.now),
+    // An agent's pending row is no message yet, and has no time of its own.
+    time: row.status && row.status.state !== "done" ? "" : formatTimeAgo(comment.createdAt, input.now),
     unseen: input.unseenIds.has(comment.id),
     highlighted: row.highlighted,
     dim: row.dim,

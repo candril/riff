@@ -67,6 +67,16 @@ thread, and start one on a line itself.
   by riff's agent, and the file is renamed `chat.migrated.json` so it is
   taken once. A local review has no agent threads and keeps the chat
   column.
+- **The chat's `@` in the composer.** `@` opens spec 102's attach
+  picker: `@line`, `@selection`, `@file`, `@pr` (with the PR loaded) and
+  the change's paths, with `@opencode` first once a session is linked.
+  The tokens stay in the message as typed; on send each is expanded from
+  the diff cursor, the selection or the file under it at that moment, and
+  a token with nothing to name keeps the message in the composer with the
+  reason, as the chat refuses a question. The expansions are stored with
+  the message (an `attachments` group in its frontmatter), so riff's
+  agent and opencode read the lines that were meant, also on a later
+  answer or invite after the cursor moved on.
 - **riff's agent answers by default.** A message without `@opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread, drawn as it streams in and replaced by the
@@ -75,16 +85,25 @@ thread, and start one on a line itself.
   panel shelves resolved threads; Enter opens the shelf, and `x` on a
   resolved thread opens it again.
 - **Inviting opencode.** `@opencode` in a message sends that thread to
-  the PR's opencode session: the whole thread so far, riff's agent's
-  answers included, and the anchor (file, line, hunk, selection).
+  the PR's opencode session as a terse prompt: one header line,
+  `riff thread <id> · owner/repo#N · <anchor>` (`path:line`,
+  `path:start-end`, or `whole PR`), the expansions of the messages' `@`
+  tokens, then `you: …` and `riff: …` lines with `@opencode` taken out.
+  The first invite carries the whole thread; a later one only what came
+  after opencode's last reply in it, which the session already holds.
+  The prompt gives no instructions: what to do with it is the skill's.
   Offered only when cardo names a session for the PR.
 - **One subagent per thread.** The lead session hands each invited thread
   to a subagent of its own and stays free for you to chat with in
   opencode.
 - **Status from the session.** riff follows the thread's subagent and
-  shows its state on the thread: queued, working (a spinner), done,
-  failed. The state comes from the session's events, not from anything
-  the agent remembers to post.
+  shows its state on the thread: while an agent has it, the thread ends
+  in a row for it, `opencode ⠹ queued` or `opencode ⠹ working`, or
+  `riff ⠹ thinking` filling in with riff's answer as it streams. The
+  stored answer takes the row's place and says `✓ done`; a failure stays
+  on the row with its reason until the next message. A folded thread's
+  one row carries the same state. The state comes from the session's
+  events, not from anything the agent remembers to post.
 - **Results, not transcripts.** When the subagent is done, its final
   message lands in the thread with a one-line summary of what it touched
   ("edited 3 files"). Tool calls and narration stay in opencode.
@@ -180,8 +199,12 @@ watch can miss events; a reply written from opencode appears without
 `riff threads install-skill` writes the skill to
 `~/.config/opencode/skills/riff-threads/SKILL.md`; the plugin copy is
 `plugins/riff/skills/riff-threads/`. It teaches the lead how to hand a
-thread to a subagent, to answer with `riff threads reply`, and to open
-riff with `riff open`.
+thread to a subagent, how to read riff's prompt (its header line, the
+attachment blocks, the `you:` and `riff:` lines, and that a later prompt
+carries only what is new), to act on the last `you:` line, to keep what
+lands in riff's narrow panel to two or three sentences with the outcome
+first, to answer with
+`riff threads reply`, and to open riff with `riff open`.
 
 ### After a push
 

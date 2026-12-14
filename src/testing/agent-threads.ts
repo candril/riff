@@ -54,7 +54,7 @@ export function agentPanelInput(
     filterInput: false,
     openOnly: null,
     flashLabels: new Map(),
-    agent: { statuses: agentThreadStatuses(threads) },
+    agent: { statuses: agentThreadStatuses(threads, view.streaming) },
     now: AGENT_NOW,
     ...input,
   }

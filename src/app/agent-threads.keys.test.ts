@@ -28,7 +28,15 @@ const HUMAN: Comment = {
 
 const at = (line: number) => ({ filename: "src/greet.ts", line, side: "RIGHT" as const })
 const THREADS = [
-  agentThread("a1", { anchor: at(2), state: "done", summary: "edited 1 file", messages: [{ author: "you", at: "2026-12-14T11:00:00Z", body: "first agent ask" }] }),
+  agentThread("a1", {
+    anchor: at(2),
+    state: "done",
+    summary: "edited 1 file",
+    messages: [
+      { author: "you", at: "2026-12-14T11:00:00Z", body: "first agent ask" },
+      { author: "opencode", at: "2026-12-14T11:00:30Z", body: "fixed it" },
+    ],
+  }),
   agentThread("a2", { anchor: at(4), state: "queued", messages: [{ author: "you", at: "2026-12-14T11:01:00Z", body: "second agent ask" }] }),
   agentThread("a3", { anchor: null, state: "failed", messages: [{ author: "you", at: "2026-12-14T11:02:00Z", body: "about the whole PR" }] }),
 ]
@@ -99,7 +107,8 @@ test("the palette's Toggle Agent Threads opens the panel focused, the PR's own t
   expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
   expect(drawn).toContain("agent threads")
   expect(drawn).toContain("✓ done · edited 1 file")
-  expect(drawn).toContain("◷ queued")
+  expect(drawn).toMatch(/opencode {2}\S queued/)
+  expect(drawn).toContain("opencode  ✗ failed")
   expect(drawn.indexOf("about the whole PR")).toBeLessThan(drawn.indexOf("first agent ask"))
 
   mounted.setup.mockInput.pressKey("q")
@@ -108,20 +117,64 @@ test("the palette's Toggle Agent Threads opens the panel focused, the PR's own t
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
 })
 
-test("j and k walk the agent threads, held at the ends, and the diff's cursor stays", async () => {
+test("j and k walk the agent threads' rows, opencode's pending ones among them, held at the ends, and the diff's cursor stays", async () => {
   const { mounted, keys } = await agentApp()
   await toggleFromPalette(mounted)
   const line = mounted.ctx.getVimState().line
   const press = (key: string) => mounted.setup.mockInput.pressKey(key)
   press("j")
   expect(mounted.agentThreads.highlightedIndex()).toBe(1)
-  press("j")
-  press("j")
-  press("j")
-  expect(mounted.agentThreads.highlightedIndex()).toBe(2)
+  // Each thread is its question and opencode's row: failed, the answer, queued.
+  for (let i = 0; i < 8; i++) press("j")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(5)
   press("k")
-  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+  expect(mounted.agentThreads.highlightedIndex()).toBe(4)
   expect(mounted.ctx.getVimState().line).toBe(line)
+})
+
+test("j scrolls a highlighted answer taller than the panel down to its last line before moving on, and k back up", async () => {
+  const { mounted } = await agentApp()
+  const answer = Array.from({ length: 50 }, (_, i) => `answer line ${i + 1}`).join("\n\n")
+  mounted.agentThreads.set([
+    agentThread("tall", {
+      anchor: null,
+      messages: [
+        { author: "you", at: "2026-12-14T11:00:00Z", body: "explain everything" },
+        { author: "riff", at: "2026-12-14T11:01:00Z", body: answer },
+      ],
+    }),
+    THREADS[0]!,
+  ])
+  await toggleFromPalette(mounted)
+  const press = async (key: string) => {
+    mounted.setup.mockInput.pressKey(key)
+    return mounted.frame()
+  }
+  let drawn = await press("j")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+  expect(drawn).toMatch(/answer line 1$/m)
+  expect(drawn).not.toContain("answer line 50")
+
+  for (let i = 0; i < 80 && !drawn.includes("answer line 50"); i++) drawn = await press("j")
+  expect(drawn).toContain("answer line 50")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+
+  drawn = await press("j")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(2)
+  expect(drawn).toContain("first agent ask")
+
+  // Back up into it from below, it shows its tail, and k walks it up to its first line.
+  drawn = await press("k")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+  expect(drawn).toContain("answer line 50")
+  expect(drawn).not.toMatch(/answer line 1$/m)
+  for (let i = 0; i < 80 && !/answer line 1$/m.test(drawn); i++) drawn = await press("k")
+  expect(drawn).toMatch(/answer line 1$/m)
+  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+  // Its author row and the blank above it, then the question before it.
+  for (let i = 0; i < 3 && mounted.agentThreads.highlightedIndex() === 1; i++) drawn = await press("k")
+  expect(mounted.agentThreads.highlightedIndex()).toBe(0)
+  expect(drawn).toContain("explain everything")
 })
 
 test("Ctrl-t opens the human panel in the agent panel's place, and toggling the agent one closes the human one", async () => {

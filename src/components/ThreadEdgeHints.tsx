@@ -8,11 +8,13 @@ const TEXT_INSET = 2
 
 /**
  * The thread viewport's top edge row, "↑ N" for the threads above the
- * window. Laid over the viewport's top padding row, so it covers nothing.
+ * window, or a bare "↑" when only the rows of the window's first thread
+ * are scrolled past. Laid over the viewport's top padding row, so it covers
+ * nothing of the threads below it.
  */
-export function TopThreadHint(props: { before: number }) {
+export function TopThreadHint(props: { before: number; scrolled?: boolean }) {
   return (
-    <Show when={edgeHints(props.before, 0).above}>
+    <Show when={edgeHints(props.before, 0).above ?? (props.scrolled ? "↑" : null)}>
       {(text: () => string) => (
         <box
           position="absolute"

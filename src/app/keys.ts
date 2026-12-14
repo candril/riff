@@ -39,6 +39,7 @@ import { Z_SEQUENCES } from "./z-chord-commands"
 import { registerGChordKeys } from "./g-chord-keys"
 import { gChordKeyDeps } from "./g-chord-key-deps"
 import { registerAgentThreadsKeys } from "../features/agent-threads/keys"
+import { tokenReferences } from "./review-chat"
 import { chatKeyOpensPrThread, openPrThread } from "../features/agent-threads/pr-thread"
 import type { AgentThreadsState } from "../features/agent-threads/state"
 import { G_SEQUENCES } from "./g-chord-commands"
@@ -134,6 +135,8 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
       composer: ctx.agentComposer,
       dispatch: ctx.agentDispatch,
       toast: ctx.toast,
+      attach: (text) => tokenReferences(ctx.getState)(text, ctx.chat.state.position()),
+      scroll: ctx.agentPanelScroll,
     })
   }
   registerComposerKeys(riffKeymap, composerKeyDeps(ctx))
