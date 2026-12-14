@@ -6,7 +6,10 @@ import { OPEN_USAGE, parseFileLine, runOpenCli } from "./open"
 
 const PR = "https://github.com/acme/widgets/pull/42"
 
-function run(args: string[], opts: { outcome?: SendOutcome; tmux?: boolean; tmuxError?: string } = {}) {
+function run(
+  args: string[],
+  opts: { outcome?: SendOutcome; tmux?: boolean; tmuxError?: string; window?: string | null } = {}
+) {
   const sent: Array<{ path: string; url: string }> = []
   const tmuxCalls: string[][] = []
   const out: string[] = []
@@ -22,6 +25,7 @@ function run(args: string[], opts: { outcome?: SendOutcome; tmux?: boolean; tmux
       tmuxCalls.push(tmuxArgs)
       return opts.tmuxError ?? null
     },
+    callerWindow: async () => (opts.window === undefined ? "@7" : opts.window),
     cwd: () => "/work/widgets",
     out: (line) => void out.push(line),
     error: (line) => void errors.push(line),
@@ -70,12 +74,36 @@ test("a riff that refuses the link is reported, not replaced by a new one", asyn
   expect(result.tmuxCalls).toEqual([])
 })
 
-test("with no riff on the PR, a new tmux window in the caller's session runs riff on the link", async () => {
+test("with no riff on the PR, a new tmux window left of the caller's runs riff on the link", async () => {
   const hash = createHash("sha256").update("src/a.ts").digest("hex")
   const result = await run([PR, "src/a.ts:7"], { tmux: true })
 
   expect(result.exit).toBe(0)
-  expect(result.tmuxCalls).toEqual([["new-window", "-c", "/work/widgets", "riff", `${PR}/files#diff-${hash}R7`]])
+  expect(result.tmuxCalls).toEqual([
+    ["new-window", "-b", "-t", "@7", "-c", "/work/widgets", "riff", `${PR}/files#diff-${hash}R7`],
+  ])
+})
+
+test("riff open alone starts plain riff, the local changes against trunk, left of the caller's window", async () => {
+  const result = await run([], { tmux: true, outcome: { kind: "ok" } })
+
+  expect(result.exit).toBe(0)
+  expect(result.sent).toEqual([])
+  expect(result.tmuxCalls).toEqual([["new-window", "-b", "-t", "@7", "-c", "/work/widgets", "riff"]])
+})
+
+test("with the caller's window unknown, -b falls back to the session's active window", async () => {
+  const result = await run([], { tmux: true, window: null })
+
+  expect(result.tmuxCalls).toEqual([["new-window", "-b", "-c", "/work/widgets", "riff"]])
+})
+
+test("riff open alone outside tmux prints plain riff", async () => {
+  const result = await run([])
+
+  expect(result.exit).toBe(0)
+  expect(result.tmuxCalls).toEqual([])
+  expect(result.out).toEqual(["riff"])
 })
 
 test("a tmux failure is reported", async () => {
@@ -95,7 +123,7 @@ test("outside tmux the command is printed, quoted for a shell", async () => {
 })
 
 test("anything but a PR link and an optional file:line is a usage error", async () => {
-  expect((await run([])).errors).toEqual([OPEN_USAGE])
+  expect((await run([""])).errors).toEqual([OPEN_USAGE])
   expect((await run([PR, "a", "b"])).exit).toBe(1)
   expect((await run(["https://example.com/x"])).exit).toBe(1)
   expect((await run([PR, "a.ts:nope"])).exit).toBe(1)

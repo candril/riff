@@ -109,8 +109,10 @@ const HELP_TEXT = `
 \x1b[1mRUNNING INSTANCE\x1b[0m
     riff goto <github-pr-url>               Show the link's comment, review or file in the riff that has
                                             that PR open; exits 1 when none has, never starts one
+    riff open                               Review this directory's changes against trunk in a new tmux
+                                            window left of yours; outside tmux prints the command
     riff open <github-pr-url> [file[:line]] Show the PR, or that line of it: in the riff that has it open,
-                                            else in a new tmux window; outside tmux prints the command
+                                            else in a new tmux window left of yours
 
 \x1b[1mAGENT THREADS\x1b[0m
     riff threads list [--json]              The PR's agent threads: id, anchor, state, last message

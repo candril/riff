@@ -162,9 +162,12 @@ thread, and start one on a line itself.
   PR, whatever directory riff is started from. Another PR never sees
   them.
 - **The skill, the other way.** From opencode the session can open riff
-  on the PR or on `file:line` in a new tmux window of its own tmux
-  session, or jump an open riff there (`riff goto`, spec 115):
-  `riff open <pr-url> [file[:line]]`.
+  on the PR or on `file:line` in a new tmux window left of its own, in
+  its tmux session, or jump an open riff there (`riff goto`, spec 115):
+  `riff open <pr-url> [file[:line]]`. `riff open` alone opens the same
+  window on the directory's local changes against trunk. The skill maps
+  "open in riff" to the PR the session last worked on, else the local
+  changes, and "open pr" to that PR's link, found with `gh` when needed.
 
 ### P2
 

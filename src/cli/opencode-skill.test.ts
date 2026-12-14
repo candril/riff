@@ -53,6 +53,13 @@ describe("riff-threads skill", () => {
     expect(RIFF_THREADS_SKILL).toContain("riff open <pr-url> [file[:line]]")
   })
 
+  test("opens riff on request: the PR this session worked on, else the local changes; open pr finds the PR", () => {
+    expect(RIFF_THREADS_SKILL).toContain('"open in riff": \`riff open <pr-url>\`')
+    expect(RIFF_THREADS_SKILL).toContain("otherwise \`riff open\` for the local changes")
+    expect(RIFF_THREADS_SKILL).toContain('"open pr": \`riff open <url of that PR>\`')
+    expect(RIFF_THREADS_SKILL).toContain("tmux window to the left of this one")
+  })
+
   test("holds what the terse prompt leaves out: where riff's prompts start, whom to act for, what only a first prompt carries", () => {
     expect(RIFF_THREADS_SKILL).toContain("A prompt that starts with \`riff thread <id>\` comes from riff")
     expect(RIFF_THREADS_SKILL).toContain("Act on the last \`you:\` line")
