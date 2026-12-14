@@ -8,7 +8,7 @@
 import { createSignal } from "solid-js"
 import type { Agent, AgentFailure, AgentSession } from "../../providers/agent/agent"
 import { anchorPosition, messageKey, threadPrompt } from "../../providers/agent/thread-prompt"
-import { appendMessage, patchThread, type StoredAgentThread, type ThreadPatch } from "../../storage/agent-threads"
+import { threadFiles, type StoredAgentThread, type ThreadPatch } from "../../storage/agent-threads"
 import type { DiffFile } from "../../utils/diff-parser"
 import { describeFailure } from "../chat/entries"
 import type { AgentMessage } from "./types"
@@ -18,7 +18,7 @@ export interface ThreadStore {
   patchThread(source: string, threadId: string, patch: ThreadPatch): Promise<void>
 }
 
-const fileStore: ThreadStore = { appendMessage, patchThread }
+const fileStore: ThreadStore = threadFiles()
 
 export interface ThreadAnswererDeps {
   /** riff's agent: `reviewAgent(deps, DEMO_THREAD_REPLY)`, the demo one under `--demo`. Each thread starts a session of it. */
@@ -29,8 +29,14 @@ export interface ThreadAnswererDeps {
   files: () => readonly DiffFile[]
   store?: ThreadStore
   now?: () => Date
-  /** A message or the session id was written to the thread, so its reader loads it again. */
-  saved?: (threadId: string) => void
+  /**
+   * A message or the session id was written to the thread, so its reader
+   * loads it again. An answer stops streaming once this settles, so the
+   * stored message replaces it with nothing between.
+   */
+  saved?: (threadId: string) => void | Promise<void>
+  /** The answer streaming in for a thread grew, or ended (null). */
+  streamed?: (threadId: string, text: string | null) => void
 }
 
 export const INTERRUPTED_MARK = "_(stopped)_"
@@ -67,15 +73,18 @@ export function createThreadAnswerer(deps: ThreadAnswererDeps) {
   const store = deps.store ?? fileStore
   const now = deps.now ?? (() => new Date())
   const conversations = new Map<string, Conversation>()
+  let closed = false
   const [pendingText, setPendingText] = createSignal<ReadonlyMap<string, string>>(new Map())
 
-  const setPending = (id: string, text: string | null) =>
+  const setPending = (id: string, text: string | null) => {
     setPendingText((current) => {
       const next = new Map(current)
       if (text === null) next.delete(id)
       else next.set(id, text)
       return next
     })
+    deps.streamed?.(id, text)
+  }
 
   function conversationOf(thread: StoredAgentThread): Conversation {
     const known = conversations.get(thread.id)
@@ -95,10 +104,17 @@ export function createThreadAnswerer(deps: ThreadAnswererDeps) {
     return conversation
   }
 
+  // One thread's writes go in order: a failure's `riffSessionId: null` must not land before the id it clears.
+  const writes = new Map<string, Promise<void>>()
+
   /** Errors writing the thread are swallowed: the panel reads the files, and a lost write shows as a missing message. */
-  async function write(id: string, run: () => Promise<unknown>) {
-    await run().catch(() => {})
-    deps.saved?.(id)
+  function write(id: string, run: () => Promise<unknown>): Promise<void> {
+    const queued = (writes.get(id) ?? Promise.resolve()).then(async () => {
+      await run().catch(() => {})
+      await Promise.resolve(deps.saved?.(id)).catch(() => {})
+    })
+    writes.set(id, queued)
+    return queued
   }
 
   /**
@@ -128,7 +144,6 @@ export function createThreadAnswerer(deps: ThreadAnswererDeps) {
     conversation.resumeId = null
 
     const finish = async (body: string | null) => {
-      setPending(id, null)
       text = ""
       if (body) {
         const message: AgentMessage = { author: "riff", at: now().toISOString(), body }
@@ -136,6 +151,9 @@ export function createThreadAnswerer(deps: ThreadAnswererDeps) {
         conversation.thread = { ...conversation.thread, messages: [...conversation.thread.messages, message] }
         await write(id, () => store.appendMessage(deps.source, id, message))
       }
+      // Closed while the message was written: close() already cleared what streamed, and nothing is asked again.
+      if (closed) return
+      setPending(id, null)
       conversation.busy = false
       next(conversation)
     }
@@ -220,12 +238,14 @@ export function createThreadAnswerer(deps: ThreadAnswererDeps) {
       if (conversation?.busy) conversation.session?.interrupt()
     },
     close() {
+      closed = true
       for (const conversation of conversations.values()) {
         conversation.generation++
         conversation.session?.close()
         settle(conversation)
       }
       conversations.clear()
+      for (const id of pendingText().keys()) deps.streamed?.(id, null)
       setPendingText(new Map())
     },
   }

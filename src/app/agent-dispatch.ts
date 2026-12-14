@@ -18,13 +18,15 @@ export interface AgentDispatchDeps {
   demo: boolean
   /** riff's agent for one thread: `reviewAgent(deps, DEMO_THREAD_REPLY)`. */
   agent: () => Agent
-  agentThreads: Pick<AgentThreadsState, "setLinkedSession" | "threads">
+  agentThreads: Pick<AgentThreadsState, "setLinkedSession" | "threads" | "setStreaming">
   source: () => string
   /** The PR's url, or null for a review that is no PR. */
   prUrl: () => string | null
   files: () => readonly DiffFile[]
-  /** A thread file riff wrote changed; the watcher skips riff's own writes. */
-  reload: () => void
+  /** A thread file riff wrote changed; the watcher skips riff's own writes. Settles once the threads are loaded again. */
+  reload: () => void | Promise<void>
+  /** riff's answer streamed on: the panel draws it as it comes. */
+  render: () => void
   /** The session pushed. */
   afterPush: () => void
   /** The session lookup and connection, for tests and the smoke test. */
@@ -41,7 +43,16 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     answerer?.answerer.close()
     answerer = {
       source,
-      answerer: createThreadAnswerer({ agent: deps.agent(), source, files: deps.files, saved: deps.reload }),
+      answerer: createThreadAnswerer({
+        agent: deps.agent(),
+        source,
+        files: deps.files,
+        saved: deps.reload,
+        streamed: (threadId, text) => {
+          deps.agentThreads.setStreaming(threadId, text)
+          deps.render()
+        },
+      }),
     }
     return answerer.answerer
   }

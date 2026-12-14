@@ -33,7 +33,19 @@ afterAll(async () => {
   for (const root of roots) await rm(root, { recursive: true, force: true })
 })
 
-/** Until every write the events queued has landed: they chain off one another. */
+/** The events' writes are not awaited by anyone the test holds, so it asks the files again until they agree, for up to two seconds. */
+async function eventually(check: () => Promise<void>) {
+  for (let waited = 0; ; waited += 5) {
+    try {
+      return await check()
+    } catch (error) {
+      if (waited >= 2000) throw error
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  }
+}
+
+/** For a write that must not happen: a few ticks in which it would have. */
 const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 1))
 }
@@ -50,7 +62,8 @@ function setup(found: CardoSession | null = SESSION, demo = false) {
     source: () => SOURCE,
     prUrl: () => PR,
     files: () => files,
-    reload: () => void agentThreads.load(),
+    reload: () => agentThreads.load(),
+    render: () => {},
     afterPush: () => void pushes++,
     link: {
       lookup: async () => found,
@@ -80,21 +93,20 @@ test("an invite goes to the lead with the thread, and the session's reports land
   expect(transport.sent[0]!.prompt).toContain(`riff thread ${thread.id}`)
   expect(transport.sent[0]!.prompt).toContain("@opencode inline this")
   expect(transport.sent[0]!.prompt).toContain("Anchor: src/greet.ts:2")
-  await settle()
-  expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("queued")
+  await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("queued"))
 
   transport.emit({ kind: "working", threadId: thread.id })
-  await settle()
-  expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("working")
+  await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("working"))
 
   transport.emit({ kind: "result", threadId: thread.id, text: "Inlined it in src/greet.ts. Want me to push?", summary: "edited 1 file", offersPush: true })
   transport.emit({ kind: "done", threadId: thread.id })
-  await settle()
-  const done = (await loadAgentThread(SOURCE, thread.id))!
-  expect(done.state).toBe("done")
-  expect(done.summary).toBe("edited 1 file")
-  expect(done.messages.map((m) => m.author)).toEqual(["you", "opencode"])
-  expect(done.messages[1]!.body).toBe("Inlined it in src/greet.ts. Want me to push?")
+  await eventually(async () => {
+    const done = (await loadAgentThread(SOURCE, thread.id))!
+    expect(done.state).toBe("done")
+    expect(done.summary).toBe("edited 1 file")
+    expect(done.messages.map((m) => m.author)).toEqual(["you", "opencode"])
+    expect(done.messages[1]!.body).toBe("Inlined it in src/greet.ts. Want me to push?")
+  })
 })
 
 test("a failed subagent fails the thread with its reason", async () => {
@@ -102,10 +114,11 @@ test("a failed subagent fails the thread with its reason", async () => {
   await app.relink()
   const thread = (await send("@opencode fix it"))!
   transports[0]!.emit({ kind: "failed", threadId: thread.id, reason: "opencode finished without starting a subagent for this thread" })
-  await settle()
-  const failed = (await loadAgentThread(SOURCE, thread.id))!
-  expect(failed.state).toBe("failed")
-  expect(failed.messages.at(-1)!.body).toContain("without starting a subagent")
+  await eventually(async () => {
+    const failed = (await loadAgentThread(SOURCE, thread.id))!
+    expect(failed.state).toBe("failed")
+    expect(failed.messages.at(-1)!.body).toContain("without starting a subagent")
+  })
 })
 
 test("two threads are tracked apart", async () => {
@@ -118,10 +131,11 @@ test("two threads are tracked apart", async () => {
   transport.emit({ kind: "failed", threadId: b.id, reason: "stopped" })
   transport.emit({ kind: "result", threadId: a.id, text: "done a", summary: "no edits", offersPush: false })
   transport.emit({ kind: "done", threadId: a.id })
-  await settle()
-  const [ta, tb] = [(await loadAgentThread(SOURCE, a.id))!, (await loadAgentThread(SOURCE, b.id))!]
-  expect([ta.state, ta.summary, ta.messages.at(-1)!.body]).toEqual(["done", "no edits", "done a"])
-  expect([tb.state, tb.summary]).toEqual(["failed", null])
+  await eventually(async () => {
+    const [ta, tb] = [(await loadAgentThread(SOURCE, a.id))!, (await loadAgentThread(SOURCE, b.id))!]
+    expect([ta.state, ta.summary, ta.messages.at(-1)!.body]).toEqual(["done", "no edits", "done a"])
+    expect([tb.state, tb.summary]).toEqual(["failed", null])
+  })
   expect(transport.sent.map((s) => s.threadId)).toEqual([a.id, b.id])
 })
 

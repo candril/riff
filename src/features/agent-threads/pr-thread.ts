@@ -28,27 +28,21 @@ export function chatKeyOpensPrThread(state: AppState): boolean {
 }
 
 /**
- * Ctrl-r on a PR: from the agent panel it closes the panel, as it closed the
- * chat from inside. From anywhere else it opens the panel focused on the PR
- * thread with the composer ready, a reply to the thread or, before there is
- * one, the message that starts it. A message already being written is left
- * as it is.
+ * Ctrl-r on a PR: the agent panel, focused on the PR thread with the
+ * composer ready, a reply to the thread or, before there is one, the
+ * message that starts it. From inside the panel too: there it is the way to
+ * write about the PR from whichever thread the highlight is on, and q or
+ * Esc close the panel. A message already being written is left as it is.
  */
-export function togglePrThread(deps: PrThreadDeps): void {
+export function openPrThread(deps: PrThreadDeps): void {
   const { agentThreads } = deps
-  if (agentThreads.open() && deps.getState().focusedPanel === "agent-threads") {
-    agentThreads.hide()
-    deps.setState((s) => ({ ...s, focusedPanel: "diff" }))
-    deps.render()
-    return
-  }
   deps.setState((s) => {
     const closed = s.inlineCommentOverlay.open ? closeInlineCommentOverlay(s) : s
     return { ...closed, focusedPanel: "agent-threads" }
   })
   agentThreads.show()
   const thread = prThreadOf(agentThreads.threads())
-  if (thread) agentThreads.highlight(agentThreadStopOf(agentThreads.threads(), thread.id) ?? 0)
+  if (thread) agentThreads.highlight(agentThreadStopOf(agentThreads.threads(), thread.id, agentThreads.view()) ?? 0)
   if (deps.composer && agentThreads.composing() === null) {
     agentThreads.compose(thread ? { kind: "reply", threadId: thread.id } : { kind: "new", anchor: null })
   }

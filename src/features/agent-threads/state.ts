@@ -10,7 +10,7 @@
 
 import { createSignal } from "solid-js"
 import { createComposerPickersState } from "../inline-comment-overlay/composer-pickers-state"
-import { agentThreadStops } from "./adapter"
+import { agentThreadStops, type AgentPanelView } from "./adapter"
 import type { AgentThread, AgentThreadAnchor } from "./types"
 
 /** What the panel's composer writes: a new thread on a line, a range or the PR (a null anchor), or a reply. */
@@ -29,11 +29,14 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [highlightedIndex, setHighlightedIndex] = createSignal(0)
   const [composing, setComposing] = createSignal<AgentComposing | null>(null)
   const [linkedSession, setLinkedSession] = createSignal<string | null>(null)
+  const [streaming, setStreamingMap] = createSignal<ReadonlyMap<string, string>>(new Map())
+  const [openShelves, setOpenShelves] = createSignal<ReadonlySet<string>>(new Set())
+  const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves() })
   // Only the mention picker is used, for `@opencode`; the rest go unset.
   const pickers = createComposerPickersState()
 
   const clampHighlight = (list: readonly AgentThread[]) =>
-    setHighlightedIndex((at) => Math.max(0, Math.min(at, agentThreadStops(list) - 1)))
+    setHighlightedIndex((at) => Math.max(0, Math.min(at, agentThreadStops(list, view()) - 1)))
 
   return {
     threads,
@@ -44,6 +47,29 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     /** The PR's opencode session as cardo names it, or null: `@opencode` is offered and delivered only with one. */
     linkedSession,
     setLinkedSession,
+    /** riff's answers streaming in, by thread id; "" before the first word. */
+    streaming,
+    /** The files whose shelf of resolved threads is open, "" for the PR's. */
+    openShelves,
+    /** What the panel draws beyond the threads, for counting its stops. */
+    view,
+    /** An answer streamed on, or ended (null): the stored message takes its place once it is loaded. */
+    setStreaming(threadId: string, text: string | null) {
+      setStreamingMap((current) => {
+        const next = new Map(current)
+        if (text === null) next.delete(threadId)
+        else next.set(threadId, text)
+        return next
+      })
+    },
+    toggleShelf(filename: string) {
+      setOpenShelves((current) => {
+        const next = new Set(current)
+        if (!next.delete(filename)) next.add(filename)
+        return next
+      })
+      clampHighlight(threads())
+    },
     /** The `@opencode` completion while it is being typed. */
     mention: pickers.mention,
     setMention: pickers.setMention,
@@ -85,7 +111,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     },
     /** j and k: one stop down or up, held at the ends. */
     move(delta: number) {
-      const last = Math.max(0, agentThreadStops(threads()) - 1)
+      const last = Math.max(0, agentThreadStops(threads(), view()) - 1)
       setHighlightedIndex((at) => Math.max(0, Math.min(last, at + delta)))
     },
     /** Puts the highlight on a stop, held to the list. */
@@ -101,6 +127,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       pickers.clear()
       setComposing(null)
       setLinkedSession(null)
+      setStreamingMap(new Map())
+      setOpenShelves(new Set<string>())
     },
   }
 }

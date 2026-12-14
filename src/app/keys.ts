@@ -39,7 +39,7 @@ import { Z_SEQUENCES } from "./z-chord-commands"
 import { registerGChordKeys } from "./g-chord-keys"
 import { gChordKeyDeps } from "./g-chord-key-deps"
 import { registerAgentThreadsKeys } from "../features/agent-threads/keys"
-import { chatKeyOpensPrThread, togglePrThread } from "../features/agent-threads/pr-thread"
+import { chatKeyOpensPrThread, openPrThread } from "../features/agent-threads/pr-thread"
 import type { AgentThreadsState } from "../features/agent-threads/state"
 import { G_SEQUENCES } from "./g-chord-commands"
 import { expireSequenceOpeners } from "./sequence-expiry"
@@ -131,7 +131,6 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
       setState: ctx.setState,
       render: ctx.render,
       agentThreads: ctx.agentThreads,
-      chatOpen: ctx.chat.column.open,
       composer: ctx.agentComposer,
       dispatch: ctx.agentDispatch,
       toast: ctx.toast,
@@ -205,7 +204,7 @@ export function registerModalKeys(
 function prThreadKey(ctx: AppKeyContext, agentThreads: AgentThreadsState) {
   return {
     takesChatKey: () => chatKeyOpensPrThread(ctx.getState()),
-    toggle: () =>
-      togglePrThread({ getState: ctx.getState, setState: ctx.setState, render: ctx.render, agentThreads, composer: ctx.agentComposer }),
+    open: () =>
+      openPrThread({ getState: ctx.getState, setState: ctx.setState, render: ctx.render, agentThreads, composer: ctx.agentComposer }),
   }
 }

@@ -289,7 +289,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
         }
       : null,
     picker: isComposing ? fitPicker(threadPanelPicker(input), input.pickerRoom) : null,
-    hints: isComposing ? null : input.agent ? agentPanelHints(input.focused) : threadPanelHints(input, highlighted),
+    hints: isComposing ? null : input.agent ? agentPanelHints(input, highlighted) : threadPanelHints(input, highlighted),
   }
 }
 
@@ -524,9 +524,12 @@ export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
 }
 
-/** The agent panel's keys: walking the threads and leaving it. Composing in one comes later. */
-function agentPanelHints(focused: boolean): Hint[] {
-  return focused ? [["j/k", "nav"], ["Ctrl-h", "diff"], ["q", "close"]] : [["Ctrl-l", "focus"]]
+/** The agent panel's keys for the row under the highlight: a shelf opens and closes, a resolved thread opens again. */
+function agentPanelHints(input: ThreadPanelInput, highlighted: Comment | undefined): Hint[] {
+  if (!input.focused) return [["Ctrl-l", "focus"]]
+  if (highlighted?.shelf) return [["j/k", "nav"], ["⏎", input.openShelves.has(highlighted.filename) ? "close" : "open"], ["n", "new"], ["q", "close"]]
+  const resolved = highlighted?.isThreadResolved === true
+  return [["j/k", "nav"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"], ["n", "new"], ["Ctrl-h", "diff"], ["q", "close"]]
 }
 
 /** Who wrote a comment, as the panel says it: the login bare, and `you` for one written here. */

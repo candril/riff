@@ -40,7 +40,7 @@ export interface ChatKeyDeps extends ChatReachInputs {
   /** The question as saved in $EDITOR, or null when the editor was quit without saving. */
   openQuestionInEditor: (current: string) => Promise<string | null>
   /** Where Ctrl-r goes instead of the column: on a PR, the agent panel's thread on the PR (spec 121). */
-  prThread?: { takesChatKey: () => boolean; toggle: () => void }
+  prThread?: { takesChatKey: () => boolean; open: () => void }
 }
 
 const isNewConversation = (key: KeyEvent) => key.ctrl && key.name === "n"
@@ -187,7 +187,7 @@ export function registerChatKeys(riffKeymap: RiffKeymap, deps: ChatKeyDeps): () 
         "toggle",
         "Open or close the chat",
         () => {
-          if (deps.prThread?.takesChatKey()) return deps.prThread.toggle()
+          if (deps.prThread?.takesChatKey()) return deps.prThread.open()
           const state = deps.getState()
           const fromDiff = state.focusedPanel === "diff" && state.viewMode === "diff"
           const onLine = fromDiff && chat.state.position()?.line !== undefined

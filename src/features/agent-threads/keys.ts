@@ -5,11 +5,13 @@
  * a PR; the chat's reach layer takes the key and hands it over, so it
  * keeps the chat's rank above chords and modals. While the panel has
  * focus it owns the keyboard as the human panel does: `j`/`k` walk the
- * threads, `r` replies to the highlighted one, `x` resolves it, `n` starts
- * a thread on the PR as a whole, `q` and Esc close it, Ctrl-h goes back to
- * the diff and Ctrl-l on to the chat. Every other Ctrl key passes, so the
- * palette, the chat and Ctrl-t, which opens the human panel in its place,
- * still reach it. A thread on a line or a range is started from the diff
+ * threads, `r` replies to the highlighted one, `x` resolves it or, on a
+ * resolved one, opens it again, Enter opens or closes a shelf of resolved
+ * threads, `n` starts a thread on the PR as a whole, `q` and Esc close it,
+ * and Ctrl-h goes back to the diff. Every other Ctrl key passes, so the
+ * palette, Ctrl-r and Ctrl-t, which opens the human panel in its place,
+ * still reach it. Nothing is right of the panel on a PR: the chat column
+ * is local reviews' alone. A thread on a line or a range is started from the diff
  * with `c`, which writes in whichever thread panel is open.
  *
  * While the composer is open it holds every key: Enter sends, Esc drops
@@ -21,12 +23,12 @@ import type { RiffKeymap } from "../../app/keymap"
 import { anyModifiers, without } from "../../app/key-variants"
 import { registerAtPickerLayer, type InputPicker } from "../../app/at-picker-keys"
 import type { ComposerHandle } from "../../app/island-composer"
-import { closeInlineCommentOverlay, focusLeft, focusRight, type AppState } from "../../state"
+import { closeInlineCommentOverlay, focusLeft, type AppState } from "../../state"
 import { getFilteredMentionCandidates } from "../../components/thread-panel-picker"
 import { detectAtTrigger, MENTION_QUERY_CHARS } from "../../utils/mentions"
 import type { ToastState } from "../toast/state"
-import { agentThreadAtStop } from "./adapter"
-import { noDispatch, resolveAgentThread, sendAgentMessage, type AgentThreadDispatch } from "./compose"
+import { agentShelfAtStop, agentThreadAtStop } from "./adapter"
+import { noDispatch, setAgentThreadResolved, sendAgentMessage, type AgentThreadDispatch } from "./compose"
 import type { AgentThreadsState } from "./state"
 
 export interface AgentThreadsKeyDeps {
@@ -34,7 +36,6 @@ export interface AgentThreadsKeyDeps {
   setState: (updater: (s: AppState) => AppState) => void
   render: () => void
   agentThreads: AgentThreadsState
-  chatOpen: () => boolean
   /** The agent panel's own textarea; without it the panel only reads. */
   composer?: ComposerHandle
   dispatch?: AgentThreadDispatch
@@ -48,13 +49,13 @@ export function opencodeCandidates(agentThreads: Pick<AgentThreadsState, "linked
 
 export const AGENT_THREADS_TOGGLE = "agentThreads.toggle"
 
-/** Ctrl-h and Ctrl-l are the panel's own; terminals deliver bare Ctrl-h as backspace. */
+/** Ctrl-h is the panel's own; terminals deliver bare Ctrl-h as backspace. */
 function passesThrough(key: KeyEvent): boolean {
-  return key.ctrl && key.name !== "h" && key.name !== "l"
+  return key.ctrl && key.name !== "h"
 }
 
 /** Open the agent panel in the thread column, focused, or close it. Agent threads are a PR's alone. */
-export function toggleAgentThreads(deps: Omit<AgentThreadsKeyDeps, "chatOpen">): void {
+export function toggleAgentThreads(deps: AgentThreadsKeyDeps): void {
   const { agentThreads } = deps
   if (agentThreads.open()) {
     agentThreads.hide()
@@ -86,6 +87,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
     deps.setState(update)
     deps.render()
   }
+  const highlighted = () => agentThreadAtStop(deps.agentThreads.threads(), deps.agentThreads.highlightedIndex(), deps.agentThreads.view())
 
   // Enabled everywhere, for the key it will get; the palette runs it regardless.
   const unregisterToggle = riffKeymap.keymap.registerLayer({
@@ -106,7 +108,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       }),
       command("close", "Close the agent threads", () => toggleAgentThreads(deps)),
       command("reply", "Reply in the thread", () => {
-        const thread = agentThreadAtStop(deps.agentThreads.threads(), deps.agentThreads.highlightedIndex())
+        const thread = highlighted()
         if (!thread || !deps.composer) return
         deps.agentThreads.compose({ kind: "reply", threadId: thread.id })
         deps.render()
@@ -116,16 +118,22 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
         deps.agentThreads.compose({ kind: "new", anchor: null })
         deps.render()
       }),
-      command("resolve", "Resolve the thread", () => {
-        const thread = agentThreadAtStop(deps.agentThreads.threads(), deps.agentThreads.highlightedIndex())
-        if (!thread || thread.resolved) return
-        void resolveAgentThread({ source: deps.getState().source, agentThreads: deps.agentThreads }, thread).then(
+      command("resolve", "Resolve the thread, or open a resolved one again", () => {
+        const thread = highlighted()
+        if (!thread) return
+        void setAgentThreadResolved({ source: deps.getState().source, agentThreads: deps.agentThreads }, thread, !thread.resolved).then(
           () => deps.render(),
           (error: unknown) => failed(deps, error)
         )
       }),
+      command("shelf", "Open or close the resolved threads", () => {
+        const { agentThreads } = deps
+        const shelf = agentShelfAtStop(agentThreads.threads(), agentThreads.highlightedIndex(), agentThreads.view())
+        if (shelf === null) return
+        agentThreads.toggleShelf(shelf)
+        deps.render()
+      }),
       command("focusDiff", "Back to the diff", move((s) => focusLeft(s, true))),
-      command("focusChat", "On to the chat", move((s) => focusRight(s, deps.chatOpen(), true))),
     ],
     bindings: [
       ...without(["ctrl"], anyModifiers("j", "agentThreads.down")),
@@ -137,9 +145,10 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       ...without(["ctrl", "shift"], anyModifiers("r", "agentThreads.reply")),
       ...without(["ctrl", "shift"], anyModifiers("n", "agentThreads.newOnPr")),
       ...without(["ctrl", "shift"], anyModifiers("x", "agentThreads.resolve")),
+      ...without(["ctrl", "shift", "meta"], anyModifiers("return", "agentThreads.shelf")),
+      ...without(["ctrl", "shift", "meta"], anyModifiers("enter", "agentThreads.shelf")),
       ...anyModifiers("backspace", "agentThreads.focusDiff"),
       ...anyModifiers("ctrl+h", "agentThreads.focusDiff"),
-      ...anyModifiers("ctrl+l", "agentThreads.focusChat"),
     ],
   })
   const unregisterComposer = registerAgentComposerKeys(riffKeymap, deps, composing)

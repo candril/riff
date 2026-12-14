@@ -6,7 +6,7 @@ import { mountApp } from "../testing/app-render"
 import { keysOn, moveTo } from "../testing/chat-keys"
 import { composerTextareaIn } from "../testing/composer"
 import { send } from "../testing/composer-keys"
-import { createThread, loadAgentThreads, type StoredAgentThread } from "../storage/agent-threads"
+import { createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../storage/agent-threads"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
 
 const FILE = `diff --git a/src/greet.ts b/src/greet.ts
@@ -163,6 +163,40 @@ test("x resolves the highlighted thread here alone", async () => {
   expect(panel.mounted.agentThreads.threads()[0]!.resolved).toBe(true)
   expect((await loadAgentThreads(SOURCE))[0]!.resolved).toBe(true)
   expect(panel.sent).toEqual([])
+})
+
+test("Enter opens the shelf of resolved threads, and x on a resolved thread opens it again", async () => {
+  const open = await createThread(SOURCE, { id: "open", anchor: { filename: "src/greet.ts", line: 2, side: "RIGHT" }, message: you("still open?") })
+  const done = await createThread(SOURCE, {
+    id: "done",
+    anchor: { filename: "src/greet.ts", line: 5, side: "RIGHT" },
+    message: you("settled?", "2026-12-14T09:01:00.000Z"),
+  })
+  await patchThread(SOURCE, "done", { resolved: true })
+  const panel = await agentPanel({ threads: [open, { ...done, resolved: true }] })
+  const { mounted } = panel
+  let drawn = await mounted.frame()
+  expect(drawn).toContain("1 resolved")
+  expect(drawn).not.toContain("settled?")
+
+  panel.press("j")
+  drawn = await mounted.frame()
+  expect(drawn).toContain("⏎ open")
+  mounted.setup.mockInput.pressEnter()
+  drawn = await mounted.frame()
+  expect(mounted.agentThreads.openShelves().has("src/greet.ts")).toBe(true)
+  expect(drawn).toContain("settled?")
+
+  panel.press("j")
+  drawn = await mounted.frame()
+  expect(drawn).toContain("x reopen")
+  panel.press("x")
+  for (let i = 0; i < 50 && mounted.agentThreads.threads().find((t) => t.id === "done")!.resolved; i++) await Bun.sleep(5)
+  expect(mounted.agentThreads.threads().find((t) => t.id === "done")!.resolved).toBe(false)
+  expect((await loadAgentThreads(SOURCE)).find((t) => t.id === "done")!.resolved).toBe(false)
+  drawn = await mounted.frame()
+  expect(drawn).not.toContain("1 resolved")
+  expect(drawn).toContain("settled?")
 })
 
 test("Esc drops the message: nothing stored, nothing sent, and the panel's keys are back", async () => {

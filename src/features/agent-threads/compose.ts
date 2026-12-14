@@ -5,13 +5,7 @@
  * the question with it, and `riff threads` already sees it.
  */
 
-import {
-  appendMessage,
-  createThread,
-  loadAgentThread,
-  patchThread,
-  type StoredAgentThread,
-} from "../../storage/agent-threads"
+import { threadFiles, type StoredAgentThread } from "../../storage/agent-threads"
 import type { BlockAnchor } from "../comments/block-anchor"
 import { routeMessage } from "./route"
 import type { AgentComposing, AgentThreadsState } from "./state"
@@ -29,14 +23,12 @@ export interface AgentThreadDispatch {
 
 export const noDispatch: AgentThreadDispatch = { toRiff() {}, toOpencode() {} }
 
-export interface AgentThreadWriter {
-  createThread: typeof createThread
-  appendMessage: typeof appendMessage
-  loadAgentThread: typeof loadAgentThread
-  patchThread: typeof patchThread
-}
+export type AgentThreadWriter = Pick<
+  ReturnType<typeof threadFiles>,
+  "createThread" | "appendMessage" | "loadAgentThread" | "patchThread"
+>
 
-const fileWriter: AgentThreadWriter = { createThread, appendMessage, loadAgentThread, patchThread }
+const fileWriter: AgentThreadWriter = threadFiles()
 
 export interface AgentComposeDeps {
   source: string
@@ -89,12 +81,13 @@ async function reply(writer: AgentThreadWriter, source: string, threadId: string
   return writer.loadAgentThread(source, threadId)
 }
 
-/** Resolved here alone: an agent thread is never on GitHub to resolve. */
-export async function resolveAgentThread(
+/** Resolved, or opened again, here alone: an agent thread is never on GitHub. */
+export async function setAgentThreadResolved(
   deps: Pick<AgentComposeDeps, "source" | "agentThreads" | "writer">,
-  thread: AgentThread
+  thread: AgentThread,
+  resolved: boolean
 ): Promise<void> {
   const writer = deps.writer ?? fileWriter
-  await writer.patchThread(deps.source, thread.id, { resolved: true })
-  deps.agentThreads.upsert({ ...thread, resolved: true })
+  await writer.patchThread(deps.source, thread.id, { resolved })
+  deps.agentThreads.upsert({ ...thread, resolved })
 }

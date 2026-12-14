@@ -1,6 +1,7 @@
 # Agent Threads
 
-**Status**: In Progress
+**Status**: Done — the agent panel opens from the palette's Toggle Agent Threads; one edit at a time is the lead's to keep, by the skill
+**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3)
 
 ## Description
 
@@ -54,18 +55,25 @@ thread, and start one on a line itself.
 - **Agent threads on lines.** A thread is anchored like a comment, on a
   line or a range, and lives in its own thread panel. The human panel
   lists only human threads, the agent panel only agent threads; the diff
-  marks each kind apart.
+  marks each kind apart. With the agent panel open, `c` in the diff starts
+  one on the cursor's line or the selection; in the panel `n` starts one
+  on the PR and `r` replies to the highlighted thread.
 - **A thread for the whole PR.** The first thread in the agent panel has
   no anchor and stands where the chat column was. The chat column's key
-  (Ctrl-r) opens the agent panel on it, ready to write; before there is
-  one, what is written starts it. A PR's chat history (`chat.json` in the
+  (Ctrl-r) opens the agent panel on it, ready to write, from the panel
+  too, where q and Esc close it; before there is one, what is written
+  starts it. A PR's chat history (`chat.json` in the
   PR's store) becomes this thread on the first load, its session resumed
   by riff's agent, and the file is renamed `chat.migrated.json` so it is
   taken once. A local review has no agent threads and keeps the chat
   column.
 - **riff's agent answers by default.** A message without `@opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
-  is a reply in the thread. Each thread has a chat session of its own.
+  is a reply in the thread, drawn as it streams in and replaced by the
+  stored message once written. Each thread has a chat session of its own.
+- **Resolving.** `x` resolves an agent thread onto its shelf, as the human
+  panel shelves resolved threads; Enter opens the shelf, and `x` on a
+  resolved thread opens it again.
 - **Inviting opencode.** `@opencode` in a message sends that thread to
   the PR's opencode session: the whole thread so far, riff's agent's
   answers included, and the anchor (file, line, hunk, selection).

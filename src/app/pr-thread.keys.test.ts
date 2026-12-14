@@ -99,7 +99,7 @@ test("on a PR with no thread on it yet, Ctrl-r opens the agent panel ready to st
   expect(sent.map((t) => t.id)).toEqual([stored[0]!.id])
 })
 
-test("Ctrl-r replies in the PR's thread, highlighted among the line threads; Esc and Ctrl-r again close the panel", async () => {
+test("Ctrl-r replies in the PR's thread, highlighted among the line threads; from the panel it opens the composer again, and q closes it", async () => {
   const onLine = agentThread("line", { messages: [{ author: "you", at: "2026-12-14T11:00:00Z", body: "about line 3" }] })
   const onPr = agentThread("pr", { anchor: null, messages: [{ author: "you", at: "2026-12-14T11:01:00Z", body: "about the PR" }] })
   const { mounted, ctrlR } = await review("pr", [onLine, onPr])
@@ -112,7 +112,18 @@ test("Ctrl-r replies in the PR's thread, highlighted among the line threads; Esc
   send(mounted, "\x1b")
   await mounted.frame()
   expect(mounted.agentThreads.composing()).toBeNull()
+  send(mounted, "j")
+  await mounted.frame()
+  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
   ctrlR()
+  await mounted.frame()
+  expect(mounted.agentThreads.open()).toBe(true)
+  expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: "pr" })
+  expect(mounted.agentThreads.highlightedIndex()).toBe(0)
+
+  send(mounted, "\x1b")
+  await mounted.frame()
+  send(mounted, "q")
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
@@ -175,6 +186,7 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
     prUrl: () => "https://github.com/owner/repo/pull/7",
     files: () => mounted.ctx.getState().files,
     reload: () => {},
+    render: () => {},
     afterPush: () => {},
     link: { lookup: async () => SESSION, connect: async () => transport, save: async () => {} },
   })
@@ -206,14 +218,76 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
 
   mounted.setup.mockInput.pressKey("r", { ctrl: true })
   await mounted.frame()
-  expect(mounted.agentThreads.open()).toBe(false)
-  mounted.setup.mockInput.pressKey("r", { ctrl: true })
-  await mounted.frame()
   expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: thread!.id })
   await sendText("@opencode add a test for it", () => transport.sent.length === 1)
   expect(transport.sent[0]!.threadId).toBe(thread!.id)
   expect(transport.sent[0]!.prompt).toContain("@opencode add a test for it")
   expect(riff.asked).toHaveLength(1)
+  agentDispatch.close()
+})
+
+test("riff's answer is drawn under its thread as it streams, and the stored message takes its place with nothing between", async () => {
+  const mounted = await mountApp(FILE, { width: 160, height: 30 })
+  app = mounted
+  mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0 })
+  mounted.agentThreads.set([])
+  const riff = fakeAgent()
+  const reloads: Array<readonly string[]> = []
+  const agentDispatch = createAgentDispatch({
+    demo: true,
+    agent: () => riff.agent,
+    agentThreads: mounted.agentThreads,
+    source: () => SOURCE,
+    prUrl: () => null,
+    files: () => mounted.ctx.getState().files,
+    reload: async () => {
+      mounted.agentThreads.set(await loadAgentThreads(SOURCE))
+      // What the panel would draw right after the reload: the answer once, stored or streaming, never both nor neither.
+      reloads.push(mounted.agentThreads.threads().flatMap((t) => t.messages.map((m) => m.body)))
+    },
+    render: () => {
+      if (!mounted.setup.renderer.isDestroyed) mounted.render()
+    },
+    afterPush: () => {},
+  })
+  keysOn(mounted, {
+    getCommentScope: mounted.ctx.split.commentScope,
+    agentDispatch: agentDispatch.dispatch,
+    render: () => {
+      if (!mounted.setup.renderer.isDestroyed) mounted.render()
+    },
+  })
+  await mounted.frame()
+  mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  await mounted.frame()
+  await mounted.setup.mockInput.typeText("why the retry?")
+  mounted.setup.mockInput.pressEnter()
+  await until(() => riff.asked.length === 1)
+  const [thread] = mounted.agentThreads.threads()
+
+  let drawn = await mounted.frame()
+  expect(mounted.agentThreads.streaming().get(thread!.id)).toBe("")
+  const lines = drawn.split("\n")
+  const asked = lines.findIndex((line) => line.includes("why the retry?"))
+  const answering = lines.findIndex((line, i) => i > asked && line.includes("riff "))
+  expect(answering).toBeGreaterThan(asked)
+  expect(lines[answering + 1]).toContain("…")
+
+  riff.events().text("Because the API ")
+  drawn = await mounted.frame()
+  expect(drawn).toContain("why the retry?")
+  expect(drawn).toContain("Because the API")
+
+  riff.answer("flakes.")
+  await until(() => mounted.agentThreads.streaming().size === 0)
+  expect(reloads.at(-1)).toEqual(["why the retry?", "Because the API flakes."])
+  drawn = await mounted.frame()
+  expect(drawn.split("Because the API flakes.")).toHaveLength(2)
+  const stored = await loadAgentThreads(SOURCE)
+  expect(stored[0]!.messages.map((m) => [m.author, m.body])).toEqual([
+    ["you", "why the retry?"],
+    ["riff", "Because the API flakes."],
+  ])
   agentDispatch.close()
 })
 

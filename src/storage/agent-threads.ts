@@ -30,8 +30,8 @@ export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
 
 const THREAD_FILE = "thread.md"
 
-export const agentThreadsDir = (source: string) => join(prStoreDir(source), "agent-threads")
-const threadDir = (source: string, id: string) => join(agentThreadsDir(source), id)
+export const agentThreadsDir = (source: string, home?: string) => join(prStoreDir(source, home), "agent-threads")
+const threadDir = (source: string, id: string, home?: string) => join(agentThreadsDir(source, home), id)
 
 const suffix = () => randomBytes(4).toString("hex")
 
@@ -73,8 +73,8 @@ export function messageFileName(message: AgentMessage): string {
 const byTime = (a: { at: string; file: string }, b: { at: string; file: string }) =>
   Date.parse(a.at) - Date.parse(b.at) || a.file.localeCompare(b.file)
 
-async function loadThread(source: string, id: string): Promise<StoredAgentThread | null> {
-  const dir = threadDir(source, id)
+async function loadThread(source: string, id: string, home?: string): Promise<StoredAgentThread | null> {
+  const dir = threadDir(source, id, home)
   let content: string
   let entries: string[]
   try {
@@ -103,23 +103,23 @@ async function loadThread(source: string, id: string): Promise<StoredAgentThread
 }
 
 /** Every thread of the PR, oldest first. A thread or message that cannot be read is left out, never thrown. */
-export async function loadAgentThreads(source: string): Promise<StoredAgentThread[]> {
+export async function loadAgentThreads(source: string, home?: string): Promise<StoredAgentThread[]> {
   let ids: string[]
   try {
-    ids = (await readdir(agentThreadsDir(source), { withFileTypes: true }))
+    ids = (await readdir(agentThreadsDir(source, home), { withFileTypes: true }))
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
       .map((entry) => entry.name)
   } catch {
     return []
   }
-  const threads = await Promise.all(ids.map((id) => loadThread(source, id)))
+  const threads = await Promise.all(ids.map((id) => loadThread(source, id, home)))
   return threads
     .filter((t): t is StoredAgentThread => t !== null)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
 
-export async function loadAgentThread(source: string, id: string): Promise<StoredAgentThread | null> {
-  return loadThread(source, id)
+export async function loadAgentThread(source: string, id: string, home?: string): Promise<StoredAgentThread | null> {
+  return loadThread(source, id, home)
 }
 
 export interface NewAgentThread {
@@ -131,15 +131,15 @@ export interface NewAgentThread {
   createdAt?: string
 }
 
-export async function createThread(source: string, input: NewAgentThread): Promise<StoredAgentThread> {
+export async function createThread(source: string, input: NewAgentThread, home?: string): Promise<StoredAgentThread> {
   const id = input.id ?? randomUUID()
   const createdAt = input.createdAt ?? input.message?.at ?? new Date().toISOString()
   const anchor = input.anchor ?? null
-  const dir = threadDir(source, id)
+  const dir = threadDir(source, id, home)
   await mkdir(dir, { recursive: true })
   const meta = applyThreadPatch(new Map(), { anchor, createdAt, resolved: false, state: "idle" })
   await writeAtomic(join(dir, THREAD_FILE), serializeFrontmatter(meta))
-  if (input.message) await appendMessage(source, id, input.message)
+  if (input.message) await appendMessage(source, id, input.message, home)
   return {
     id,
     anchor,
@@ -152,8 +152,13 @@ export async function createThread(source: string, input: NewAgentThread): Promi
 }
 
 /** Adds one message file; returns its name. Safe to call from several processes at once. */
-export async function appendMessage(source: string, threadId: string, message: AgentMessage): Promise<string> {
-  const dir = threadDir(source, threadId)
+export async function appendMessage(
+  source: string,
+  threadId: string,
+  message: AgentMessage,
+  home?: string
+): Promise<string> {
+  const dir = threadDir(source, threadId, home)
   const name = messageFileName(message)
   await writeAtomic(join(dir, name), serializeMessage(message))
   return name
@@ -201,8 +206,8 @@ async function withThreadLock<T>(dir: string, work: () => Promise<T>): Promise<T
  * known or not, stay as they were. `null` for summary, childId or session id
  * removes it. Safe to call from several processes at once.
  */
-export async function patchThread(source: string, threadId: string, patch: ThreadPatch): Promise<void> {
-  const dir = threadDir(source, threadId)
+export async function patchThread(source: string, threadId: string, patch: ThreadPatch, home?: string): Promise<void> {
+  const dir = threadDir(source, threadId, home)
   const path = join(dir, THREAD_FILE)
   await withThreadLock(dir, async () => {
     const parsed = parseFrontmatterBlock(await readFile(path, "utf8"))
@@ -218,4 +223,18 @@ export async function setThreadState(
   state: StoredAgentThread["state"]
 ): Promise<void> {
   await patchThread(source, threadId, { state })
+}
+
+/**
+ * The thread files under `home` in place of the user's own, for a reader or
+ * writer handed its store rather than reaching for the default one.
+ */
+export function threadFiles(home?: string) {
+  return {
+    createThread: (source: string, input: NewAgentThread) => createThread(source, input, home),
+    appendMessage: (source: string, threadId: string, message: AgentMessage) => appendMessage(source, threadId, message, home),
+    loadAgentThread: (source: string, id: string) => loadAgentThread(source, id, home),
+    loadAgentThreads: (source: string) => loadAgentThreads(source, home),
+    patchThread: (source: string, threadId: string, patch: ThreadPatch) => patchThread(source, threadId, patch, home),
+  }
 }

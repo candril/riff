@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp } from "fs/promises"
+import { expect, test } from "bun:test"
+import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
 import type { Agent } from "../../providers/agent/agent"
-import { createThread, loadAgentThread, type StoredAgentThread, type ThreadPatch } from "../../storage/agent-threads"
+import { threadFiles, type StoredAgentThread, type ThreadPatch } from "../../storage/agent-threads"
 import { TWO_FILES } from "../../testing/diffs"
 import { parseDiff } from "../../utils/diff-parser"
 import { fakeAgent } from "../chat/fake-agent"
@@ -67,7 +67,7 @@ function setup() {
     files: () => files,
     store: memory.store,
     now: () => new Date("2026-12-14T12:00:00.000Z"),
-    saved: (id) => saved.push(id),
+    saved: (id) => void saved.push(id),
   })
   return { answerer, sessions, saved, ...memory }
 }
@@ -94,6 +94,38 @@ test("riff's agent reads opencode's result and summary, with the anchor's hunk, 
   expect(appended).toEqual([
     { threadId: "t1", message: { author: "riff", at: "2026-12-14T12:00:00.000Z", body: "Yes, it is." } },
   ])
+})
+
+test("the streaming answer is reported as it grows, and ended only once the stored message has been read back", async () => {
+  const { agent, sessions } = agents()
+  const memory = memoryStore()
+  const streamed: Array<[string, string | null]> = []
+  let reloaded: () => void = () => {}
+  const answerer = createThreadAnswerer({
+    agent,
+    source: SOURCE,
+    files: () => files,
+    store: memory.store,
+    saved: () => new Promise<void>((resolve) => (reloaded = resolve)),
+    streamed: (id, text) => void streamed.push([id, text]),
+  })
+  const done = answerer.answer(thread("t1", [msg("you", "why?")]))
+  sessions[0]!.events().text("Be")
+  sessions[0]!.events().text("cause.")
+  sessions[0]!.events().answerDone({ interrupted: false })
+  await flush()
+  expect(memory.appended).toHaveLength(1)
+  expect(streamed).toEqual([
+    ["t1", ""],
+    ["t1", "Be"],
+    ["t1", "Because."],
+  ])
+  expect(answerer.pending("t1")).toBe("Because.")
+
+  reloaded()
+  await done
+  expect(streamed.at(-1)).toEqual(["t1", null])
+  expect(answerer.pending("t1")).toBeNull()
 })
 
 test("a PR-level thread goes with no position", () => {
@@ -252,32 +284,39 @@ test("close ends every session and settles waiting answers", async () => {
   expect(answerer.pending("a")).toBeNull()
 })
 
-describe("the thread files", () => {
-  let home: string | undefined
-  beforeEach(async () => {
-    home = process.env.HOME
-    process.env.HOME = await mkdtemp(join(tmpdir(), "riff-thread-answer-"))
-  })
-  afterEach(() => {
-    process.env.HOME = home
-  })
+/**
+ * The thread files under a home of the test's own, every write kept so the
+ * test waits for the session id's patch too: the answerer does not await it.
+ */
+function diskStore(home: string) {
+  const files = threadFiles(home)
+  const writes: Promise<unknown>[] = []
+  const track = <T>(write: Promise<T>) => (writes.push(write), write)
+  const store: ThreadStore = {
+    appendMessage: (source, id, message) => track(files.appendMessage(source, id, message)),
+    patchThread: (source, id, patch) => track(files.patchThread(source, id, patch)),
+  }
+  return { files, store, written: () => Promise.all(writes) }
+}
 
-  test("against the thread files: the session id and the answer land on disk, and a new riff resumes from them", async () => {
+test("against the thread files: the session id and the answer land on disk, and a new riff resumes from them", async () => {
+  const home = await mkdtemp(join(tmpdir(), "riff-thread-answer-"))
+  try {
     const source = "gh:owner/repo#7"
-    const created = await createThread(source, {
+    const disk = diskStore(home)
+    const created = await disk.files.createThread(source, {
       anchor: { filename: "src/greet.ts", line: 2, side: "RIGHT" },
       message: msg("you", "why?"),
     })
     const first = agents()
-    const answerer = createThreadAnswerer({ agent: first.agent, source, files: () => files })
+    const answerer = createThreadAnswerer({ agent: first.agent, source, files: () => files, store: disk.store })
     const done = answerer.answer(created)
     first.sessions[0]!.events().sessionStarted?.("sess-disk")
-    await flush()
     first.sessions[0]!.answer("because.")
     await done
-    await flush()
+    await disk.written()
 
-    const stored = (await loadAgentThread(source, created.id))!
+    const stored = (await disk.files.loadAgentThread(source, created.id))!
     expect(stored.riffSessionId).toBe("sess-disk")
     expect(stored.messages.map((m) => [m.author, m.body])).toEqual([
       ["you", "why?"],
@@ -285,10 +324,12 @@ describe("the thread files", () => {
     ])
 
     const again = agents()
-    const restarted = createThreadAnswerer({ agent: again.agent, source, files: () => files })
+    const restarted = createThreadAnswerer({ agent: again.agent, source, files: () => files, store: disk.store })
     void restarted.answer({ ...stored, messages: [...stored.messages, msg("you", "sure?")] })
     expect(again.sessions[0]!.resumedWith()).toBe("sess-disk")
     expect(again.sessions[0]!.asked[0]).toStartWith("New in agent thread")
     expect(again.sessions[0]!.asked[0]).not.toContain("why?")
-  })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 })

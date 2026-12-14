@@ -37,6 +37,10 @@ export interface AgentThreadsSnapshot {
   /** Whether cardo named a session, which is what offers `@opencode`. */
   linked?: boolean
   mention?: MentionPickerState | null
+  /** riff's answers streaming in, by thread id. */
+  streaming?: ReadonlyMap<string, string>
+  /** The files whose shelf of resolved threads is open. */
+  openShelves?: ReadonlySet<string>
 }
 
 /**

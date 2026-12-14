@@ -73,7 +73,7 @@ const NONE: ReadonlySet<string> = new Set()
  */
 export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chatExpanded, width, height, now }: Frame): AgentThreadPanelInput | null {
   if (!agentThreads?.open || state.inlineCommentOverlay.open) return null
-  const comments = agentThreadsAsComments(agentThreads.threads)
+  const comments = agentThreadsAsComments(agentThreads.threads, agentThreads.streaming)
   const composing = agentThreads.composing ?? null
   const panelWidth = columnWidthsOf({ ...state, chatOpen, chatExpanded, agentThreadsOpen: true }, width).threads
   const replyTarget = composing?.kind === "reply" ? agentReplyTarget(comments, composing.threadId) : null
@@ -106,7 +106,7 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     symbolPicker: null,
     symbolCandidates: [],
     expandedThreadIds: NONE,
-    openShelves: NONE,
+    openShelves: agentThreads.openShelves ?? NONE,
     unseenIds: NONE,
     filter: "",
     filterInput: false,

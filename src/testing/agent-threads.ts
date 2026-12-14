@@ -1,5 +1,5 @@
 import { threadPanelModel, type ThreadPanelInput } from "../components/thread-panel-model"
-import { agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
+import { agentThreadStatuses, agentThreadsAsComments, type AgentPanelView } from "../features/agent-threads/adapter"
 import type { AgentThread } from "../features/agent-threads/types"
 
 export const AGENT_NOW = Date.parse("2026-12-14T12:00:00Z")
@@ -18,9 +18,13 @@ export function agentThread(id: string, fields: Partial<AgentThread> = {}): Agen
 }
 
 /** What the agent panel is handed for `threads`, as the frame pass builds it, at AGENT_NOW. */
-export function agentPanelInput(threads: AgentThread[], input: Partial<ThreadPanelInput> = {}): ThreadPanelInput & { now: number } {
+export function agentPanelInput(
+  threads: AgentThread[],
+  input: Partial<ThreadPanelInput> = {},
+  view: AgentPanelView = {}
+): ThreadPanelInput & { now: number } {
   return {
-    comments: agentThreadsAsComments(threads),
+    comments: agentThreadsAsComments(threads, view.streaming),
     scopeFilename: null,
     composeFilename: "",
     line: 0,
@@ -44,7 +48,7 @@ export function agentPanelInput(threads: AgentThread[], input: Partial<ThreadPan
     mentionCandidates: [],
     mentionSearchQuery: null,
     expandedThreadIds: new Set(),
-    openShelves: new Set(),
+    openShelves: view.openShelves ?? new Set(),
     unseenIds: new Set(),
     filter: "",
     filterInput: false,
@@ -56,4 +60,5 @@ export function agentPanelInput(threads: AgentThread[], input: Partial<ThreadPan
   }
 }
 
-export const agentModel = (threads: AgentThread[], input: Partial<ThreadPanelInput> = {}) => threadPanelModel(agentPanelInput(threads, input))
+export const agentModel = (threads: AgentThread[], input: Partial<ThreadPanelInput> = {}, view: AgentPanelView = {}) =>
+  threadPanelModel(agentPanelInput(threads, input, view))

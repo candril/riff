@@ -1223,7 +1223,7 @@ export async function createApp(options: AppOptions = {}) {
     await refresh.handleRefresh(refreshContext)
     void agentDispatch.relink().then(() => render())
   }
-  const reloadAgentThreads = () => void agentThreads.load().then(() => render())
+  const reloadAgentThreads = () => agentThreads.load().then(() => render())
   const agentDispatch = createAgentDispatch({
     demo: options.demo === true,
     agent: () =>
@@ -1242,6 +1242,7 @@ export async function createApp(options: AppOptions = {}) {
     prUrl: () => state.prInfo?.url ?? null,
     files: () => state.files,
     reload: reloadAgentThreads,
+    render: () => render(),
     afterPush: createAfterPush({
       refresh: () => refresh.handleRefresh(refreshContext),
       prInfo: () => state.prInfo,

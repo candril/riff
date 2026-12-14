@@ -30,6 +30,12 @@ afterAll(async () => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Until the watcher reported something, then a little longer so a second report would show. fs events come late on a loaded machine. */
+async function reported(calls: string[][]) {
+  for (let waited = 0; calls.length === 0 && waited < 3000; waited += 20) await sleep(20)
+  await sleep(100)
+}
+
 function watchFor(opts: Parameters<typeof watchAgentThreads>[2] = {}) {
   const calls: string[][] = []
   const stop = watchAgentThreads(SOURCE, (ids) => calls.push(ids), { debounceMs: 30, ...opts })
@@ -48,7 +54,7 @@ test("an external write fires once, with the thread's id", async () => {
   const { calls, stop } = watchFor()
   await stop.ready
   await externalMessage(thread.id, "20261214T100000.000Z-opencode-aaaa.md")
-  await sleep(300)
+  await reported(calls)
   expect(calls).toEqual([[thread.id]])
 })
 
@@ -68,7 +74,7 @@ test("the poll catches a change fs.watch missed, while active", async () => {
   const { calls, stop } = watchFor({ fsWatch: false, active: () => true, pollMs: 50 })
   await stop.ready
   await externalMessage(thread.id, "20261214T100000.000Z-opencode-bbbb.md")
-  await sleep(250)
+  await reported(calls)
   expect(calls).toEqual([[thread.id]])
 })
 
@@ -81,7 +87,7 @@ test("the poll stays idle while no thread is active", async () => {
   await sleep(250)
   expect(calls).toEqual([])
   isActive = true
-  await sleep(150)
+  await reported(calls)
   expect(calls).toEqual([[thread.id]])
 })
 
@@ -90,7 +96,7 @@ test("an external removal fires", async () => {
   const { calls, stop } = watchFor()
   await stop.ready
   await rm(join(agentThreadsDir(SOURCE), thread.id), { recursive: true })
-  await sleep(300)
+  await reported(calls)
   expect(calls).toEqual([[thread.id]])
 })
 
