@@ -2,7 +2,7 @@ import { test, expect, afterAll, afterEach, beforeEach } from "bun:test"
 import { mkdtemp, rm, writeFile } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
-import { agentThreadsDir, appendMessage, createThread, setThreadState } from "./agent-threads"
+import { agentThreadsDir, appendMessage, createThread, setThreadState, toggleReaction } from "./agent-threads"
 import { watchAgentThreads, type StopWatching } from "./agent-threads-watch"
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 
@@ -108,4 +108,17 @@ test("nothing fires after stop", async () => {
   await externalMessage(thread.id, "20261214T100000.000Z-opencode-dddd.md")
   await sleep(250)
   expect(calls).toEqual([])
+})
+
+test("a reaction another process writes is reported for its thread; riff's own is not", async () => {
+  const thread = await createThread(SOURCE, { anchor })
+  const answer = await appendMessage(SOURCE, thread.id, { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?" })
+  const { calls, stop } = watchFor()
+  await stop.ready
+  await toggleReaction(SOURCE, thread.id, answer, "+1")
+  await sleep(300)
+  expect(calls).toEqual([])
+  await writeFile(join(agentThreadsDir(SOURCE), thread.id, "reactions.md"), `---\n${answer}: +1 eyes\n---\n`)
+  await reported(calls)
+  expect(calls).toEqual([[thread.id]])
 })

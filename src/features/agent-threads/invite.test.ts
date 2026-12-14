@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createFakeTransport } from "../../providers/opencode/fake-transport"
 import type { StoredAgentThread, ThreadPatch } from "../../storage/agent-threads"
-import { createOpencodeInviter, invitePlace, opencodePrompt } from "./invite"
+import { createOpencodeInviter, invitePlace, opencodePrompt, reactionPrompt } from "./invite"
 import type { ThreadStore } from "./riff-answer"
 import type { AgentMessage } from "./types"
 
@@ -100,4 +100,33 @@ test("no transport, no invite", async () => {
   const inviter = createOpencodeInviter({ transport: () => null, source: SOURCE, store })
   expect(await inviter.invite(thread())).toBe(false)
   expect(log).toEqual([])
+})
+
+const answered = () => thread({ messages: [...thread().messages, msg("opencode", "Switched both.\nWant me to push?", 5)] })
+
+test("a reaction sends the header line, then one line naming the message reacted to and what the thumb means", () => {
+  const header = "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2"
+  expect(reactionPrompt(answered(), SOURCE, 3, "+1")).toBe(
+    [header, "", 'you reacted 👍 (yes: do what you asked or suggested) to opencode: "Switched both."'].join("\n")
+  )
+  expect(reactionPrompt(answered(), SOURCE, 3, "-1")).toBe([header, "", 'you reacted 👎 (no: drop it) to opencode: "Switched both."'].join("\n"))
+})
+
+test("any other reaction goes as its emoji alone, for the session to read", () => {
+  const lines = (["laugh", "confused", "heart", "hooray", "rocket", "eyes"] as const).map((content) => reactionPrompt(answered(), SOURCE, 3, content).split("\n")[2])
+  expect(lines).toEqual(["😄", "😕", "❤️", "🎉", "🚀", "👀"].map((emoji) => `you reacted ${emoji} to opencode: "Switched both."`))
+})
+
+test("a long message is named by its first line, cut short", () => {
+  const long = thread({ messages: [msg("opencode", "x".repeat(200), 5)] })
+  expect(reactionPrompt(long, SOURCE, 0, "eyes")).toEndWith(`to opencode: "${"x".repeat(79)}…"`)
+})
+
+test("a reaction goes to the lead as a reply does: queued first, then sent for the thread", async () => {
+  const transport = createFakeTransport()
+  const { store, log } = memoryStore()
+  const inviter = createOpencodeInviter({ transport: () => transport, source: SOURCE, store })
+  expect(await inviter.react(answered(), 3, "+1")).toBe(true)
+  expect(log).toEqual([{ threadId: "3f9c2a1e", patch: { state: "queued", summary: null } }])
+  expect(transport.sent).toEqual([expect.objectContaining({ threadId: "3f9c2a1e", prompt: reactionPrompt(answered(), SOURCE, 3, "+1") })])
 })

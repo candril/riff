@@ -573,6 +573,8 @@ function agentPanelHints(input: ThreadPanelInput, highlighted: Comment | undefin
   const hints: Hint[] = [["n", "new"]]
   if (highlighted) {
     hints.push(["j/k", "nav"], ["za", "fold"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"])
+    // A pending row is no message yet, nothing to react to.
+    if (!isPendingRow(highlighted.id)) hints.push(["+", "react"])
     // A thread on the PR is on no file.
     if (highlighted.filename !== "") hints.push(["o", "open"])
   }

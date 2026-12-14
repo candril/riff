@@ -85,6 +85,8 @@ function reactionPath(
       return `repos/${owner}/${repo}/pulls/${target.prNumber}/reviews/${target.reviewId}/reactions`
     case "issue":
       return `repos/${owner}/${repo}/issues/${target.prNumber}/reactions`
+    case "agent-message":
+      throw new Error("an agent thread's message is not on GitHub")
   }
 }
 

@@ -180,6 +180,7 @@ import * as reactions from "./features/reactions"
 import * as commentsPickerFeature from "./features/comments-picker"
 import { followLink, serveLinks, type DeepLinkJumpDeps, type LinkFragment, type LinkServer } from "./features/deep-link"
 import { reactionTargetOf } from "./features/reactions/target"
+import { agentReactionTarget, toggleAgentReactionOn } from "./features/agent-threads/react"
 import { reactionContentFromRowId } from "./features/action-menu"
 import type { ReactionTarget } from "./types"
 
@@ -278,7 +279,8 @@ export async function createApp(options: AppOptions = {}) {
       ? new PRInfoPanelClass(renderer, prInfo, initialState.files, initialState.comments, prInfoOpenSections, prInfoPanelWidth)
       : null
 
-  const reactionTarget = () => reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null)
+  const reactionTarget = () =>
+    reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null, () => agentReactionTarget(agentThreads))
 
   const baseLookups = createBaseLookups({
     state: createBaseLookupsState(),
@@ -1465,6 +1467,16 @@ export async function createApp(options: AppOptions = {}) {
   async function handleToggleReaction(target: ReactionTarget, rowId: string) {
     const content = reactionContentFromRowId(rowId)
     if (!content) return
+    if (target.kind === "agent-message") {
+      await toggleAgentReactionOn({ source: state.source, agentThreads, dispatch: agentDispatch.dispatch }, target, content).then(
+        () => render(),
+        (error: unknown) => {
+          toast.show(`Reaction not saved: ${error instanceof Error ? error.message : String(error)}`, "error")
+          render()
+        },
+      )
+      return
+    }
     await reactions.toggleReaction(
       {
         getState: () => state,

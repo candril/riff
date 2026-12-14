@@ -12,12 +12,15 @@ import { conversationReactionTarget } from "../inline-comment-overlay/conversati
  * lands on a comment the reader is no longer looking at.
  *
  * `overviewTarget` is a thunk so the PR overview is asked only when it is
- * the view on screen.
+ * the view on screen; `agentTarget`, the agent panel's highlighted
+ * message, only when that panel has focus.
  */
 export function reactionTargetOf(
   state: AppState,
   overviewTarget: () => ReactionTarget | null,
+  agentTarget: () => ReactionTarget | null = () => null,
 ): ReactionTarget | null {
+  if (state.focusedPanel === "agent-threads") return agentTarget()
   const panelOpen = state.inlineCommentOverlay.open
   if (panelOpen && state.focusedPanel === "comments") return highlightedTarget(state)
   if (state.viewMode === "state") return overviewTarget()

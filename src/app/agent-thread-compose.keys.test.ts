@@ -277,5 +277,5 @@ test("@ opens no picker in the agent composer, and a path stays plain text", asy
   for (const token of ["@attach", "@opencode", "@src/greet.ts"]) expect(drawn).not.toContain(token)
   await sendText(panel, "src/greet.ts why?")
   expect(panel.sent.map((s) => s.to)).toEqual(["riff"])
-  expect(panel.sent[0]!.thread.messages[0]).toEqual({ author: "you", at: expect.any(String), body: "@src/greet.ts why?" })
+  expect(panel.sent[0]!.thread.messages[0]).toEqual({ author: "you", at: expect.any(String), body: "@src/greet.ts why?", file: expect.any(String) })
 })

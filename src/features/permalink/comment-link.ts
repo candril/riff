@@ -68,6 +68,8 @@ export function linkForFocusedTarget(state: AppState, target: ReactionTarget | n
     }
     case "issue":
       return { ok: true, url: pr.url, label: `PR #${target.prNumber}` }
+    case "agent-message":
+      return null
   }
 }
 

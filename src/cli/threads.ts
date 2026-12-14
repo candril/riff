@@ -4,6 +4,7 @@
  * and answers them here, so everything it writes is authored "opencode".
  *
  *   riff threads list [--json] [--pr <pr>]
+ *   riff threads show <id> [--json] [--pr <pr>]
  *   riff threads reply <id> <text> [--pr <pr>]
  *   riff threads resolve <id> [--pr <pr>]
  *   riff threads new <file:line|file:start-end|pr> <text> [--pr <pr>]
@@ -22,9 +23,11 @@ import { appendMessage, createThread, loadAgentThreads, patchThread, type Stored
 import { hashLine } from "../utils/line-hash"
 import { anchorDrift } from "../features/agent-threads/drift"
 import { installOpencodeSkill } from "./opencode-skill"
+import { REACTION_META } from "../types"
 
 export const THREADS_USAGE = [
   "usage: riff threads list [--json] [--pr <pr>]",
+  "       riff threads show <id> [--json] [--pr <pr>]",
   "       riff threads reply <id> <text> [--pr <pr>]",
   "       riff threads resolve <id> [--pr <pr>]",
   "       riff threads new <file:line|pr> <text> [--pr <pr>]",
@@ -124,11 +127,32 @@ function oneLine(body: string, max = 80): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
+/** The reviewer's reactions as their emoji, after two spaces; empty without any. */
+function reactionsOf(message: AgentMessage): string {
+  return message.reactions?.length ? `  ${message.reactions.map((content) => REACTION_META[content].emoji).join(" ")}` : ""
+}
+
 export function listLine(thread: StoredAgentThread): string {
   const last = lastMessage(thread)
   const state = thread.resolved ? `${thread.state}, resolved` : thread.state
-  const said = last ? `${last.author}: ${oneLine(last.body)}` : "(no messages)"
+  const said = last ? `${last.author}: ${oneLine(last.body)}${reactionsOf(last)}` : "(no messages)"
   return `${thread.id.slice(0, SHORT_ID)}  ${anchorLabel(thread.anchor)}  [${state}]  ${said}`
+}
+
+/** The thread's line as list says it, then every message whole, each with the reviewer's reactions under it. */
+export function showText(thread: StoredAgentThread): string {
+  const messages = thread.messages.map((message) => {
+    const reactions = reactionsOf(message).trim()
+    return [`${message.author} · ${message.at}`, message.body, ...(reactions ? [`reactions: ${reactions}`] : [])].join("\n")
+  })
+  return [listLine(thread), ...messages].join("\n\n")
+}
+
+/** A message as `--json` gives it: its file is the store's business. */
+function messageJson(message: AgentMessage | null) {
+  if (!message) return null
+  const { file: _, ...shown } = message
+  return shown
 }
 
 /**
@@ -181,7 +205,7 @@ function listJson(thread: StoredAgentThread, drift?: ThreadDrift) {
     state: thread.state,
     resolved: thread.resolved,
     summary: thread.summary,
-    lastMessage: lastMessage(thread),
+    lastMessage: messageJson(lastMessage(thread)),
   }
 }
 
@@ -240,6 +264,9 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
     case "list":
       if (words.length > 0) return usage(`list takes no arguments: ${words.join(" ")}`)
       break
+    case "show":
+      if (!words[0] || words.length > 1) return usage("show needs exactly one <id>")
+      break
     case "reply":
       if (!words[0] || !text) return usage("reply needs <id> and <text>")
       break
@@ -297,6 +324,11 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
   if (typeof found === "string") {
     deps.error(`riff threads ${verb}: ${found} on ${source}`)
     return 1
+  }
+  if (verb === "show") {
+    if (json) deps.out(JSON.stringify({ ...listJson(found), messages: found.messages.map(messageJson) }, null, 2))
+    else deps.out(showText(found))
+    return 0
   }
   if (verb === "reply") {
     await appendMessage(source, found.id, message(text))

@@ -5,6 +5,9 @@ import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/
 import {
   applyThreadPatch,
   parseFrontmatterBlock,
+  parseReactions,
+  serializeReactions,
+  toggleReactionIn,
   parseMessage,
   parseThreadMeta,
   serializeFrontmatter,
@@ -12,8 +15,10 @@ import {
   type Frontmatter,
   type StoredAgentThread,
   type ThreadPatch,
+  type ThreadReactions,
 } from "./agent-threads-md"
 import { prStoreDir } from "./pr-store"
+import type { ReactionContent } from "../types"
 
 export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
 
@@ -21,14 +26,18 @@ export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
  * Layout, per PR:
  *   agent-threads/<thread-id>/thread.md                       frontmatter only, rewritten whole
  *   agent-threads/<thread-id>/<time>-<author>-<rand>.md       one per message, written once
+ *   agent-threads/<thread-id>/reactions.md                    the reviewer's reactions by message file, rewritten whole
  *
  * A message is never rewritten, so riff, the opencode bridge and a hand edit
  * can each add one without reading the others: no lock, nothing to merge.
- * `thread.md` is rewritten by riff's dispatcher and by `riff threads`, each
- * under `.thread.md.lock` (patchThread).
+ * `thread.md` is rewritten by riff's dispatcher and by `riff threads`, and
+ * `reactions.md` by riff's panel, each under `.thread.md.lock` (patchThread,
+ * toggleReaction). Reactions sit beside the messages rather than in them,
+ * which keeps a message written once.
  */
 
 const THREAD_FILE = "thread.md"
+const REACTIONS_FILE = "reactions.md"
 
 export const agentThreadsDir = (source: string, home?: string) => join(prStoreDir(source, home), "agent-threads")
 const threadDir = (source: string, id: string, home?: string) => join(agentThreadsDir(source, home), id)
@@ -85,9 +94,10 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
   }
   const meta = parseThreadMeta(id, content)
   if (!meta) return null
+  const reactions = entries.includes(REACTIONS_FILE) ? await readReactions(dir) : new Map<string, ReactionContent[]>()
   const messages = await Promise.all(
     entries
-      .filter((file) => file !== THREAD_FILE && file.endsWith(".md") && !file.startsWith("."))
+      .filter((file) => file !== THREAD_FILE && file !== REACTIONS_FILE && file.endsWith(".md") && !file.startsWith("."))
       .map(async (file) => {
         const message = await readFile(join(dir, file), "utf8").then(parseMessage, () => null)
         return message ? { ...message, file } : null
@@ -98,9 +108,15 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
     messages: messages
       .filter((m): m is AgentMessage & { file: string } => m !== null)
       .sort(byTime)
-      .map(({ file: _, ...message }) => message),
+      .map((message) => {
+        const reacted = reactions.get(message.file)
+        return reacted ? { ...message, reactions: reacted } : message
+      }),
   }
 }
+
+const readReactions = (dir: string): Promise<ThreadReactions> =>
+  readFile(join(dir, REACTIONS_FILE), "utf8").then(parseReactions, () => new Map())
 
 /** Every thread of the PR, oldest first. A thread or message that cannot be read is left out, never thrown. */
 export async function loadAgentThreads(source: string, home?: string): Promise<StoredAgentThread[]> {
@@ -139,7 +155,7 @@ export async function createThread(source: string, input: NewAgentThread, home?:
   await mkdir(dir, { recursive: true })
   const meta = applyThreadPatch(new Map(), { anchor, createdAt, resolved: false, state: "idle" })
   await writeAtomic(join(dir, THREAD_FILE), serializeFrontmatter(meta))
-  if (input.message) await appendMessage(source, id, input.message, home)
+  const file = input.message ? await appendMessage(source, id, input.message, home) : null
   return {
     id,
     anchor,
@@ -147,7 +163,7 @@ export async function createThread(source: string, input: NewAgentThread, home?:
     resolved: false,
     state: "idle",
     summary: null,
-    messages: input.message ? [input.message] : [],
+    messages: input.message && file ? [{ ...input.message, file }] : [],
   }
 }
 
@@ -217,6 +233,26 @@ export async function patchThread(source: string, threadId: string, patch: Threa
   })
 }
 
+/**
+ * Adds the reviewer's `content` to the message stored as `file`, or takes it
+ * off where it was there; returns the message's reactions after. Safe to call
+ * from several processes at once.
+ */
+export async function toggleReaction(
+  source: string,
+  threadId: string,
+  file: string,
+  content: ReactionContent,
+  home?: string
+): Promise<ReactionContent[]> {
+  const dir = threadDir(source, threadId, home)
+  return withThreadLock(dir, async () => {
+    const next = toggleReactionIn(await readReactions(dir), file, content)
+    await writeAtomic(join(dir, REACTIONS_FILE), serializeReactions(next))
+    return next.get(file) ?? []
+  })
+}
+
 export async function setThreadState(
   source: string,
   threadId: string,
@@ -236,5 +272,7 @@ export function threadFiles(home?: string) {
     loadAgentThread: (source: string, id: string) => loadAgentThread(source, id, home),
     loadAgentThreads: (source: string) => loadAgentThreads(source, home),
     patchThread: (source: string, threadId: string, patch: ThreadPatch) => patchThread(source, threadId, patch, home),
+    toggleReaction: (source: string, threadId: string, file: string, content: ReactionContent) =>
+      toggleReaction(source, threadId, file, content, home),
   }
 }

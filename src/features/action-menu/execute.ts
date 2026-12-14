@@ -493,6 +493,8 @@ function reactSubmenuTitle(state: AppState, target: ReactionTarget): string {
     }
     case "issue":
       return `React on PR #${target.prNumber}`
+    case "agent-message":
+      return `React on @${target.author}'s message`
   }
 }
 

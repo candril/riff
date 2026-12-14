@@ -5,6 +5,7 @@ import type {
   AgentThreadAnchor,
   AgentThreadState,
 } from "../features/agent-threads/types"
+import { REACTION_CONTENT, type ReactionContent } from "../types"
 
 /**
  * A thread as its folder holds it: what the panel shows, plus what only the
@@ -199,6 +200,45 @@ export function serializeMessage(message: AgentMessage): string {
     ["at", message.at],
   ])
   return serializeFrontmatter(meta, message.body)
+}
+
+/** The reviewer's reactions, by message file name. */
+export type ThreadReactions = Map<string, ReactionContent[]>
+
+/**
+ * `reactions.md`: one line per message reacted to, its file name and the
+ * reactions after it, space-separated (`<file>.md: +1 heart`). A reaction
+ * riff does not know is dropped, never thrown.
+ */
+export function parseReactions(content: string): ThreadReactions {
+  const parsed = parseFrontmatterBlock(content)
+  const reactions: ThreadReactions = new Map()
+  if (!parsed) return reactions
+  for (const [file, value] of parsed.meta) {
+    if (typeof value !== "string") continue
+    const words = new Set(value.split(/\s+/))
+    const known = REACTION_CONTENT.filter((content) => words.has(content))
+    if (known.length > 0) reactions.set(file, known)
+  }
+  return reactions
+}
+
+export function serializeReactions(reactions: ThreadReactions): string {
+  const meta: Frontmatter = new Map()
+  for (const [file, contents] of [...reactions].sort(([a], [b]) => a.localeCompare(b))) {
+    if (contents.length > 0) meta.set(file, contents.join(" "))
+  }
+  return serializeFrontmatter(meta)
+}
+
+/** `content` added to the message's reactions, or taken off where it was there. */
+export function toggleReactionIn(reactions: ThreadReactions, file: string, content: ReactionContent): ThreadReactions {
+  const current = reactions.get(file) ?? []
+  const next = current.includes(content) ? current.filter((c) => c !== content) : REACTION_CONTENT.filter((c) => c === content || current.includes(c))
+  const out = new Map(reactions)
+  if (next.length > 0) out.set(file, next)
+  else out.delete(file)
+  return out
 }
 
 export function parseMessage(content: string): AgentMessage | null {

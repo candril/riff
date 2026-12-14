@@ -1394,6 +1394,9 @@ export function applyReactionToggle(
         prInfo: { ...state.prInfo, bodyReactions: mutate(state.prInfo.bodyReactions) },
       }
     }
+    // Kept with its thread (features/agent-threads/compose.ts), never in AppState.
+    case "agent-message":
+      return state
   }
 }
 
@@ -1418,5 +1421,7 @@ export function getReactionsForTarget(state: AppState, target: ReactionTarget): 
     }
     case "issue":
       return state.prInfo?.bodyReactions ?? []
+    case "agent-message":
+      return target.reactions
   }
 }

@@ -81,6 +81,10 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
       // The session went away between the route and the send: riff's agent answers rather than no one.
       if (!(await inviter.invite(thread))) toRiff(thread)
     },
+    // A reaction is opencode's alone: with the session gone, it is only shown.
+    async reactToOpencode(thread, index, content) {
+      await createOpencodeInviter({ transport: link.transport, source: deps.source(), saved: deps.reload }).react(thread, index, content)
+    },
   }
 
   return {

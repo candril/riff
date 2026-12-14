@@ -97,6 +97,8 @@ export function agentThreadsAsComments(
       author: message.author,
       ...(reply ? { inReplyTo: thread.id } : {}),
       ...(thread.resolved ? { isThreadResolved: true } : {}),
+      // The reviewer's alone: each is one, and theirs.
+      ...(message.reactions?.length ? { reactions: message.reactions.map((content) => ({ content, count: 1, viewerHasReacted: true })) } : {}),
     })
     const stored = thread.messages.map((message, i) => comment(agentMessageId(thread.id, i), message, i > 0))
     if (stored.length === 0 || !withPending) return stored

@@ -47,6 +47,21 @@ you: switch the farewell too
   last reply in that thread, which you already have.
 - Act on the last \`you:\` line, with the rest as its context.
 
+A reaction comes the same way, the reviewer's answer to one of your
+messages in the thread, which the line quotes:
+
+\`\`\`
+riff thread 3f9c2a1e · owner/repo#7 · src/greet.ts:10-12
+
+you reacted 👍 (yes: do what you asked or suggested) to opencode: "Want me to switch the farewell too?"
+\`\`\`
+
+- 👍 is yes: do what that message asked or suggested.
+- 👎 is no: drop it, change nothing, and say so in a few words.
+- Any other emoji comes as it is; read it as a reaction to that message
+  and act on it, or ask when it is unclear.
+- Hand it to the thread's subagent, as any other message for the thread.
+
 ## One subagent per thread
 
 Hand each riff thread message to its own subagent. Do the work there, not in
@@ -92,6 +107,7 @@ sees the push.
 
 \`\`\`sh
 riff threads list [--json]              # id, anchor, state, last message
+riff threads show <id> [--json]         # the thread whole, with reactions
 riff threads reply <id> "<text>"        # answer a thread
 riff threads resolve <id>               # mark it resolved
 riff threads new <file:line> "<text>"   # start a thread on a line

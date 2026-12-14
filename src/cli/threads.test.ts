@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
-import { createThread, loadAgentThreads } from "../storage/agent-threads"
+import { appendMessage, createThread, loadAgentThreads, toggleReaction } from "../storage/agent-threads"
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 import { hashLine } from "../utils/line-hash"
 import { parseAnchor, prSource, runThreadsCli, type ThreadsDeps } from "./threads"
@@ -173,6 +173,55 @@ describe("riff threads list", () => {
   })
 })
 
+describe("riff threads reactions", () => {
+  /** A thread you asked and opencode answered, the reviewer's 👍 and 👀 on the answer and ❤️ on the question. */
+  async function reacted() {
+    const thread = await createThread(SOURCE, { id: "5e5e0000-0000-4000-8000-000000000009", anchor, message: { author: "you", at: "2026-12-14T11:00:00.000Z", body: "fix it" } })
+    const answer = await appendMessage(SOURCE, thread.id, { author: "opencode", at: "2026-12-14T11:00:05.000Z", body: "Fixed. Push?" })
+    await toggleReaction(SOURCE, thread.id, answer, "eyes")
+    await toggleReaction(SOURCE, thread.id, answer, "+1")
+    await toggleReaction(SOURCE, thread.id, thread.messages[0]!.file!, "heart")
+    return thread
+  }
+
+  test("list puts the last message's reactions after it; --json gives them as GitHub names them, without the file", async () => {
+    await withHome(async () => {
+      await reacted()
+      const listed = cli()
+      await listed.run("list")
+      expect(listed.out).toEqual(["5e5e0000  src/a.ts:12  [idle]  opencode: Fixed. Push?  👍 👀"])
+      const json = cli()
+      await json.run("list", "--json")
+      expect(JSON.parse(json.out[0]!)[0].lastMessage).toEqual({ author: "opencode", at: "2026-12-14T11:00:05.000Z", body: "Fixed. Push?", reactions: ["+1", "eyes"] })
+    })
+  })
+
+  test("show prints the thread whole, each message's reactions under it", async () => {
+    await withHome(async () => {
+      await reacted()
+      const shown = cli()
+      expect(await shown.run("show", "5e5e")).toBe(0)
+      expect(shown.out[0]).toBe(
+        [
+          "5e5e0000  src/a.ts:12  [idle]  opencode: Fixed. Push?  👍 👀",
+          "",
+          "you · 2026-12-14T11:00:00.000Z",
+          "fix it",
+          "reactions: ❤️",
+          "",
+          "opencode · 2026-12-14T11:00:05.000Z",
+          "Fixed. Push?",
+          "reactions: 👍 👀",
+        ].join("\n")
+      )
+      const json = cli()
+      await json.run("show", "5e5e", "--json")
+      expect(JSON.parse(json.out[0]!).messages.map((m: { reactions?: string[] }) => m.reactions)).toEqual([["heart"], ["+1", "eyes"]])
+      expect(await cli().run("show")).toBe(2)
+    })
+  })
+})
+
 describe("riff threads reply", () => {
   test("appends the text as opencode, found by id prefix", async () => {
     await withHome(async () => {
@@ -181,7 +230,7 @@ describe("riff threads reply", () => {
       expect(await run("reply", "3f9c", "Because", "of the guard.")).toBe(0)
       expect(out).toEqual(["Replied on 3f9c2a1e"])
       const [thread] = await loadAgentThreads(SOURCE)
-      expect(thread!.messages.at(-1)).toEqual({ author: "opencode", at: NOW, body: "Because of the guard." })
+      expect(thread!.messages.at(-1)).toEqual({ author: "opencode", at: NOW, body: "Because of the guard.", file: expect.any(String) })
     })
   })
 
@@ -227,7 +276,7 @@ describe("riff threads new", () => {
         side: "RIGHT",
         anchorHash: hashLine("six"),
       })
-      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "This leaks" }])
+      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "This leaks", file: expect.any(String) }])
     })
   })
 
@@ -238,7 +287,7 @@ describe("riff threads new", () => {
       const [thread] = await loadAgentThreads(SOURCE)
       expect(out).toEqual([thread!.id])
       expect(thread!.anchor).toBeNull()
-      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "Ready for review" }])
+      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "Ready for review", file: expect.any(String) }])
       const listed = cli()
       await listed.run("list")
       expect(listed.out).toEqual([`${thread!.id.slice(0, 8)}  pr  [idle]  opencode: Ready for review`])

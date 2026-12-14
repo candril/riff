@@ -47,7 +47,7 @@ describe("sendAgentMessage", () => {
     expect(calls[0]!.to).toBe("riff")
     expect(calls[0]!.stored).toEqual([sent!])
     expect(calls[0]!.thread.anchor).toEqual(anchor)
-    expect(calls[0]!.thread.messages).toEqual([{ author: "you", at: "2026-12-14T10:00:00.000Z", body: "why a Map?" }])
+    expect(calls[0]!.thread.messages).toEqual([{ author: "you", at: "2026-12-14T10:00:00.000Z", body: "why a Map?", file: expect.any(String) }])
   })
 
   test("a reply is appended before it is dispatched, and the thread handed on holds the whole conversation", async () => {

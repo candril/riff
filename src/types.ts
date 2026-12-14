@@ -46,6 +46,13 @@ export type ReactionTarget =
   | { kind: "issue-comment"; githubId: number }
   | { kind: "review"; reviewId: number; prNumber: number }
   | { kind: "issue"; prNumber: number }
+  /**
+   * A message in an agent thread (spec 121), which never goes to GitHub.
+   * Agent threads live outside AppState, so the target carries the
+   * message's reactions as they were when the picker opened; picking one
+   * closes the picker, so they never go stale on screen.
+   */
+  | { kind: "agent-message"; threadId: string; index: number; author: string; reactions: ReactionSummary[] }
 
 /**
  * A comment on a specific line in a diff.

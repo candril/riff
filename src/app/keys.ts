@@ -244,6 +244,7 @@ function agentThreadsKeyDeps(ctx: AppKeyContext, agentThreads: AgentThreadsState
       ctx.render()
     },
     ...(links ? { openLinks: (messages, action) => links.openLinksPicker(messages, links.linksTitle(action), action) } : {}),
+    ...(links ? { react: () => links.openReactPicker() } : {}),
   }
 }
 

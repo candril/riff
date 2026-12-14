@@ -72,6 +72,7 @@ import { createUnifiedDiff } from "../app/unified-diff"
 import type { adoptReloadedState } from "../features/refresh/handlers"
 import { trimFrame } from "./frame"
 import { reactionTargetOf } from "../features/reactions/target"
+import { agentReactionTarget } from "../features/agent-threads/react"
 
 /** The host's laid-out size reaches the diff a tick after the frame that laid it out. */
 const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -258,7 +259,7 @@ export async function mountApp(
     agentThreads,
     agentComposer: chrome.agentThreadPanel.composer,
     getCommandKeys: () => commandKeys,
-    reactionTarget: () => reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null),
+    reactionTarget: () => reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null, () => agentReactionTarget(agentThreads)),
     updateFileTreePanel() {
       if (state.showFilePanel) {
         fileTreePanel.setWidth(columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() }, renderer.width).tree)

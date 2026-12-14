@@ -13,7 +13,8 @@
  * goes to the thread's line, `x` resolves or reopens, `H` shows open
  * threads only (kept with the review), `/` filters them as the human
  * panel's does, Ctrl-e widens the column, `o` opens the file, `Y` copies
- * the message, `gx`/`gX` its links, `g?` the keymap, `q` and Esc close,
+ * the message, `gx`/`gX` its links, `+` reacts to it (react.ts), `g?`
+ * the keymap, `q` and Esc close,
  * Ctrl-h goes back to the diff. `n` starts a thread on the PR and `r`
  * replies; a thread on a line is started from the diff with `A`
  * (start.ts). Every other Ctrl key passes, so the palette, Ctrl-r and
@@ -66,6 +67,8 @@ export interface AgentThreadsKeyDeps {
   toggleHelp?: () => void
   /** `gx` opens a link in the thread's messages, the highlighted one first; `gX` copies it. */
   openLinks?: (messages: Array<{ title: string; text: string }>, action: "open" | "copy") => void
+  /** `+`: the reaction picker on the highlighted message (react.ts says what it acts on). */
+  react?: () => void
   /** Where `H` is remembered with the review (panel-filters.ts); kept for the session alone without it. */
   savePanelFilters?: SaveAgentOpenOnly
   /** `/` and its prompt, routed as every surface's filter is (view-filter.ts); the panel has no filter without it. */
@@ -324,6 +327,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
         if (thread?.anchor) deps.openInEditor?.(thread.anchor.filename, thread.anchor.line)
       }),
       command("focusDiff", "Back to the diff", move((s) => focusLeft(s, true))),
+      command("react", "React to the message", () => deps.react?.()),
     ],
     bindings: [
       ...without(["shift"], anyModifiers("j", "agentThreads.down")),
@@ -358,6 +362,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       ...without(["ctrl", "shift"], anyModifiers("o", "agentThreads.openInEditor")),
       ...anyModifiers("backspace", "agentThreads.focusDiff"),
       ...anyModifiers("ctrl+h", "agentThreads.focusDiff"),
+      ...anyModifiers("+", "agentThreads.react"),
     ],
   })
   const unregisterComposer = registerAgentComposerKeys(riffKeymap, deps, composing)

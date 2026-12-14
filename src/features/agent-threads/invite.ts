@@ -11,6 +11,7 @@ import { appendMessage, patchThread, type StoredAgentThread } from "../../storag
 import type { ThreadStore } from "./riff-answer"
 import { withoutCommand } from "./route"
 import type { AgentMessage, AgentThreadAnchor } from "./types"
+import { REACTION_META, type ReactionContent } from "../../types"
 
 const fileStore: ThreadStore = { appendMessage, patchThread }
 
@@ -32,10 +33,39 @@ export function unseenByOpencode(messages: readonly AgentMessage[]): readonly Ag
   return messages.slice(messages.findLastIndex((m) => m.author === "opencode") + 1)
 }
 
+const header = (thread: StoredAgentThread, source: string) => `riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`
+
 /** What the lead session is sent for `thread`, whose last message is the reviewer's request. `source` is the PR as riff keys it. */
 export function opencodePrompt(thread: StoredAgentThread, source: string): string {
   const messages = unseenByOpencode(thread.messages)
-  return [`riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`, "", ...messages.map(said)].join("\n")
+  return [header(thread, source), "", ...messages.map(said)].join("\n")
+}
+
+const QUOTED_LENGTH = 80
+
+/** The message's first line, cut short, which names it to a session that has it in its history. */
+function quoted(body: string): string {
+  const first = body.trim().split("\n")[0]!.trim()
+  return JSON.stringify(first.length > QUOTED_LENGTH ? `${first.slice(0, QUOTED_LENGTH - 1)}…` : first)
+}
+
+/** What a thumb means; every other reaction is opencode's to read. */
+const REACTION_MEANING: Partial<Record<ReactionContent, string>> = {
+  "+1": "yes: do what you asked or suggested",
+  "-1": "no: drop it",
+}
+
+/**
+ * What the lead session is sent when the reviewer reacts to opencode's
+ * message at `index`: the thread's header line, then one line naming the
+ * message and saying what the reaction means.
+ */
+export function reactionPrompt(thread: StoredAgentThread, source: string, index: number, content: ReactionContent): string {
+  const message = thread.messages[index]
+  const { emoji } = REACTION_META[content]
+  const meaning = REACTION_MEANING[content]
+  const reacted = `you reacted ${emoji}${meaning ? ` (${meaning})` : ""} to ${message?.author ?? "opencode"}: ${quoted(message?.body ?? "")}`
+  return [header(thread, source), "", reacted].join("\n")
 }
 
 export interface OpencodeInviterDeps {
@@ -57,24 +87,30 @@ export function createOpencodeInviter(deps: OpencodeInviterDeps) {
     deps.saved?.(threadId)
   }
 
+  /**
+   * Sends `prompt` for the thread to the lead session and marks it queued
+   * before the send, so a `working` that races the answer is not
+   * overwritten. False when there is no session to send to.
+   */
+  async function hand(thread: StoredAgentThread, prompt: string): Promise<boolean> {
+    const transport = deps.transport()
+    if (!transport) return false
+    await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "queued", summary: null }))
+    try {
+      await transport.send(thread.id, prompt)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      // The panel says why on opencode's row, until the next message.
+      await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "failed", summary: `could not hand it over: ${reason}` }))
+    }
+    return true
+  }
+
   return {
-    /**
-     * Sends the thread to the lead session and marks it queued before the
-     * send, so a `working` that races the answer is not overwritten. False
-     * when there is no session to send to: the caller answers otherwise.
-     */
-    async invite(thread: StoredAgentThread): Promise<boolean> {
-      const transport = deps.transport()
-      if (!transport) return false
-      await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "queued", summary: null }))
-      try {
-        await transport.send(thread.id, opencodePrompt(thread, deps.source))
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
-        // The panel says why on opencode's row, until the next message.
-        await write(thread.id, () => store.patchThread(deps.source, thread.id, { state: "failed", summary: `could not hand it over: ${reason}` }))
-      }
-      return true
-    },
+    /** The thread's unseen messages to the session; false without one, and the caller answers otherwise. */
+    invite: (thread: StoredAgentThread): Promise<boolean> => hand(thread, opencodePrompt(thread, deps.source)),
+    /** The reviewer's reaction to the message at `index`, to the same session, the same way. */
+    react: (thread: StoredAgentThread, index: number, content: ReactionContent): Promise<boolean> =>
+      hand(thread, reactionPrompt(thread, deps.source, index, content)),
   }
 }

@@ -10,6 +10,7 @@ import type { BlockAnchor } from "../comments/block-anchor"
 import { routeMessage } from "./route"
 import type { AgentComposing, AgentThreadsState } from "./state"
 import type { AgentMessage, AgentThread, AgentThreadAnchor } from "./types"
+import type { ReactionContent } from "../../types"
 
 /**
  * Who a sent message goes to, handed the thread as stored with the message
@@ -19,13 +20,15 @@ import type { AgentMessage, AgentThread, AgentThreadAnchor } from "./types"
 export interface AgentThreadDispatch {
   toRiff(thread: StoredAgentThread): void | Promise<void>
   toOpencode(thread: StoredAgentThread): void | Promise<void>
+  /** The reviewer reacted with `content` to opencode's message at `index`; only while a session is linked. */
+  reactToOpencode?(thread: StoredAgentThread, index: number, content: ReactionContent): void | Promise<void>
 }
 
 export const noDispatch: AgentThreadDispatch = { toRiff() {}, toOpencode() {} }
 
 export type AgentThreadWriter = Pick<
   ReturnType<typeof threadFiles>,
-  "createThread" | "appendMessage" | "loadAgentThread" | "patchThread"
+  "createThread" | "appendMessage" | "loadAgentThread" | "patchThread" | "toggleReaction"
 >
 
 const fileWriter: AgentThreadWriter = threadFiles()
@@ -97,4 +100,31 @@ export async function setAgentThreadResolved(
   const writer = deps.writer ?? fileWriter
   await writer.patchThread(deps.source, thread.id, { resolved })
   deps.agentThreads.upsert({ ...thread, resolved })
+}
+
+/**
+ * The reviewer's reaction on the thread's message at `index`, added or
+ * taken off. Added to opencode's message while a session is linked, it is
+ * sent to that session as a reply is (invite.ts says how); taken off, or on
+ * riff's or the reviewer's own message, it is only shown.
+ */
+export async function toggleAgentReaction(
+  deps: AgentComposeDeps,
+  thread: AgentThread,
+  index: number,
+  content: ReactionContent
+): Promise<void> {
+  const message = thread.messages[index]
+  if (!message) return
+  if (!message.file) throw new Error("the message is not stored yet")
+  const writer = deps.writer ?? fileWriter
+  const reactions = await writer.toggleReaction(deps.source, thread.id, message.file, content)
+  const { reactions: _, ...plain } = message
+  const reacted = { ...plain, ...(reactions.length > 0 ? { reactions } : {}) }
+  const updated = { ...thread, messages: thread.messages.map((m, i) => (i === index ? reacted : m)) }
+  deps.agentThreads.upsert(updated)
+  const added = reactions.includes(content)
+  if (!added || message.author !== "opencode" || deps.agentThreads.linkedSession() === null) return
+  const stored = await writer.loadAgentThread(deps.source, thread.id)
+  if (stored) await deps.dispatch.reactToOpencode?.(stored, index, content)
 }

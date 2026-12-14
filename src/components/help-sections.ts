@@ -114,7 +114,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       ["za", "Comments panel: fold a thread, open the resolved ones' shelf"],
       ["J / K", "Comments panel: next / previous thread"],
       ["c / o", "Comments panel: the code as commented / the file in $EDITOR"],
-      ["+", "React on the focused comment"],
+      ["+", "React on the focused comment; on opencode's agent message 👍 is yes, 👎 no"],
       ["S", "Post the highlighted comment"],
       ["A", "Agent thread on the line or selection (opens the agent panel)"],
       ["n / r / x", "Agent panel: thread on the PR / reply / resolve or reopen"],

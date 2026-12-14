@@ -155,6 +155,18 @@ thread, and start one on a line itself.
   thread and in opencode. "/opencode push" in the thread, or asking in
   opencode, has the lead session push everything ready; riff then loads
   the new diff at once rather than on its next poll.
+- **Reacting to a message.** `+` on a message opens the human panel's
+  reaction picker, the same eight reactions, and drawn as the same pills
+  under the message; picking one again takes it off. Reactions are the
+  reviewer's alone and stay with the thread, never on GitHub. One added
+  to opencode's message, while a session is linked, goes to that
+  session as a reply does (delivery `queue`, for the thread's subagent,
+  the thread queued until it answers): the header line, then
+  `you reacted 👍 (yes: do what you asked or suggested) to opencode: "<its
+  first line>"`. 👍 means yes, do what that message asked or suggested;
+  👎 means no, drop it (`(no: drop it)`); any other emoji goes as it is,
+  for opencode to read. Taking a reaction off sends nothing, and one on
+  riff's message or the reviewer's own is only shown.
 - **riff's agent reads opencode's results.** A later message to riff's
   agent in the same thread carries what opencode did.
 - **Scoped to the PR, found from anywhere.** A PR's agent threads, their
@@ -179,7 +191,8 @@ thread, and start one on a line itself.
 - From opencode, reply to an agent thread or resolve it
   (`riff threads reply|resolve`), and riff shows it as it happens.
 - From opencode, start an agent thread on a line ("look here",
-  `riff threads new`), and list a PR's threads (`riff threads list`).
+  `riff threads new`), and list a PR's threads (`riff threads list`), or
+  read one whole with the reviewer's reactions (`riff threads show`).
 - Retry a failed thread, and stop a working one (the session's
   interrupt).
 
@@ -233,12 +246,15 @@ another store:
 ├── agent-threads/
 │   └── <thread-id>/
 │       ├── thread.md                  # anchor, state, sessions; frontmatter
+│       ├── reactions.md               # the reviewer's reactions by message file
 │       └── <time>-<author>-<id>.md    # one file per message
 └── opencode.json                      # the last session cardo named, for offline display
 ```
 
 One file per message means riff and `riff threads` from opencode never
-write the same file. riff watches the folder with `fs.watch`, and polls
+write the same file. A message is written once, so its reactions sit
+beside it in `reactions.md` (`<message file>: +1 heart`), rewritten under
+the thread's lock as `thread.md` is. riff watches the folder with `fs.watch`, and polls
 it every 5 seconds while an agent thread is open or working, since a
 watch can miss events; a reply written from opencode appears without
 `gr`.
@@ -250,7 +266,9 @@ watch can miss events; a reply written from opencode appears without
 `plugins/riff/skills/riff-threads/`. It teaches the lead how to hand a
 thread to a subagent, how to read riff's prompt (its header line, the
 `you:` and `riff:` lines, and that a later prompt
-carries only what is new), to act on the last `you:` line, to keep what
+carries only what is new), to act on the last `you:` line, what a
+reaction on one of its messages means (👍 yes, 👎 no, any other as it
+is), to keep what
 lands in riff's narrow panel to two or three sentences with the outcome
 first, to answer with
 `riff threads reply`, and to open riff with `riff open`.

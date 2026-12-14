@@ -9,6 +9,7 @@ import {
   loadAgentThreads,
   patchThread,
   setThreadState,
+  toggleReaction,
 } from "./agent-threads"
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 
@@ -67,8 +68,8 @@ describe("agent thread store", () => {
         opencodeChildId: "ses_child",
         riffSessionId: "sdk_1",
         messages: [
-          { author: "you", at: "2026-12-14T10:00:00.000Z", body: "why is this:\n  nested?" },
-          { author: "riff", at: "2026-12-14T10:00:05.000Z", body: "Because." },
+          { author: "you", at: "2026-12-14T10:00:00.000Z", body: "why is this:\n  nested?", file: created.messages[0]!.file },
+          { author: "riff", at: "2026-12-14T10:00:05.000Z", body: "Because.", file: expect.stringMatching(/^20261214T100005\.000Z-riff-[0-9a-f]{8}\.md$/) },
         ],
       })
       expect(thread!.createdAt).toBe("2026-12-14T10:00:00.000Z")
@@ -241,6 +242,60 @@ describe("agent thread store", () => {
       await utimes(lock, old, old)
       await patchThread(SOURCE, "t1", { resolved: true })
       expect((await loadAgentThreads(SOURCE))[0]!.resolved).toBe(true)
+    })
+  })
+
+  test("a reaction is kept beside the messages, by the message's file, and comes back on its message", async () => {
+    await withHome(async () => {
+      const created = await createThread(SOURCE, { id: "t1", anchor, message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "fix it" } })
+      const answer = await appendMessage(SOURCE, "t1", { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?" })
+      expect(await toggleReaction(SOURCE, "t1", answer, "heart")).toEqual(["heart"])
+      // Kept in REACTION_CONTENT's order, however they were added.
+      expect(await toggleReaction(SOURCE, "t1", answer, "+1")).toEqual(["+1", "heart"])
+
+      const dir = join(agentThreadsDir(SOURCE), "t1")
+      expect(await readFile(join(dir, "reactions.md"), "utf8")).toBe(`---\n${answer}: +1 heart\n---\n`)
+      // The message files are as they were written.
+      expect(await readFile(join(dir, answer), "utf8")).toBe("---\nauthor: opencode\nat: 2026-12-14T10:00:05.000Z\n---\n\nPush?\n")
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages).toEqual([
+        { ...created.messages[0]! },
+        { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?", file: answer, reactions: ["+1", "heart"] },
+      ])
+    })
+  })
+
+  test("toggling a reaction again takes it off, and the last one off leaves the message without reactions", async () => {
+    await withHome(async () => {
+      await createThread(SOURCE, { id: "t1", anchor })
+      const answer = await appendMessage(SOURCE, "t1", { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?" })
+      await toggleReaction(SOURCE, "t1", answer, "+1")
+      await toggleReaction(SOURCE, "t1", answer, "eyes")
+      expect(await toggleReaction(SOURCE, "t1", answer, "+1")).toEqual(["eyes"])
+      expect(await toggleReaction(SOURCE, "t1", answer, "eyes")).toEqual([])
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages[0]!.reactions).toBeUndefined()
+      expect(thread!.messages).toHaveLength(1)
+    })
+  })
+
+  test("a reaction riff does not know, or on a message that is gone, is left out", async () => {
+    await withHome(async () => {
+      await createThread(SOURCE, { id: "t1", anchor })
+      const answer = await appendMessage(SOURCE, "t1", { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?" })
+      await writeFile(join(agentThreadsDir(SOURCE), "t1", "reactions.md"), `---\n${answer}: thumbsup -1\ngone.md: +1\n---\n`)
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages.map((m) => m.reactions)).toEqual([["-1"]])
+    })
+  })
+
+  test("reactions toggled from two writers at once all land", async () => {
+    await withHome(async () => {
+      await createThread(SOURCE, { id: "t1", anchor })
+      const answer = await appendMessage(SOURCE, "t1", { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Push?" })
+      await Promise.all((["+1", "-1", "laugh", "heart", "rocket", "eyes"] as const).map((content) => toggleReaction(SOURCE, "t1", answer, content)))
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages[0]!.reactions).toEqual(["+1", "-1", "laugh", "heart", "rocket", "eyes"])
     })
   })
 })

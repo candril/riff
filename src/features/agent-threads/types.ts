@@ -3,7 +3,7 @@
  * and the PR's opencode session, which never go to GitHub.
  */
 
-import type { AnchorPlacement } from "../../types"
+import type { AnchorPlacement, ReactionContent } from "../../types"
 
 /** Where the thread's subagent is, as the session reports it; `idle` while no subagent has it. */
 export type AgentThreadState = "idle" | "queued" | "working" | "done" | "failed"
@@ -16,6 +16,10 @@ export interface AgentMessage {
   at: string
   /** As typed, a leading `/opencode` included. */
   body: string
+  /** The message's file in the thread's folder, which reactions are kept by; set once it is stored. */
+  file?: string
+  /** The reviewer's reactions, in the order of REACTION_CONTENT; left out while there are none. */
+  reactions?: ReactionContent[]
 }
 
 /** Anchored as a comment is: the last line of the range, and its first where it spans several. */
