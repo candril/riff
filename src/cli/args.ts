@@ -16,6 +16,9 @@ export interface CliArgs {
   // Where in the PR a URL's fragment points (spec 115)
   link?: LinkFragment
 
+  // A target riff cannot review; nothing else is set
+  error?: string
+
   // Flags
   help?: boolean
   version?: boolean
@@ -132,6 +135,12 @@ export function parseArgs(
       filesTarget: { path: target, directory: kind === "directory" },
       ...(kind === "file" && args.includes("--render") ? { render: true } : {}),
     }
+  }
+
+  // A link that is no PR link (cut off before its number, or an issue) would
+  // otherwise go to jj or git as a revision and open the local changes.
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target) || /(^|[/.])github\.com\//i.test(target)) {
+    return { type: "local", error: `not a GitHub pull request link: ${target}` }
   }
 
   // Otherwise treat as local revision (branch, commit, jj revset)

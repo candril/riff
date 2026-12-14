@@ -1,6 +1,7 @@
 import { $ } from "bun"
 import type { PrCommit } from "./github/types"
 import { gitSidesOf, type GitBase } from "./git-target"
+import { commandText } from "./command"
 
 export type VcsType = "git" | "jj" | "none"
 
@@ -78,11 +79,11 @@ export function workingCopyOf(target?: string): string | null {
 async function getJjDiff(target?: string): Promise<string> {
   const workingCopy = workingCopyOf(target)
   if (workingCopy) {
-    return await $`jj diff --git --from ${"trunk()"} --to ${workingCopy}`.text()
+    return await commandText(["jj", "diff", "--git", "--from", "trunk()", "--to", workingCopy])
   }
 
   // Support jj revsets
-  return await $`jj diff --git -r ${target}`.text()
+  return await commandText(["jj", "diff", "--git", "-r", target!])
 }
 
 /**
@@ -92,25 +93,25 @@ async function getJjDiff(target?: string): Promise<string> {
 async function getGitDiff(target?: string): Promise<string> {
   if (!target) {
     // Uncommitted changes (staged + unstaged)
-    let result = await $`git diff`.text()
+    let result = await commandText(["git", "diff"])
     if (!result.trim()) {
       // Try staged changes
-      result = await $`git diff --cached`.text()
+      result = await commandText(["git", "diff", "--cached"])
     }
     if (!result.trim()) {
       // Try diff against HEAD (for committed but unpushed)
-      result = await $`git diff HEAD`.text()
+      result = await commandText(["git", "diff", "HEAD"])
     }
     return result
   }
 
   if (target.startsWith("branch:")) {
     const branch = target.slice(7)
-    return await $`git diff ${branch}...HEAD`.text()
+    return await commandText(["git", "diff", `${branch}...HEAD`])
   }
 
   // Commit or range
-  return await $`git diff ${target}`.text()
+  return await commandText(["git", "diff", target])
 }
 
 /**
@@ -325,8 +326,7 @@ async function getJjFileContent(filename: string, target?: string): Promise<stri
   }
 
   // Specific revision
-  const result = await $`jj file show ${filename} -r ${target}`.text()
-  return result
+  return await commandText(["jj", "file", "show", filename, "-r", target])
 }
 
 /** The new side of a git review: the working tree whenever the diff runs to it. */
@@ -339,10 +339,10 @@ export async function getGitFileContent(filename: string, target?: string): Prom
       return await file.text()
     }
     // Fall back to HEAD
-    return await $`git show HEAD:${filename}`.text()
+    return await commandText(["git", "show", `HEAD:${filename}`])
   }
 
-  return await $`git show ${head}:${filename}`.text()
+  return await commandText(["git", "show", `${head}:${filename}`])
 }
 
 // A two-dot or single-revision base already names a revision and passes through as is. A three-dot
@@ -351,13 +351,13 @@ export async function getGitFileContent(filename: string, target?: string): Prom
 export async function resolveGitBase(base: GitBase): Promise<string> {
   if ("rev" in base) return base.rev
   const [from, to] = base.mergeBaseOf
-  const mergeBase = (await $`git merge-base ${from} ${to}`.text()).trim()
+  const mergeBase = (await commandText(["git", "merge-base", from, to])).trim()
   return mergeBase || from
 }
 
 export async function getGitOldFileContent(filename: string, target?: string): Promise<string> {
   const base = target ? await resolveGitBase(gitSidesOf(target).base) : "HEAD"
-  return await $`git show ${base}:${filename}`.text()
+  return await commandText(["git", "show", `${base}:${filename}`])
 }
 
 /**
@@ -378,7 +378,7 @@ export async function getOldFileContent(
     if (vcs === "jj") {
       // A working copy is diffed from trunk; a revision from its parent.
       const revision = workingCopyOf(target) ? "trunk()" : `${target}-`
-      return await $`jj file show ${filename} -r ${revision}`.text()
+      return await commandText(["jj", "file", "show", filename, "-r", revision])
     }
 
     return await getGitOldFileContent(filename, target)

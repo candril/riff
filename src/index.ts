@@ -352,6 +352,7 @@ async function confirmStorageLocation(source: string): Promise<void> {
  */
 async function resolveSourceForCli(target: string | undefined): Promise<string> {
   const parsed = parseArgs(target ? [target] : [])
+  if (parsed.error) throw new Error(parsed.error)
   if (parsed.type !== "pr") {
     // A path is a way of looking at the working copy, not a review of its
     // own — its notes belong in the same store `riff` writes to (spec 084).
@@ -460,6 +461,10 @@ async function main() {
   }
   if (args.version) {
     printVersion()
+  }
+  if (args.error) {
+    console.error(`riff: ${args.error}`)
+    process.exit(1)
   }
   if (args.demo) {
     // Reviewing the fixture means being inside it: riff reads the repository from

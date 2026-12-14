@@ -97,4 +97,21 @@ describe("parseArgs", () => {
     expect(parseArgs(["https://github.com/o/r/pull/5#nope"], noPaths).link).toEqual({ kind: "unknown", fragment: "nope" })
     expect(parseArgs(["https://github.com/o/r/pull/5"], noPaths)).not.toHaveProperty("link")
   })
+
+  test("a link that is no PR link is an error, never a revision of the local changes", () => {
+    for (const target of [
+      "https://github.com/DigitecGalaxus/Dg.GalaxusAbos/pull/",
+      "https://github.com/o/r/issues/5",
+      "github.com/o/r/pull/",
+      "https://example.com/x",
+    ]) {
+      expect(parseArgs([target], noPaths)).toEqual({ type: "local", error: `not a GitHub pull request link: ${target}` })
+    }
+  })
+
+  test("revsets and branch names stay revisions", () => {
+    for (const target of ["main", "trunk()..@", "origin/main", "feat@origin", "branch:feat"]) {
+      expect(parseArgs([target], noPaths)).toEqual({ target, type: "local" })
+    }
+  })
 })

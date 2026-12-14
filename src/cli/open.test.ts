@@ -136,6 +136,16 @@ test("anything but a PR link and an optional file:line is a usage error", async 
   expect((await run([PR, "a.ts:nope"])).exit).toBe(1)
 })
 
+test("a PR link cut off before its number starts nothing", async () => {
+  const cut = "https://github.com/acme/widgets/pull/"
+  const result = await run([cut], { tmux: true })
+
+  expect(result.exit).toBe(1)
+  expect(result.errors).toEqual([`riff open: not a GitHub pull request link: ${cut}`])
+  expect(result.sent).toEqual([])
+  expect(result.tmuxCalls).toEqual([])
+})
+
 const ORIGIN = "origin\tgit@github.com:acme/widgets.git\n"
 
 interface FakeRepo {
