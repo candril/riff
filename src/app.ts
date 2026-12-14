@@ -113,6 +113,7 @@ import { createStatusBarIsland } from "./app/status-bar"
 import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
+import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
 import { agentComposerActivity } from "./features/agent-threads/keys"
@@ -390,7 +391,7 @@ export async function createApp(options: AppOptions = {}) {
     chatColumn.dispose()
     statusBar.dispose()
     stopFollowing()
-    clearInterval(agentSpinner)
+    stopAgentSpinner()
     stopWatchingAgentThreads?.()
     agentThreadPanel.dispose()
     for (const island of Object.values(islands)) island.dispose()
@@ -545,11 +546,8 @@ export async function createApp(options: AppOptions = {}) {
   const statusBar = createStatusBarIsland(renderer)
   const threadPanel = createThreadPanelIsland(renderer)
   const agentThreadPanel = createAgentThreadPanelIsland(renderer, { onActivity: agentComposerActivity(agentThreads, () => render()) })
-  // The working chip's spinner turns only while something shows it.
-  const agentSpinner = setInterval(() => {
-    if (agentThreads.open() && agentThreads.working()) render()
-  }, 100)
-  renderer.on("destroy", () => clearInterval(agentSpinner))
+  const stopAgentSpinner = startAgentSpinner(agentThreads, () => render())
+  renderer.on("destroy", stopAgentSpinner)
   let stopWatchingAgentThreads: StopWatching | null = null
   // The watcher only polls while the panel shows or a thread is queued or working: an idle PR costs no scans.
   function followAgentThreads(): void {

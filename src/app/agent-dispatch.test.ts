@@ -150,7 +150,7 @@ test("riff's answer, two invites and a plain message riff answers leave the thre
   })
   expect((await stored()).state).toBe("done")
   expect(shown().state).toBe("done")
-  expect(agentThreads.working()).toBe(false)
+  expect(agentThreads.pending()).toBe(false)
 })
 
 test("a failed subagent fails the thread with its reason", async () => {

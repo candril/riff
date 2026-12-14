@@ -215,8 +215,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       setThreads(next)
       clampHighlight(next)
     },
-    /** Whether any thread's subagent is at work, which keeps the spinner turning. */
-    working: () => threads().some((thread) => thread.state === "working"),
+    /** Whether any thread has a pending row (opencode queued or working, riff thinking or answering), which keeps its spinner turning. */
+    pending: () => streaming().size > 0 || threads().some((thread) => thread.state === "queued" || thread.state === "working"),
     /**
      * Reads run side by side (the answerer, opencode's reports, the invite and the watcher each reload),
      * so an older read can settle after a newer one; it is dropped rather than put back what the files said before.
