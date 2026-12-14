@@ -1,8 +1,8 @@
 /**
  * Who answers a message written in an agent thread (spec 121). riff's
- * agent does, unless the message starts with `/opencode` (or `/oc`) and
- * riff knows the PR's session. "/opencode push" is a message like any
- * other: the session decides what it asks for.
+ * agent does, unless the message starts or ends with `/opencode` (or
+ * `/oc`) and riff knows the PR's session. "/opencode push" is a message
+ * like any other: the session decides what it asks for.
  */
 
 export type AgentRoute = { to: "riff" } | { to: "opencode" }
@@ -10,16 +10,21 @@ export type AgentRoute = { to: "riff" } | { to: "opencode" }
 /** The names the composer offers after a leading `/`, the full one first. */
 export const OPENCODE_COMMANDS = ["/opencode", "/oc"] as const
 
-/** The command as the message's first word: `/opencoder` or a `/oc` further in is text. */
-const COMMAND = /^\s*\/(?:opencode|oc)(?=\s|$)/i
+/**
+ * The command as the message's first or last word: `/opencoder`, `foo/oc`
+ * or a `/oc` in the middle is text.
+ */
+const LEADING = /^\s*\/(?:opencode|oc)(?=\s|$)/i
+const TRAILING = /(?:^|\s)\/(?:opencode|oc)\s*$/i
 
 export function invitesOpencode(text: string): boolean {
-  return COMMAND.test(text)
+  return LEADING.test(text) || TRAILING.test(text)
 }
 
 /** What opencode is told: the message without its command. */
 export function withoutCommand(text: string): string {
-  return text.replace(COMMAND, "").trim()
+  if (LEADING.test(text)) return text.replace(LEADING, "").trim()
+  return text.replace(TRAILING, "").trim()
 }
 
 /**

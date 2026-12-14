@@ -20,8 +20,8 @@ column, and line-anchored threads below it. Three actors write in them:
 - **You.**
 - **riff's chat agent**, the default. It answers what it is asked, from
   the diff and riff's read tools, as in spec 102, and it is read-only.
-- **The PR's opencode session**, only for a message that starts with
-  `/opencode` (or `/oc`). It
+- **The PR's opencode session**, only for a message that starts or ends
+  with `/opencode` (or `/oc`) as a word of its own. It
   is the session that wrote the PR, and it holds the full code and its
   context: it fixes, changes, or explores deeper than riff's agent can.
 

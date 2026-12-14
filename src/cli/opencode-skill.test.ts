@@ -64,7 +64,7 @@ describe("riff-threads skill", () => {
     expect(RIFF_THREADS_SKILL).toContain("A prompt that starts with \`riff thread <id>\` comes from riff")
     expect(RIFF_THREADS_SKILL).toContain("Act on the last \`you:\` line")
     expect(RIFF_THREADS_SKILL).toContain("a later one only what was said since your")
-    expect(RIFF_THREADS_SKILL).toContain("A reviewer starts a message with \`/opencode\`\n(or \`/oc\`)")
+    expect(RIFF_THREADS_SKILL).toContain("A reviewer starts or ends a message with\n\`/opencode\` (or \`/oc\`)")
     expect(RIFF_THREADS_SKILL).not.toContain("@opencode")
   })
 

@@ -11,9 +11,16 @@ describe("routeMessage", () => {
     ["/opencode", true, "opencode"],
     ["  /oc\nfix this", true, "opencode"],
     ["/opencode push", true, "opencode"],
+    ["fix this /oc", true, "opencode"],
+    ["fix this /opencode", true, "opencode"],
+    ["fix this\n/OC  \n", true, "opencode"],
     // No session: riff's agent answers rather than nobody.
     ["/opencode fix this", false, "riff"],
     ["/oc fix this", false, "riff"],
+    ["fix this /oc", false, "riff"],
+    ["fix /oc this", true, "riff"],
+    ["fix foo/oc", true, "riff"],
+    ["fix this /ocr", true, "riff"],
     ["could you fix this, /opencode?", true, "riff"],
     ["first line\n/opencode take it from here", true, "riff"],
     ["@opencode fix this", true, "riff"],
@@ -33,6 +40,9 @@ describe("withoutCommand", () => {
     ["/opencode\nfix\nthis", "fix\nthis"],
     ["/opencode", ""],
     ["fix /opencode this", "fix /opencode this"],
+    ["fix this /oc", "fix this"],
+    ["fix\nthis /opencode  \n", "fix\nthis"],
+    ["fix foo/oc", "fix foo/oc"],
   ])("%j → %j", (text, sent) => {
     expect(withoutCommand(text)).toBe(sent)
   })

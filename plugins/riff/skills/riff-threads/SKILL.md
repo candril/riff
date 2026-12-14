@@ -5,8 +5,8 @@ description: Handle messages riff sends from its agent threads — prompts that 
 
 # riff agent threads
 
-riff is a code review tool. A reviewer starts a message with `/opencode`
-(or `/oc`) in a thread on a line of a pull request, and riff sends that
+riff is a code review tool. A reviewer starts or ends a message with
+`/opencode` (or `/oc`) in a thread on a line of a pull request, and riff sends that
 thread to this session as a prompt, the command taken out. `/opencode` is
 riff's command, not one of this session's: a message from riff is the only
 way in.

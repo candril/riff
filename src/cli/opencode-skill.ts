@@ -1,7 +1,7 @@
 /**
  * The opencode skill for the lead session riff sends agent threads to
  * (spec 121). riff has no slash command in opencode: a riff thread message
- * that starts with `/opencode` (or `/oc`) is the only trigger, and this skill
+ * that starts or ends with `/opencode` (or `/oc`) is the only trigger, and this skill
  * is how the lead knows what such a message wants. It is the riff-threads skill, not riff-comments: those are
  * local review notes for a Claude session, these are live threads.
  */
@@ -19,8 +19,8 @@ description: Handle messages riff sends from its agent threads — prompts that 
 
 # riff agent threads
 
-riff is a code review tool. A reviewer starts a message with \`/opencode\`
-(or \`/oc\`) in a thread on a line of a pull request, and riff sends that
+riff is a code review tool. A reviewer starts or ends a message with
+\`/opencode\` (or \`/oc\`) in a thread on a line of a pull request, and riff sends that
 thread to this session as a prompt, the command taken out. \`/opencode\` is
 riff's command, not one of this session's: a message from riff is the only
 way in.

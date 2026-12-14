@@ -437,7 +437,7 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Agent Panel | Ctrl+r | On a PR, opens the agent panel focused on the thread at the diff cursor, and closes it from inside, as Ctrl+t does the human panel (spec 121); the chat column's key, which in a local review still opens the chat (spec 102) |
 | Agent Thread on a Line | A | In the diff: a new agent thread on the cursor's line or the selection, the agent panel opening for it |
 | Agent Panel keys | n / r / x | In the agent panel: a new thread on the PR / reply to the highlighted thread / resolve it, or reopen a resolved one. The rest are the human panel's: j/k (the diff's cursor along), J/K/Ctrl+n, gg/G, Ctrl+d/u, za, Enter, H (kept with the PR), / filter, Ctrl+e, o, Y, gx/gX, g?, q/Esc, Ctrl+h |
-| Agent Composer /opencode | / | In the agent composer: a message starting with `/opencode` (or `/oc`) goes to the PR's linked opencode session, the command taken out; everything else to riff's agent. A leading `/` offers both once a session is linked; without one `/opencode` goes to riff's agent as typed. The composer has no `@` picker |
+| Agent Composer /opencode | / | In the agent composer: a message that starts or ends with `/opencode` (or `/oc`) goes to the PR's linked opencode session, the command taken out; everything else to riff's agent. A leading `/` offers both once a session is linked; without one `/opencode` goes to riff's agent as typed. The composer has no `@` picker |
 | Help | g? | Show keyboard shortcuts |
 | Clear Local Comments | — | Delete every local (unpublished) comment for this review |
 | Quit | q | Exit riff |
