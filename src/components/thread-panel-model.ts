@@ -68,8 +68,8 @@ export interface ThreadPanelInput {
   pickerRoom: number | null
   /** Active @mention picker session (null when no `@<query>` trigger). */
   mentionPicker: MentionPickerState | null
-  /** The agent composer's `@attach` list (spec 121), drawn in the mention picker's place. */
-  attachPicker?: AtPicker | null
+  /** The agent composer's `/` command list (spec 121), drawn in the mention picker's place. */
+  commandPicker?: AtPicker | null
   /** Active `:shortcode` session (spec 082). */
   emojiPicker: EmojiPickerState | null
   /** Full PR-participant pool — filtered against `mentionPicker.query`

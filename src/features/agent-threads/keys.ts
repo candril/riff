@@ -19,11 +19,9 @@
  * (start.ts). Every other Ctrl key passes, so the palette, Ctrl-r and
  * Ctrl-t, which opens the human panel in its place, still reach it.
  *
- * While the composer is open it holds every key: Enter sends, Esc drops
- * the message, and an `@` opens the chat's attach picker (spec 102) with
- * `@opencode`, once a session is linked, and the change's paths. A path
- * stays in the message as typed and is expanded as it is sent (attach.ts);
- * one that names nothing keeps the message in the composer.
+ * While the composer is open it holds every key: Enter sends and Esc
+ * drops the message. Once a session is linked, a `/` typed first offers
+ * `/opencode` and `/oc` (slash.ts), which send the message to it.
  */
 
 import type { KeyEvent } from "@opentui/core"
@@ -32,11 +30,8 @@ import { anyModifiers, without } from "../../app/key-variants"
 import { registerAtPickerLayer, type InputPicker } from "../../app/at-picker-keys"
 import type { ComposerHandle } from "../../app/island-composer"
 import { closeInlineCommentOverlay, focusLeft, type AppState } from "../../state"
-import { filterAtCandidates, clampSelection } from "../../components/at-picker"
-import { detectAtTrigger } from "../../utils/mentions"
-import type { Expanded } from "../chat/references"
-import { ATTACH_QUERY_CHARS } from "../chat/at-picker"
-import { agentAtCandidates } from "./attach"
+import { clampSelection } from "../../components/at-picker"
+import { slashMatches, slashTrigger } from "./slash"
 import type { ToastState } from "../toast/state"
 import { agentMessageId, agentPanelStops, agentShelfAtStop, agentStopAt, agentThreadAtStop, agentThreadOnLine, agentThreadStops, isPendingRow } from "./adapter"
 import { entrySpans, halfPageEntry, UNLAID } from "../inline-comment-overlay/motions"
@@ -55,8 +50,6 @@ export interface AgentThreadsKeyDeps {
   composer?: ComposerHandle
   dispatch?: AgentThreadDispatch
   toast?: Pick<ToastState, "show">
-  /** A message's `@` tokens expanded from the diff cursor as it is now; none attached without it. */
-  attach?: (text: string) => Expanded
   /** The diff's cursor on the line a stop is anchored to, as the human panel's j/k move it; the panel follows nothing without it. */
   goTo?: (stop: Comment) => void
   /** The line under the diff cursor, which the panel opens on as Ctrl-t opens the human one. */
@@ -388,53 +381,40 @@ export function sendComposed(deps: AgentThreadsKeyDeps): Promise<unknown> {
   const text = deps.composer?.value() ?? ""
   if (!composing) return Promise.resolve()
   if (!text.trim()) return Promise.resolve()
-  const expanded = deps.attach?.(text) ?? { attachments: [] }
-  // As the chat does: a message that did not go keeps its text, so a mistyped @path is fixed rather than retyped.
-  if ("error" in expanded) {
-    deps.toast?.show(expanded.error, "error")
-    deps.render()
-    return Promise.resolve()
-  }
   deps.agentThreads.stopComposing()
   deps.render()
   return sendAgentMessage(
     { source: deps.getState().source, agentThreads: deps.agentThreads, dispatch: deps.dispatch ?? noDispatch },
     composing,
-    text,
-    expanded.attachments
+    text
   ).then(
     () => deps.render(),
     (error: unknown) => failed(deps, error)
   )
 }
 
-function attachPicker(deps: AgentThreadsKeyDeps): InputPicker {
+function commandPicker(deps: AgentThreadsKeyDeps): InputPicker {
   const { agentThreads } = deps
-  const matches = () =>
-    filterAtCandidates(
-      agentAtCandidates(deps.getState(), agentThreads.linkedSession() !== null),
-      agentThreads.mention()?.query ?? "",
-      (candidate) => candidate.keys
-    )
+  const matches = () => slashMatches(agentThreads.slash()?.query ?? "", agentThreads.linkedSession() !== null)
   return {
-    open: () => agentThreads.mention() !== null,
+    open: () => agentThreads.slash() !== null,
     matches: () => matches().length,
     close: () => {
-      agentThreads.setMention(null)
+      agentThreads.setSlash(null)
       deps.render()
     },
     move: (delta) => {
-      agentThreads.moveMention(delta, matches().length)
+      agentThreads.moveSlash(delta, matches().length)
       deps.render()
     },
     accept: () => {
-      const open = agentThreads.mention()
+      const open = agentThreads.slash()
       const found = matches()
       const chosen = open && found[clampSelection(open.selectedIndex, found.length)]
       if (!open || !chosen || !deps.composer) return
       // The trailing space ends the trigger, so the edit's own activity leaves the picker shut.
       deps.composer.replaceRange(open.atOffset, deps.composer.cursorOffset(), `${chosen.text} `)
-      agentThreads.setMention(null)
+      agentThreads.setSlash(null)
       deps.render()
     },
   }
@@ -467,10 +447,10 @@ function registerAgentComposerKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKey
     ],
   })
   const unregisterPicker = registerAtPickerLayer(riffKeymap, {
-    prefix: "agentThreads.composer.at",
+    prefix: "agentThreads.composer.slash",
     category: "Agent threads",
     holds: captured.holds,
-    picker: attachPicker(deps),
+    picker: commandPicker(deps),
   })
   return () => {
     captured()
@@ -480,13 +460,13 @@ function registerAgentComposerKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKey
 }
 
 /**
- * What the agent composer's textarea reports on every change: an `@` being
- * typed opens the attach picker, as the chat's does.
+ * What the agent composer's textarea reports on every change: a command
+ * being typed first opens the command picker.
  */
 export function agentComposerActivity(agentThreads: AgentThreadsState, render: () => void) {
   return (text: string, cursorOffset: number) => {
-    const trigger = agentThreads.composing() ? detectAtTrigger(text, cursorOffset, ATTACH_QUERY_CHARS) : null
-    agentThreads.setMention(trigger)
+    const trigger = agentThreads.composing() ? slashTrigger(text, cursorOffset, agentThreads.linkedSession() !== null) : null
+    agentThreads.setSlash(trigger)
     render()
   }
 }

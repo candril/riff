@@ -76,7 +76,7 @@ test("riff's agent reads opencode's result and summary, with the anchor's hunk, 
   const { answerer, sessions, appended } = setup()
   const t = thread(
     "t1",
-    [msg("you", "@opencode use a template"), msg("opencode", "Switched to a template literal."), msg("you", "is it escaped?")],
+    [msg("you", "/opencode use a template"), msg("opencode", "Switched to a template literal."), msg("you", "is it escaped?")],
     { summary: "edited 1 file" },
   )
   const done = answerer.answer(t)

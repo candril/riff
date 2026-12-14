@@ -51,25 +51,19 @@ export function agentAnchorOf(block: BlockAnchor): AgentThreadAnchor {
 }
 
 /**
- * Stores `text` as the reviewer's message, with what its `@` tokens named,
- * then hands the thread to whoever the message asks for. Null for an empty
- * message or a reply to a thread that is gone.
+ * Stores `text` as the reviewer's message, then hands the thread to
+ * whoever the message asks for. Null for an empty message or a reply to a
+ * thread that is gone.
  */
 export async function sendAgentMessage(
   deps: AgentComposeDeps,
   composing: AgentComposing,
-  text: string,
-  attachments: readonly string[] = []
+  text: string
 ): Promise<StoredAgentThread | null> {
   const body = text.trim()
   if (!body) return null
   const writer = deps.writer ?? fileWriter
-  const message: AgentMessage = {
-    author: "you",
-    at: (deps.now?.() ?? new Date()).toISOString(),
-    body,
-    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
-  }
+  const message: AgentMessage = { author: "you", at: (deps.now?.() ?? new Date()).toISOString(), body }
   const thread =
     composing.kind === "new"
       ? await writer.createThread(deps.source, { anchor: composing.anchor, message })

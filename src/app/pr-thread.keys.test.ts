@@ -176,7 +176,7 @@ test("the PR's chat history shows as its thread on the PR, once, and riff's agen
   expect(drawn.split("why the retry?")).toHaveLength(2)
 })
 
-test("through the app's dispatch, the PR's thread asks riff's agent a plain message and invites the linked opencode session with @opencode", async () => {
+test("through the app's dispatch, the PR's thread asks riff's agent a plain message and invites the linked opencode session with /opencode", async () => {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
   mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0 })
@@ -225,7 +225,7 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
   mounted.setup.mockInput.pressKey("r")
   await mounted.frame()
   expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: thread!.id })
-  await sendText("@opencode add a test for it", () => transport.sent.length === 1)
+  await sendText("/opencode add a test for it", () => transport.sent.length === 1)
   expect(transport.sent[0]!.threadId).toBe(thread!.id)
   expect(transport.sent[0]!.prompt).toEndWith("\nyou: add a test for it")
   expect(riff.asked).toHaveLength(1)

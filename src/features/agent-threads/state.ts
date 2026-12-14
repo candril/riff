@@ -58,7 +58,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [filter, setFilterText] = createSignal("")
   const [filterInput, setFilterInput] = createSignal(false)
   const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves(), toggledThreads: toggledThreads(), openOnly: openOnly(), filter: filter() })
-  // Only the mention picker's session is used, for the `@` attach picker (attach.ts); the rest go unset.
+  // Only the mention picker's session is used, for the `/` command picker (slash.ts); the rest go unset.
   const pickers = createComposerPickersState()
   let loadsStarted = 0
   let loadApplied = 0
@@ -91,7 +91,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     highlightedIndex,
     /** What the composer is writing, or null while it is closed. */
     composing,
-    /** The PR's opencode session as cardo names it, or null: `@opencode` is offered and delivered only with one. */
+    /** The PR's opencode session as cardo names it, or null: `/opencode` is offered and delivered only with one. */
     linkedSession,
     setLinkedSession,
     /** riff's answers streaming in, by thread id; "" before the first word. */
@@ -192,10 +192,10 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       const at = agentAdjacentThreadStop(threads(), highlightedIndex(), delta, view())
       if (at !== null) setHighlightedIndex(at)
     },
-    /** The `@` being typed, which the attach picker completes. */
-    mention: pickers.mention,
-    setMention: pickers.setMention,
-    moveMention: pickers.moveMention,
+    /** The leading `/` being typed, which the command picker completes. */
+    slash: pickers.mention,
+    setSlash: pickers.setMention,
+    moveSlash: pickers.moveMention,
     compose(next: AgentComposing) {
       pickers.clear()
       setComposing(next)

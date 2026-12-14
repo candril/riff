@@ -5,7 +5,7 @@ import { prStoreDir } from "./pr-store"
 
 /**
  * The session cardo last named for a PR, kept for showing offline which
- * session it was. It is never a reason to offer @opencode: only a fresh,
+ * session it was. It is never a reason to offer /opencode: only a fresh,
  * live answer from cardo is.
  */
 export interface OpencodeLink extends CardoSession {

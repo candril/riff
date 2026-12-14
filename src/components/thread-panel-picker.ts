@@ -49,7 +49,7 @@ export interface EmojiRow {
 }
 
 export function threadPanelPicker(input: {
-  attachPicker?: AtPicker | null
+  commandPicker?: AtPicker | null
   emojiPicker: EmojiPickerState | null
   mentionPicker: MentionPickerState | null
   mentionCandidates: readonly string[]
@@ -64,7 +64,7 @@ export function threadPanelPicker(input: {
     const rows = matches.map(({ name, char }) => ({ key: name, name, char }))
     return { kind: "emoji", rows, selected: clampSelection(emojiPicker.selectedIndex, matches.length) }
   }
-  if (input.attachPicker) return { kind: "mention", picker: input.attachPicker }
+  if (input.commandPicker) return { kind: "mention", picker: input.commandPicker }
   if (mentionPicker) return { kind: "mention", picker: mentionAtPicker(input, mentionPicker) }
   if (symbolPicker) return symbolAtPicker(input.symbolCandidates, symbolPicker)
   return null

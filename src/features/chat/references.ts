@@ -17,11 +17,6 @@ export interface ReferenceContext {
   position: Position | null
   // Null for a local diff, which has no pull request to describe.
   pr: PrSummary | null
-  /**
-   * Only paths attach: `@line`, `@selection`, `@file` and `@pr` are text.
-   * An agent thread (spec 121) is sent with its anchor, or the PR, already.
-   */
-  pathsOnly?: boolean
 }
 
 export const ATTACHMENT_LINES = 400
@@ -171,7 +166,6 @@ export function expandReferences(text: string, ctx: ReferenceContext): Expanded 
 
   for (const match of text.matchAll(TOKEN)) {
     const token = match[1]!.replace(TRAILING, "")
-    if (ctx.pathsOnly && (SELECTION.has(token) || token === "line" || token === "file" || token === "pr")) continue
 
     if (SELECTION.has(token)) {
       if (!position?.selection || !cursorFile) {

@@ -23,7 +23,7 @@ interface Session {
 // Paths carry dots and slashes, so the query runs to the next whitespace.
 export const ATTACH_QUERY_CHARS = /\S/
 
-/** The `@attach` list for an open session: the chat's, and the agent composer's (spec 121). */
+/** The `@attach` list for an open session. */
 export function attachPickerView(
   candidates: readonly AtCandidate[],
   open: { query: string; selectedIndex: number },

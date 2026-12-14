@@ -30,7 +30,7 @@ const SPIN = SPINNER_FRAMES[Math.floor(AGENT_NOW / 100) % SPINNER_FRAMES.length]
 const ASKED = [
   { author: "you" as const, at: "2026-12-14T11:50:00Z", body: "hi there" },
   { author: "riff" as const, at: "2026-12-14T11:51:00Z", body: "hello" },
-  { author: "you" as const, at: "2026-12-14T11:52:00Z", body: "@opencode set the status to approved" },
+  { author: "you" as const, at: "2026-12-14T11:52:00Z", body: "/opencode set the status to approved" },
 ]
 
 /** The drawn lines, and the index of the first that holds `text`. */
@@ -46,7 +46,7 @@ test("opencode's row ends the thread while it has it: queued, then working, the 
     const { lines, row } = linesOf(await frame())
     const pending = row(`${SPIN} ${state}`)
     expect(lines[pending]).toContain("opencode")
-    expect(pending).toBeGreaterThan(row("@opencode set the status"))
+    expect(pending).toBeGreaterThan(row("/opencode set the status"))
     expect(lines.filter((line) => line.includes(`${SPIN} `))).toHaveLength(1)
   }
 })
@@ -71,7 +71,7 @@ test("a failure stays on opencode's row, its reason wrapping under it", async ()
   island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "failed", summary: reason, messages: ASKED })], { width: 50 }))
   const { lines, row } = linesOf(await frame())
   expect(lines[row("✗ failed")]).toMatch(/opencode\s+✗ failed\s*$/)
-  expect(row("✗ failed")).toBeGreaterThan(row("@opencode set the status"))
+  expect(row("✗ failed")).toBeGreaterThan(row("/opencode set the status"))
   expect(row("opencode finished without")).toBe(row("✗ failed") + 1)
   expect(lines.join("\n")).toContain("so nothing was")
 })
@@ -85,7 +85,7 @@ test("the row goes when the answer is stored, which then says done", async () =>
   const { lines, row } = linesOf(await frame())
   expect(lines.join("\n")).not.toContain("working")
   expect(row("✓ done · no edits")).toBeLessThan(row("Approved the PR."))
-  expect(lines.filter((line) => line.includes("opencode") && !line.includes("@opencode"))).toHaveLength(1)
+  expect(lines.filter((line) => line.includes("opencode") && !line.includes("/opencode"))).toHaveLength(1)
 })
 
 test("a highlighted answer taller than the panel shows from its top, and scrollBy walks it to its last line and back", async () => {
@@ -164,7 +164,7 @@ test("a folded thread is one row: its anchor, the latest message, how many, and 
   ]
   island.update(agentPanelInput(threads, { width: 70 }, fold(["pr", "line", "idle"])))
   const { lines, row } = linesOf(await frame())
-  expect(lines[row("PR  @opencode set the status")]).toMatch(new RegExp(`3 msgs  ${SPIN} opencode working\\s*$`))
+  expect(lines[row("PR  /opencode set the status")]).toMatch(new RegExp(`3 msgs  ${SPIN} opencode working\\s*$`))
   expect(lines[row(":3  Because of the greeting")]).toMatch(/2 msgs {2}✓ done\s*$/)
   expect(lines[row(":7  not asked yet")]).toMatch(/1 msg\s*$/)
   // Folded, no message's text but the latest shows.
@@ -174,7 +174,7 @@ test("a folded thread is one row: its anchor, the latest message, how many, and 
   island.update(agentPanelInput(threads, { width: 70 }, fold(["line"])))
   const open = linesOf(await frame())
   expect(open.row("hi there")).toBeGreaterThan(-1)
-  expect(open.row(`${SPIN} working`)).toBeGreaterThan(open.row("@opencode set the status"))
+  expect(open.row(`${SPIN} working`)).toBeGreaterThan(open.row("/opencode set the status"))
 })
 
 test("a failed run and riff at work say so folded", async () => {
@@ -193,6 +193,6 @@ test("the resolved shelf lists its threads folded, quiet, each saying it is reso
   island.update(agentPanelInput([resolved], { width: 70 }, { openShelves: new Set([""]) }))
   const { lines, row } = linesOf(await frame())
   expect(lines[row("1 resolved")]).toBeDefined()
-  expect(lines[row("PR  @opencode")]).toMatch(/3 msgs {2}✓ resolved\s*$/)
+  expect(lines[row("PR  /opencode")]).toMatch(/3 msgs {2}✓ resolved\s*$/)
   expect(row("hi there")).toBe(-1)
 })

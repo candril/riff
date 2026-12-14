@@ -34,9 +34,10 @@ export interface AgentThreadsSnapshot {
   /** What its composer writes, null while closed; with what the textarea holds, which sizes it. */
   composing?: AgentComposing | null
   composerText?: string
-  /** Whether cardo named a session, which is what offers `@opencode`. */
+  /** Whether cardo named a session, which is what offers `/opencode`. */
   linked?: boolean
-  mention?: MentionPickerState | null
+  /** The leading `/` being typed in the composer. */
+  slash?: MentionPickerState | null
   /** riff's answers streaming in, by thread id. */
   streaming?: ReadonlyMap<string, string>
   /** The files whose shelf of resolved threads is open. */

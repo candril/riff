@@ -20,7 +20,7 @@ import type { ReplyTarget } from "../features/inline-comment-overlay/reply-targe
 import type { ComposerModel } from "./composer-model"
 import type { Comment } from "../types"
 import { agentHiddenThreadCount, agentPanelThreads, agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
-import { agentAtPicker } from "../features/agent-threads/attach"
+import { slashPicker } from "../features/agent-threads/slash"
 import { chatInputFocused } from "./diff-focus"
 import { promptOpenIn } from "./open-prompt"
 import type { Frame } from "./frame"
@@ -103,7 +103,7 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     viewportRows: threadViewportRows(panelRows, composerHeight),
     pickerRoom: pickerRoom > 0 ? pickerRoom : null,
     mentionPicker: null,
-    attachPicker: composing ? agentAtPicker(state, agentThreads.linked === true, agentThreads.mention ?? null) : null,
+    commandPicker: composing ? slashPicker(agentThreads.linked === true, agentThreads.slash ?? null) : null,
     emojiPicker: null,
     mentionCandidates: [],
     mentionSearchQuery: null,
@@ -123,8 +123,8 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
           key: composing.kind === "reply" ? `agent:reply:${composing.threadId}` : `agent:new:${anchor ? `${anchor.filename}:${anchor.startLine ?? anchor.line}-${anchor.line}:${anchor.side}` : "pr"}`,
           initialValue: "",
           mode: "compose",
-          // `@opencode` is offered only where it can be delivered.
-          placeholder: agentThreads.linked ? "Ask riff's agent, or @opencode…" : "Ask riff's agent…",
+          // `/opencode` is offered only where it can be delivered.
+          placeholder: agentThreads.linked ? "Ask riff's agent, or /opencode…" : "Ask riff's agent…",
         }
       : null,
   }

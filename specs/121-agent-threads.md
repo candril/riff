@@ -20,12 +20,13 @@ column, and line-anchored threads below it. Three actors write in them:
 - **You.**
 - **riff's chat agent**, the default. It answers what it is asked, from
   the diff and riff's read tools, as in spec 102, and it is read-only.
-- **The PR's opencode session**, only when invited with `@opencode`. It
+- **The PR's opencode session**, only for a message that starts with
+  `/opencode` (or `/oc`). It
   is the session that wrote the PR, and it holds the full code and its
   context: it fixes, changes, or explores deeper than riff's agent can.
 
 When opencode is invited, the thread shows it working and then what it
-did. It offers to push; you say "@opencode push" in the thread, or ask
+did. It offers to push; you say "/opencode push" in the thread, or ask
 in opencode, and riff loads the pushed diff.
 
 The session works the other way too. riff's skill in opencode lets the
@@ -41,10 +42,15 @@ thread, and start one on a line itself.
   has it. A fix is seen once it is pushed.
 - **An opencode session per thread.** One opencode session belongs to a
   PR; threads go to its subagents.
-- **Slash commands.** `@opencode` is the only trigger.
+- **Other commands.** `/opencode` and its alias `/oc` are the composer's
+  only commands.
+- **Attaching in the composer.** The agent composer has no `@` picker:
+  a thread is sent with its anchor, or the PR, already, and `@line`,
+  `@selection`, `@file`, `@pr` and paths are plain text there. The local
+  chat column keeps spec 102's.
 - **Agents other than opencode.** The transport is opencode's session API.
 - **Linking a session by hand.** cardo knows which session belongs to a
-  PR; without one, `@opencode` is not offered.
+  PR; without one, `/opencode` is not offered.
 - **Local reviews.** Agent threads are for PRs; a local diff has the
   comment queue of spec 049.
 
@@ -102,18 +108,16 @@ thread, and start one on a line itself.
   `PR`), the first line of its latest message, the number of messages and
   its state. Resolved threads start folded and open ones unfolded, and
   `za` flips that per thread, kept across reloads.
-- **The chat's `@` in the composer.** `@` opens spec 102's attach
-  picker, offering `@opencode` first once a session is linked and then
-  the change's paths. `@line`, `@selection`, `@file` and `@pr` are not
-  offered and stay plain text: the thread's anchor already names its
-  line or the PR.
-  A path stays in the message as typed; on send it is expanded to that
-  file's diff, and a path that names nothing keeps the message in the
-  composer with the reason, as the chat refuses a question. The expansions are stored with
-  the message (an `attachments` group in its frontmatter), so riff's
-  agent and opencode read the lines that were meant, also on a later
-  answer or invite after the diff moved on.
-- **riff's agent answers by default.** A message without `@opencode` goes
+- **`/opencode` in the composer.** A message whose first word is
+  `/opencode` or `/oc` goes to the PR's opencode session; anywhere else
+  in a message it is text. Once a session is linked, a `/` typed as the
+  message's first character opens a picker offering `/opencode` and
+  `/oc`, which Tab or Enter completes, as the comment composer's pickers
+  do. Without a session nothing is offered, and a message starting with
+  `/opencode` goes to riff's agent as typed: an unanswered thread is
+  worse than one riff's agent answers. The message is stored as typed,
+  command included.
+- **riff's agent answers by default.** A message without `/opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread, drawn as it streams in and replaced by the
   stored message once written. Each thread has a chat session of its own.
@@ -121,11 +125,11 @@ thread, and start one on a line itself.
   the human panel shelves resolved threads; Enter or `za` opens the shelf,
   and `x` on a resolved thread opens it again, unfolded. Either way the
   reader's own fold of the thread is dropped, so it takes its new default.
-- **Inviting opencode.** `@opencode` in a message sends that thread to
+- **Inviting opencode.** `/opencode` starting a message sends that thread to
   the PR's opencode session as a terse prompt: one header line,
   `riff thread <id> · owner/repo#N · <anchor>` (`path:line`,
-  `path:start-end`, or `whole PR`), the expansions of the messages' `@`
-  tokens, then `you: …` and `riff: …` lines with `@opencode` taken out.
+  `path:start-end`, or `whole PR`), then `you: …` and `riff: …` lines,
+  the leading `/opencode` or `/oc` taken out.
   The first invite carries the whole thread; a later one only what came
   after opencode's last reply in it, which the session already holds.
   The prompt gives no instructions: what to do with it is the skill's.
@@ -148,7 +152,7 @@ thread, and start one on a line itself.
   one edits the workspace at a time, and a thread waiting to edit shows
   queued.
 - **Push on request.** A finished fix ends with the offer to push, in the
-  thread and in opencode. "@opencode push" in the thread, or asking in
+  thread and in opencode. "/opencode push" in the thread, or asking in
   opencode, has the lead session push everything ready; riff then loads
   the new diff at once rather than on its next poll.
 - **riff's agent reads opencode's results.** A later message to riff's
@@ -189,7 +193,7 @@ cardo session-for <pr-url> --json
 ```
 
 The command lives in the cardo repo. No answer, or a session that is
-gone, means riff's agent alone, and `@opencode` is not offered.
+gone, means riff's agent alone, and `/opencode` is not offered.
 
 ### Talking to opencode
 
@@ -237,7 +241,7 @@ watch can miss events; a reply written from opencode appears without
 `~/.config/opencode/skills/riff-threads/SKILL.md`; the plugin copy is
 `plugins/riff/skills/riff-threads/`. It teaches the lead how to hand a
 thread to a subagent, how to read riff's prompt (its header line, the
-attachment blocks, the `you:` and `riff:` lines, and that a later prompt
+`you:` and `riff:` lines, and that a later prompt
 carries only what is new), to act on the last `you:` line, to keep what
 lands in riff's narrow panel to two or three sentences with the outcome
 first, to answer with

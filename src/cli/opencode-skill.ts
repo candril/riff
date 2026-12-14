@@ -1,8 +1,8 @@
 /**
  * The opencode skill for the lead session riff sends agent threads to
- * (spec 121). riff has no slash command in opencode: `@opencode` in a riff
- * thread is the only trigger, and this skill is how the lead knows what such
- * a message wants. It is the riff-threads skill, not riff-comments: those are
+ * (spec 121). riff has no slash command in opencode: a riff thread message
+ * that starts with `/opencode` (or `/oc`) is the only trigger, and this skill
+ * is how the lead knows what such a message wants. It is the riff-threads skill, not riff-comments: those are
  * local review notes for a Claude session, these are live threads.
  */
 
@@ -14,14 +14,16 @@ export const OPENCODE_SKILL_RELATIVE_PATH = join(".config", "opencode", "skills"
 
 export const RIFF_THREADS_SKILL = `---
 name: riff-threads
-description: Handle messages riff sends from its agent threads — prompts that carry a riff thread id, written by a reviewer with @opencode on a line of a pull request. Use whenever a message names a riff thread, asks for a fix on a PR line from riff, or asks to push from a riff thread.
+description: Handle messages riff sends from its agent threads — prompts that carry a riff thread id, written by a reviewer with /opencode on a line of a pull request. Use whenever a message names a riff thread, asks for a fix on a PR line from riff, or asks to push from a riff thread.
 ---
 
 # riff agent threads
 
-riff is a code review tool. A reviewer writes \`@opencode\` in a thread on a
-line of a pull request, and riff sends that thread to this session as a
-prompt. There is no slash command: a message from riff is the only way in.
+riff is a code review tool. A reviewer starts a message with \`/opencode\`
+(or \`/oc\`) in a thread on a line of a pull request, and riff sends that
+thread to this session as a prompt, the command taken out. \`/opencode\` is
+riff's command, not one of this session's: a message from riff is the only
+way in.
 
 ## What riff sends
 
@@ -29,10 +31,6 @@ A prompt that starts with \`riff thread <id>\` comes from riff:
 
 \`\`\`
 riff thread 3f9c2a1e · owner/repo#7 · src/greet.ts:10-12
-
-[@line: src/greet.ts:12 (new side)]
-@@ -8,6 +8,8 @@
-…
 
 you: why a template literal?
 riff: It reads better than concatenation.
@@ -43,9 +41,6 @@ you: switch the farewell too
   \`path:line\`, \`path:start-end\`, or \`whole PR\`. \`(old)\` after it means
   the base's line numbers, a removed line. Read the file at the PR's head
   for the code around it.
-- Blocks in brackets, like \`[@line: …]\`, are what the reviewer's \`@\`
-  tokens (\`@line\`, \`@selection\`, \`@file\`, \`@pr\`, a path) named when
-  the message was sent; the token stays in the message text.
 - Then who said what: \`you:\` is the reviewer, \`riff:\` is riff's own
   agent, which reads the diff and answers questions. The first prompt for
   a thread carries all of it; a later one only what was said since your
@@ -89,7 +84,7 @@ e.g. "Fixed in src/a.ts. Want me to push?". It never pushes on its own.
 ## Pushing
 
 Never push unasked. When asked to push, in this session or with
-"@opencode push" from a riff thread, push everything that is ready: every
+"/opencode push" from a riff thread, push everything that is ready: every
 finished fix, not only the one in that thread. riff reloads the PR when it
 sees the push.
 

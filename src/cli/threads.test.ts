@@ -48,7 +48,7 @@ async function seed() {
   await createThread(SOURCE, {
     id: "3f9c2a1e-0000-4000-8000-000000000001",
     anchor,
-    message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "@opencode why\nis this nested?" },
+    message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "/opencode why\nis this nested?" },
   })
   await createThread(SOURCE, {
     id: "77aa0000-0000-4000-8000-000000000002",
@@ -85,7 +85,7 @@ describe("riff threads list", () => {
       const { out, run } = cli()
       expect(await run("list")).toBe(0)
       expect(out).toEqual([
-        "3f9c2a1e  src/a.ts:12  [idle]  you: @opencode why",
+        "3f9c2a1e  src/a.ts:12  [idle]  you: /opencode why",
         "77aa0000  src/b.ts:3-5  [idle]  you: rename this",
       ])
     })
@@ -105,7 +105,7 @@ describe("riff threads list", () => {
         state: "idle",
         resolved: false,
         summary: null,
-        lastMessage: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "@opencode why\nis this nested?" },
+        lastMessage: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "/opencode why\nis this nested?" },
       })
     })
   })

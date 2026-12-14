@@ -1,7 +1,7 @@
 /**
  * The PR's opencode session (spec 121), looked up on load and on refresh,
  * never on a timer: cardo names it, a read of it through opencode's server
- * proves it is there, and only then does riff offer and deliver `@opencode`.
+ * proves it is there, and only then does riff offer and deliver `/opencode`.
  */
 
 import { sessionFor, type CardoSession } from "../../providers/opencode/cardo"
@@ -14,7 +14,7 @@ export interface OpencodeLinkDeps {
   lookup?: (prUrl: string) => Promise<CardoSession | null>
   connect?: (session: CardoSession) => Promise<OpencodeTransport | null>
   save?: (source: string, session: CardoSession) => Promise<unknown>
-  /** Gates the `@opencode` completion and route. */
+  /** Gates the `/opencode` completion and route. */
   setLinkedSession: (sessionId: string | null) => void
   /** The threads as loaded, so one sent before a restart is matched to its subagent again. */
   threads: () => readonly AgentThread[]

@@ -1,6 +1,6 @@
 /**
  * `riff threads …`: a PR's agent threads from the command line (spec 121).
- * This is the opencode side: the session @opencode sends threads to reads
+ * This is the opencode side: the session /opencode sends threads to reads
  * and answers them here, so everything it writes is authored "opencode".
  *
  *   riff threads list [--json] [--pr <pr>]
@@ -226,7 +226,7 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
   if (verb === "install-skill") {
     const path = deps.install()
     deps.out(`Installed ${path}`)
-    deps.out("opencode loads it in new sessions; @opencode in a riff thread sends the thread there.")
+    deps.out("opencode loads it in new sessions; /opencode in a riff thread sends the thread there.")
     return 0
   }
 

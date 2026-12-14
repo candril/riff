@@ -1,14 +1,15 @@
 /**
  * Handing an agent thread to the PR's opencode session (spec 121). The lead
  * session gets a terse prompt: one header line naming the thread, the PR
- * and the anchor, what the reviewer's `@` tokens named, then what was said
- * that it has not seen. What to do with it is the riff-threads skill's
+ * and the anchor, then what was said that it has not seen, the reviewer's
+ * `/opencode` taken out. What to do with it is the riff-threads skill's
  * (src/cli/opencode-skill.ts), so the prompt carries no instructions.
  */
 
 import type { OpencodeTransport } from "../../providers/opencode/transport"
 import { appendMessage, patchThread, type StoredAgentThread } from "../../storage/agent-threads"
 import type { ThreadStore } from "./riff-answer"
+import { withoutCommand } from "./route"
 import type { AgentMessage, AgentThreadAnchor } from "./types"
 
 const fileStore: ThreadStore = { appendMessage, patchThread }
@@ -20,12 +21,7 @@ export function invitePlace(anchor: AgentThreadAnchor | null): string {
   return `${anchor.filename}:${lines}${anchor.side === "LEFT" ? " (old)" : ""}`
 }
 
-const OPENCODE_TOKEN = /(^|\s)@opencode\b[.,;:!?]?/g
-
-const said = (message: AgentMessage) => {
-  const body = message.author === "you" ? message.body.replace(OPENCODE_TOKEN, "$1").replace(/[ \t]{2,}/g, " ").trim() : message.body
-  return `${message.author}: ${body}`
-}
+const said = (message: AgentMessage) => `${message.author}: ${message.author === "you" ? withoutCommand(message.body) : message.body}`
 
 /**
  * The messages the session has not seen: everything after opencode's last
@@ -39,11 +35,7 @@ export function unseenByOpencode(messages: readonly AgentMessage[]): readonly Ag
 /** What the lead session is sent for `thread`, whose last message is the reviewer's request. `source` is the PR as riff keys it. */
 export function opencodePrompt(thread: StoredAgentThread, source: string): string {
   const messages = unseenByOpencode(thread.messages)
-  const attachments = messages.flatMap((m) => m.attachments ?? [])
-  const lines = [`riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`]
-  if (attachments.length > 0) lines.push("", attachments.join("\n\n"))
-  lines.push("", ...messages.map(said))
-  return lines.join("\n")
+  return [`riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`, "", ...messages.map(said)].join("\n")
 }
 
 export interface OpencodeInviterDeps {

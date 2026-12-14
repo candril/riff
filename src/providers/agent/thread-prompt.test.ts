@@ -44,7 +44,7 @@ test("the full transcript names every author and gives opencode's summary with i
     id: "t1",
     anchor: { filename: "src/greet.ts", line: 2, side: "RIGHT" as const },
     summary: "edited 2 files",
-    messages: [you("why a template?"), riff("it reads better"), you("@opencode switch back"), opencode("Switched back, pushed.")],
+    messages: [you("why a template?"), riff("it reads better"), you("/opencode switch back"), opencode("Switched back, pushed.")],
   }
   const prompt = threadPrompt(thread, thread.messages, "full")
   expect(prompt).toContain("Agent thread t1, on src/greet.ts:2.")
@@ -71,12 +71,4 @@ test("what is new carries only those messages, and the summary only on opencode'
 test("a PR-level thread says so", () => {
   const thread = { id: "t3", anchor: null, summary: null, messages: [you("is this ready?")] }
   expect(threadPrompt(thread, thread.messages, "full")).toContain("Agent thread t3, on the PR as a whole.")
-})
-
-test("what a message's @ tokens named goes ahead of its text, in the full transcript and in what is new", () => {
-  const asked: AgentMessage = { ...you("why is @line like this?", "2026-12-14T10:02:00.000Z"), attachments: ["[@line: src/greet.ts:2 (new side)]\n@@ -1,5 +1,5 @@"] }
-  const thread = { id: "t1", anchor: null, summary: null, messages: [you("hi"), riff("hello"), asked] }
-  const expected = "--- you (the reviewer), 2026-12-14 10:02\n[@line: src/greet.ts:2 (new side)]\n@@ -1,5 +1,5 @@\n\nwhy is @line like this?"
-  expect(threadPrompt(thread, thread.messages, "full")).toContain(expected)
-  expect(threadPrompt(thread, [asked], "new")).toContain(expected)
 })

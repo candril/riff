@@ -22,7 +22,7 @@ const asked = (fields: Partial<AgentThread> = {}) =>
     messages: [
       { author: "you", at: "2026-12-14T11:50:00Z", body: "hi there" },
       { author: "riff", at: "2026-12-14T11:51:00Z", body: "hello" },
-      { author: "you", at: "2026-12-14T11:52:00Z", body: "@opencode set the status" },
+      { author: "you", at: "2026-12-14T11:52:00Z", body: "/opencode set the status" },
     ],
     ...fields,
   })
@@ -135,7 +135,7 @@ describe("a folded agent thread's row", () => {
     const row = rowOf(asked())
     expect(row.gutter.trim()).toBe("PR")
     expect(row.author).toBe("")
-    expect(row.preview).toBe("@opencode set the status")
+    expect(row.preview).toBe("/opencode set the status")
     expect(row.replies).toBe("3 msgs")
     const onLine = rowOf(agentThread("t1", { anchor: { filename: "src/greet.ts", line: 3, side: "RIGHT" } }))
     expect(onLine.gutter.trim()).toBe(":3")
@@ -156,7 +156,7 @@ describe("a folded agent thread's row", () => {
     const row = rowOf(asked({ state: "working" }))
     expect(row.replies).toBe("3 msgs")
     // Cut short for the spinner's room.
-    expect(row.preview).toStartWith("@opencode set the")
+    expect(row.preview).toStartWith("/opencode set the")
     expect(row.preview).toEndWith("…")
   })
 

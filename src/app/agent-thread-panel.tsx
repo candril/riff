@@ -43,7 +43,7 @@ function focusOf(model: ThreadPanelModel): { key: string | null; window: string 
  * never touches the comment composer's draft, and a `/` filter field of its
  * own, as each island owns its prompt's field.
  * `onActivity` hears every change to the composer's text and cursor, for
- * the `@opencode` completion.
+ * the `/opencode` completion.
  *
  * Within the window of threads the model picks, the stack scrolls by rows:
  * an agent's answer is often taller than the panel, and the window, whole

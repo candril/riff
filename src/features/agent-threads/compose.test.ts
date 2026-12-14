@@ -57,18 +57,18 @@ describe("sendAgentMessage", () => {
       message: { author: "you", at: "2026-12-14T09:00:00.000Z", body: "why?" },
     })
     const { calls, dispatch } = recording()
-    await sendAgentMessage(deps(dispatch, "ses_1"), { kind: "reply", threadId: "t1" }, "@opencode fix it")
+    await sendAgentMessage(deps(dispatch, "ses_1"), { kind: "reply", threadId: "t1" }, "/opencode fix it")
     expect(calls.map((c) => c.to)).toEqual(["opencode"])
-    const bodies = ["why?", "@opencode fix it"]
+    const bodies = ["why?", "/opencode fix it"]
     expect(calls[0]!.thread.messages.map((m) => m.body)).toEqual(bodies)
     expect(calls[0]!.stored[0]!.messages.map((m) => m.body)).toEqual(bodies)
   })
 
-  test("@opencode with no linked session goes to riff's agent, and is still stored", async () => {
+  test("/opencode with no linked session goes to riff's agent, and is still stored", async () => {
     const { calls, dispatch } = recording()
-    await sendAgentMessage(deps(dispatch), { kind: "new", anchor }, "@opencode fix it")
+    await sendAgentMessage(deps(dispatch), { kind: "new", anchor }, "/opencode fix it")
     expect(calls.map((c) => c.to)).toEqual(["riff"])
-    expect(calls[0]!.stored[0]!.messages[0]!.body).toBe("@opencode fix it")
+    expect(calls[0]!.stored[0]!.messages[0]!.body).toBe("/opencode fix it")
   })
 
   test("a thread on the PR as a whole is stored without an anchor and loads back", async () => {
@@ -94,7 +94,7 @@ describe("sendAgentMessage", () => {
   })
 
   test("a failure is said until the next message: a reply to riff clears it, on disk and in the list", async () => {
-    await files.createThread(SOURCE, { id: "t1", anchor, message: { author: "you", at: "2026-12-14T09:00:00.000Z", body: "@opencode fix it" } })
+    await files.createThread(SOURCE, { id: "t1", anchor, message: { author: "you", at: "2026-12-14T09:00:00.000Z", body: "/opencode fix it" } })
     await files.patchThread(SOURCE, "t1", { state: "failed", summary: "no session" })
     const { calls, dispatch } = recording()
     const d = deps(dispatch)

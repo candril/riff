@@ -100,7 +100,7 @@ export interface FramePassContext {
   codePeek: Pick<CodePeekState, "id" | "close">
   chatColumn: Pick<ChatColumnState, "open" | "expanded">
   /** The PR's agent threads and their panel (spec 121); absent outside a PR. */
-  agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "mention" | "streaming" | "openShelves" | "toggledThreads" | "openOnly" | "filter" | "filterInput">
+  agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "slash" | "streaming" | "openShelves" | "toggledThreads" | "openOnly" | "filter" | "filterInput">
   /** The agent panel's textarea, read while its composer is open. */
   agentComposer?: Pick<ComposerHandle, "value">
   /** The keymap's command `keys` (command-keys.ts); the keys are built after the pass. */
@@ -174,7 +174,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
           composing: ctx.agentThreads.composing(),
           composerText: ctx.agentThreads.composing() && ctx.agentComposer && !ctx.renderer.isDestroyed ? ctx.agentComposer.value() : "",
           linked: ctx.agentThreads.linkedSession() !== null,
-          mention: ctx.agentThreads.mention(),
+          slash: ctx.agentThreads.slash(),
           streaming: ctx.agentThreads.streaming(),
           openShelves: ctx.agentThreads.openShelves(),
           toggledThreads: ctx.agentThreads.toggledThreads(),

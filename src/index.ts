@@ -119,7 +119,7 @@ const HELP_TEXT = `
     riff threads new <file:line|pr> <text>  Start a thread as opencode
                                             Each takes --pr <url|owner/repo#N>; else the checkout's PR
     riff threads install-skill              Install the opencode skill (~/.config/opencode/skills/riff-threads)
-                                            that tells the session @opencode sends threads to how to handle them
+                                            that tells the session /opencode sends threads to how to handle them
 
 \x1b[1mUSAGE\x1b[0m
     riff usage [--json]                     How often each action ran, on its key and from Ctrl+p,

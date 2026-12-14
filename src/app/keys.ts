@@ -40,7 +40,6 @@ import { registerGChordKeys } from "./g-chord-keys"
 import { gChordKeyDeps } from "./g-chord-key-deps"
 import { agentThreadsKey, registerAgentThreadsKeys, type AgentThreadsKeyDeps } from "../features/agent-threads/keys"
 import { blockAnchor } from "../features/comments/block-anchor"
-import { agentThreadReferences } from "./review-chat"
 import { chatKeyOpensPrThread } from "../features/agent-threads/pr-thread"
 import type { AgentThreadsState } from "../features/agent-threads/state"
 import * as viewFilter from "./view-filter"
@@ -223,7 +222,6 @@ function agentThreadsKeyDeps(ctx: AppKeyContext, agentThreads: AgentThreadsState
     composer: ctx.agentComposer,
     dispatch: ctx.agentDispatch,
     toast: ctx.toast,
-    attach: agentThreadReferences(ctx.getState),
     scroll: ctx.agentPanelScroll,
     goTo: (stop) => syncDiffCursorTo(ctx, stop),
     cursorLine: () => blockAnchor(ctx.getLineMapping(), ctx.getCommentScope())?.anchor ?? null,

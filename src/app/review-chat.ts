@@ -146,15 +146,6 @@ export function reviewReferences(getState: () => AppState) {
   }
 }
 
-/**
- * A message's `@path` tokens alone, read against the review as it stands when it is sent. An agent
- * thread (spec 121) carries its own anchor, so neither the threads at the cursor nor the cursor's
- * own `@line`, `@selection`, `@file` or `@pr` come along.
- */
-export function agentThreadReferences(getState: () => AppState) {
-  return (text: string): Expanded => expandReferences(text, { files: getState().files, position: null, pr: null, pathsOnly: true })
-}
-
 export interface DiffCursorDeps {
   getState: () => AppState
   getVimState: () => VimCursorState

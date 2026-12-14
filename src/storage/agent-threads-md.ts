@@ -198,10 +198,6 @@ export function serializeMessage(message: AgentMessage): string {
     ["author", message.author],
     ["at", message.at],
   ])
-  // Numbered keys in a group: the frontmatter is one level deep and has no lists.
-  if (message.attachments?.length) {
-    meta.set("attachments", new Map(message.attachments.map((text, i) => [String(i + 1), text])))
-  }
   return serializeFrontmatter(meta, message.body)
 }
 
@@ -211,6 +207,5 @@ export function parseMessage(content: string): AgentMessage | null {
   const author = str(parsed.meta, "author") as AgentAuthor | undefined
   const at = str(parsed.meta, "at")
   if (!author || !AUTHORS.includes(author) || !at || Number.isNaN(Date.parse(at))) return null
-  const attachments = group(parsed.meta, "attachments")
-  return { author, at, body: parsed.body, ...(attachments?.size ? { attachments: [...attachments.values()] } : {}) }
+  return { author, at, body: parsed.body }
 }

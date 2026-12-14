@@ -46,7 +46,7 @@ export function parseSessionFor(text: string): CardoSession | null {
 /**
  * Asks cardo which opencode session works on the PR. Anything short of a
  * clean answer in time (no cardo installed, an error, a hang, garbage) is
- * null: riff then simply does not offer @opencode.
+ * null: riff then simply does not offer /opencode.
  */
 export async function sessionFor(
   prUrl: string,

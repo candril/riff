@@ -23,7 +23,7 @@ const thread = (extra: Partial<StoredAgentThread> = {}): StoredAgentThread => ({
   messages: [
     msg("you", "why a template literal?", 0),
     msg("riff", "It reads better than concatenation.", 1),
-    msg("you", "@opencode switch the farewell too", 2),
+    msg("you", "/opencode switch the farewell too", 2),
   ],
   ...extra,
 })
@@ -37,7 +37,7 @@ function memoryStore() {
   return { store, log }
 }
 
-test("a first invite sends one header line, then the whole thread as who said what, @opencode left out", () => {
+test("a first invite sends one header line, then the whole thread as who said what, the command left out", () => {
   expect(opencodePrompt(thread(), SOURCE)).toBe(
     [
       "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2",
@@ -55,7 +55,7 @@ test("a follow-up invite sends only what came after opencode's last reply, which
       ...thread().messages,
       msg("opencode", "Switched both. Want me to push?", 5),
       msg("riff", "The farewell test still expects the old text.", 6),
-      msg("you", "fix that test, @opencode.", 7),
+      msg("you", "/oc fix that test.", 7),
     ],
   })
   expect(opencodePrompt(followUp, SOURCE)).toBe(
@@ -63,25 +63,7 @@ test("a follow-up invite sends only what came after opencode's last reply, which
       "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2",
       "",
       "riff: The farewell test still expects the old text.",
-      "you: fix that test,",
-    ].join("\n")
-  )
-})
-
-test("what the reviewer's @ tokens named comes after the header, ahead of the messages", () => {
-  const attached = thread({
-    anchor: null,
-    messages: [{ ...msg("you", "@opencode why is @line like this?", 0), attachments: ["[@line: src/greet.ts:2 (new side)]\n@@ -1,5 +1,5 @@\n>+  return `Hello ${name}`"] }],
-  })
-  expect(opencodePrompt(attached, SOURCE)).toBe(
-    [
-      "riff thread 3f9c2a1e · owner/repo#1 · whole PR",
-      "",
-      "[@line: src/greet.ts:2 (new side)]",
-      "@@ -1,5 +1,5 @@",
-      ">+  return `Hello ${name}`",
-      "",
-      "you: why is @line like this?",
+      "you: fix that test.",
     ].join("\n")
   )
 })
