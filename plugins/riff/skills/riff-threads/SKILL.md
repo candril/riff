@@ -27,6 +27,9 @@ you: switch the farewell too
   `path:line`, `path:start-end`, or `whole PR`. `(old)` after it means
   the base's line numbers, a removed line. Read the file at the PR's head
   for the code around it.
+- A session riff started for the PR gets the PR's url on the line under
+  the header of its first prompt. It runs in a jj workspace at the PR's
+  head, made for it beside the reader's clone.
 - Then who said what: `you:` is the reviewer, `riff:` is riff's own
   agent, which reads the diff and answers questions. The first prompt for
   a thread carries all of it; a later one only what was said since your

@@ -76,7 +76,12 @@ export function riffArgv(url?: string): string[] {
  * a background pane, so the caller's window is named when it is known.
  */
 export function tmuxNewWindowArgs(cwd: string, window: string | null, url?: string): string[] {
-  return ["new-window", "-b", ...(window ? ["-t", window] : []), "-c", cwd, ...riffArgv(url)]
+  return tmuxWindowLeftArgs(cwd, window, riffArgv(url))
+}
+
+/** `argv` in a new tmux window just left of `window`, or of the session's active window when it is not known. */
+export function tmuxWindowLeftArgs(cwd: string, window: string | null, argv: string[]): string[] {
+  return ["new-window", "-b", ...(window ? ["-t", window] : []), "-c", cwd, ...argv]
 }
 
 /** 0 shown (handed over, started in tmux, or printed), 1 bad arguments or tmux failed, 2 the running riff refused the link. */
@@ -213,7 +218,7 @@ export function githubRepo(remoteUrl: string): string | null {
   return match ? `${match[1]}/${match[2]}` : null
 }
 
-async function runCommand(argv: string[], cwd: string): Promise<ExecResult> {
+export async function runCommand(argv: string[], cwd: string): Promise<ExecResult> {
   try {
     const proc = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" })
     const [code, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()])
@@ -238,7 +243,7 @@ async function startWindow(target: string | undefined, deps: OpenDeps): Promise<
   return 0
 }
 
-async function runTmux(args: string[]): Promise<string | null> {
+export async function runTmux(args: string[]): Promise<string | null> {
   try {
     const proc = Bun.spawn(["tmux", ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" })
     const exitCode = await proc.exited
@@ -250,7 +255,7 @@ async function runTmux(args: string[]): Promise<string | null> {
   }
 }
 
-async function tmuxCallerWindow(): Promise<string | null> {
+export async function tmuxCallerWindow(): Promise<string | null> {
   const pane = process.env.TMUX_PANE
   if (!pane) return null
   try {
@@ -267,6 +272,6 @@ async function tmuxCallerWindow(): Promise<string | null> {
   }
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./:=-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
 }

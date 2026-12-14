@@ -1255,6 +1255,28 @@ export async function createApp(options: AppOptions = {}) {
       prInfo: () => state.prInfo,
       settle: settlePrInfo,
     }),
+    start: {
+      pr: () => {
+        const pr = state.prInfo
+        if (!pr || state.appMode !== "pr") return null
+        const fork = pr.headRepoOwner && pr.headRepoOwner.toLowerCase() !== pr.owner.toLowerCase() ? `${pr.headRepoOwner}/${pr.headRepoName ?? pr.repo}` : null
+        return { owner: pr.owner, repo: pr.repo, number: pr.number, url: pr.url, title: pr.title, headRef: pr.headRef, fork }
+      },
+      confirm: (title, message, details) =>
+        new Promise<boolean>((resolve) => {
+          const answer = (yes: boolean) => {
+            confirm.close()
+            render()
+            resolve(yes)
+          }
+          confirm.show({ title, message, details, onConfirm: () => answer(true), onCancel: () => answer(false) })
+          render()
+        }),
+      toast: (message, type) => {
+        toast.show(message, type)
+        render()
+      },
+    },
   })
   renderer.on("destroy", () => agentDispatch.close())
   // On load; a switch to another review links again from followAgentThreads' reset.

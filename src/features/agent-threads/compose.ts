@@ -20,6 +20,12 @@ import type { ReactionContent } from "../../types"
 export interface AgentThreadDispatch {
   toRiff(thread: StoredAgentThread): void | Promise<void>
   toOpencode(thread: StoredAgentThread): void | Promise<void>
+  /**
+   * `/opencode` with no session linked: riff offers to start one at the
+   * PR's head and hands it the thread; on a no, riff's agent answers.
+   * Without it the message goes to riff's agent as typed.
+   */
+  startOpencode?(thread: StoredAgentThread): void | Promise<void>
   /** The reviewer reacted with `content` to opencode's message at `index`; only while a session is linked. */
   reactToOpencode?(thread: StoredAgentThread, index: number, content: ReactionContent): void | Promise<void>
 }
@@ -72,11 +78,13 @@ export async function sendAgentMessage(
       ? await writer.createThread(deps.source, { anchor: composing.anchor, message })
       : await reply(writer, deps.source, composing.threadId, message)
   if (!thread) return null
-  const route = routeMessage(body, deps.agentThreads.linkedSession() !== null)
-  // A failure is said until the next message; an invite sets the state anew itself.
+  const route = routeMessage(body, deps.agentThreads.linkedSession() !== null, deps.dispatch.startOpencode !== undefined)
+  // A failure is said until the next message; an invite sets the state anew itself, a start only once it hands over.
   const settled = thread.state === "failed" && route.to !== "opencode" ? await clearFailure(writer, deps.source, thread) : thread
   deps.agentThreads.upsert(settled)
-  await (route.to === "opencode" ? deps.dispatch.toOpencode(settled) : deps.dispatch.toRiff(settled))
+  if (route.to === "opencode") await deps.dispatch.toOpencode(settled)
+  else if (route.to === "start-opencode") await deps.dispatch.startOpencode!(settled)
+  else await deps.dispatch.toRiff(settled)
   return settled
 }
 

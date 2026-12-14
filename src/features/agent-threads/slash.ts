@@ -1,8 +1,8 @@
 /**
  * The agent composer's `/` (spec 121): typed as a message's first
- * character it offers `/opencode` and its alias `/oc`, and only while a
- * session is linked to deliver them to. There is nothing else to offer, so
- * without a session a `/` is plain text.
+ * character it offers `/opencode` and its alias `/oc`. With a session
+ * linked they ask it; without one they offer to start one, which riff
+ * asks about before it does anything.
  */
 
 import { atRowSpans, clampSelection, filterAtMatches, keyOf, type AtPicker, type AtPickerRow } from "../../components/at-picker"
@@ -14,15 +14,17 @@ interface SlashCommand extends AtPickerRow {
   keys: string[]
 }
 
-const COMMANDS: SlashCommand[] = OPENCODE_COMMANDS.map((text) => ({
-  text,
-  keys: [text.slice(1)],
-  detail: text === "/oc" ? "alias of /opencode" : "ask the PR's opencode session",
-}))
+function commands(linked: boolean): SlashCommand[] {
+  return OPENCODE_COMMANDS.map((text) => ({
+    text,
+    keys: [text.slice(1)],
+    detail: text === "/oc" ? "alias of /opencode" : linked ? "ask the PR's opencode session" : "start session",
+  }))
+}
 
-/** The commands a typed `/<query>` matches; none without a linked session. */
+/** The commands a typed `/<query>` matches; `linked` only changes what they say they do. */
 export function slashMatches(query: string, linked: boolean): SlashCommand[] {
-  return linked ? filterAtMatches(COMMANDS, query, (command) => command.keys).map(({ item }) => item) : []
+  return filterAtMatches(commands(linked), query, (command) => command.keys).map(({ item }) => item)
 }
 
 /**
@@ -38,8 +40,8 @@ export function slashTrigger(text: string, cursorOffset: number, linked: boolean
 
 /** The list the composer draws while a command is typed, or null while none is. */
 export function slashPicker(linked: boolean, session: MentionPickerState | null): AtPicker | null {
-  if (!session || !linked) return null
-  const found = filterAtMatches(COMMANDS, session.query, (command) => command.keys)
+  if (!session) return null
+  const found = filterAtMatches(commands(linked), session.query, (command) => command.keys)
   if (found.length === 0) return null
   return {
     kind: "rows",

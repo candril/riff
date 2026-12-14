@@ -39,20 +39,24 @@ afterAll(async () => {
 })
 
 /** A PR with the agent panel open and focused, every sent message recorded with who it went to. */
-async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[]; pr?: boolean } = {}) {
+async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[]; pr?: boolean; startable?: boolean } = {}) {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
   mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0, ...(options.pr ? { prInfo: prInfo("Greets.", { number: 7 }) } : {}) })
   mounted.agentThreads.set(options.threads ?? [])
   if (options.linked) mounted.agentThreads.setLinkedSession(options.linked)
-  const sent: Array<{ to: "riff" | "opencode"; thread: StoredAgentThread }> = []
+  const sent: Array<{ to: "riff" | "opencode" | "start"; thread: StoredAgentThread }> = []
   let delivered: () => void = () => {}
   const next = () => new Promise<void>((resolve) => (delivered = resolve))
-  const record = (to: "riff" | "opencode") => (thread: StoredAgentThread) => {
+  const record = (to: "riff" | "opencode" | "start") => (thread: StoredAgentThread) => {
     sent.push({ to, thread })
     delivered()
   }
-  const dispatch: AgentThreadDispatch = { toRiff: record("riff"), toOpencode: record("opencode") }
+  const dispatch: AgentThreadDispatch = {
+    toRiff: record("riff"),
+    toOpencode: record("opencode"),
+    ...(options.startable ? { startOpencode: record("start") } : {}),
+  }
   const keys = keysOn(mounted, {
     getCommentScope: mounted.ctx.split.commentScope,
     agentDispatch: dispatch,
@@ -247,14 +251,23 @@ test("/oc is the alias: typed out, the message goes to the session", async () =>
   expect(panel.sent.map((s) => s.to)).toEqual(["opencode"])
 })
 
-test("without a linked session / offers nothing, and /opencode goes to riff's agent as typed", async () => {
-  const panel = await agentPanel()
+test("without a linked session / offers /opencode to start a session, and the message goes to the start", async () => {
+  const panel = await agentPanel({ startable: true })
   panel.press("n")
   await panel.mounted.setup.mockInput.typeText("/")
   const drawn = await panel.mounted.frame()
-  expect(panel.mounted.agentThreads.slash()).toBeNull()
-  expect(drawn).not.toContain("/command")
+  expect(panel.mounted.agentThreads.slash()).not.toBeNull()
+  expect(drawn).toContain("/command")
+  expect(drawn).toContain("start session")
   await sendText(panel, "opencode fix it")
+  expect(panel.sent.map((s) => s.to)).toEqual(["start"])
+  expect(panel.sent[0]!.thread.messages[0]!.body).toBe("/opencode fix it")
+})
+
+test("with no session and nothing to start one, /opencode goes to riff's agent as typed", async () => {
+  const panel = await agentPanel()
+  panel.press("n")
+  await sendText(panel, "/opencode fix it")
   expect(panel.sent.map((s) => s.to)).toEqual(["riff"])
   expect(panel.sent[0]!.thread.messages[0]!.body).toBe("/opencode fix it")
 })

@@ -35,10 +35,15 @@ export function unseenByOpencode(messages: readonly AgentMessage[]): readonly Ag
 
 const header = (thread: StoredAgentThread, source: string) => `riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`
 
-/** What the lead session is sent for `thread`, whose last message is the reviewer's request. `source` is the PR as riff keys it. */
-export function opencodePrompt(thread: StoredAgentThread, source: string): string {
+/**
+ * What the lead session is sent for `thread`, whose last message is the
+ * reviewer's request. `source` is the PR as riff keys it. `prUrl` goes
+ * under the header in the first prompt of a session riff started: cardo
+ * links a session to the PR its conversation names by url.
+ */
+export function opencodePrompt(thread: StoredAgentThread, source: string, prUrl?: string): string {
   const messages = unseenByOpencode(thread.messages)
-  return [header(thread, source), "", ...messages.map(said)].join("\n")
+  return [header(thread, source), ...(prUrl ? [prUrl] : []), "", ...messages.map(said)].join("\n")
 }
 
 const QUOTED_LENGTH = 80
@@ -108,7 +113,7 @@ export function createOpencodeInviter(deps: OpencodeInviterDeps) {
 
   return {
     /** The thread's unseen messages to the session; false without one, and the caller answers otherwise. */
-    invite: (thread: StoredAgentThread): Promise<boolean> => hand(thread, opencodePrompt(thread, deps.source)),
+    invite: (thread: StoredAgentThread, prUrl?: string): Promise<boolean> => hand(thread, opencodePrompt(thread, deps.source, prUrl)),
     /** The reviewer's reaction to the message at `index`, to the same session, the same way. */
     react: (thread: StoredAgentThread, index: number, content: ReactionContent): Promise<boolean> =>
       hand(thread, reactionPrompt(thread, deps.source, index, content)),

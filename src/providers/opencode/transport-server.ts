@@ -71,6 +71,38 @@ export async function connectLinkedSession(
   return connectOpencode({ lead: link.sessionID, service, fetch: options.fetch })
 }
 
+export interface CreateSessionOptions {
+  readService?: () => OpencodeService | null
+  fetch?: Fetch
+}
+
+/**
+ * A new top-level session in `directory` on the server service.json names,
+ * the one cardo watches and riff links to. Rejects with the reason when
+ * there is no server or it refuses.
+ */
+export async function createSession(
+  directory: string,
+  title: string,
+  options: CreateSessionOptions = {}
+): Promise<CardoSession> {
+  const service = (options.readService ?? readService)()
+  if (!service) throw new Error("no opencode service running (no service.json)")
+  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
+  const base = service.url.replace(/\/$/, "")
+  const response = await doFetch(`${base}/api/session`, {
+    method: "POST",
+    headers: { authorization: basicAuth(service), "content-type": "application/json" },
+    body: JSON.stringify({ title, location: { directory } }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`opencode POST /api/session: ${response.status} ${await response.text()}`)
+  const created = (await response.json()) as { data?: { id?: string } }
+  const sessionID = created.data?.id
+  if (!sessionID) throw new Error("opencode created no session")
+  return { sessionID, directory, service: service.url }
+}
+
 export interface ServerTransportOptions {
   lead: string
   service: OpencodeService

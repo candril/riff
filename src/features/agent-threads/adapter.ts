@@ -110,9 +110,9 @@ export function agentThreadsAsComments(
     return [
       ...stored,
       ...(answering !== undefined ? [comment(streamingId(thread.id), { author: "riff", at: after(1), body: answering.trim() }, true)] : []),
-      // Why it failed is the row's text, which wraps as a message does.
+      // Why it failed, or how far a session riff starts for it got, is the row's text, which wraps as a message does.
       ...(opencodePending(thread)
-        ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: thread.state === "failed" ? (thread.summary ?? "") : "" }, true)]
+        ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: thread.state === "failed" || thread.state === "queued" ? (thread.summary ?? "") : "" }, true)]
         : []),
     ]
   })

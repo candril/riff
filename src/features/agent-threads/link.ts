@@ -28,7 +28,8 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
   const lookup = deps.lookup ?? ((prUrl: string) => sessionFor(prUrl))
   const connect = deps.connect ?? ((session: CardoSession) => connectLinkedSession(session))
   const save = deps.save ?? saveOpencodeLink
-  let current: { sessionID: string; transport: OpencodeTransport; stop: () => void } | null = null
+  // `started`: riff started it for `source`, so cardo may not name it yet.
+  let current: { sessionID: string; source: string; transport: OpencodeTransport; stop: () => void; started: boolean } | null = null
   // A later lookup wins over an earlier one still out, as after a switch to another PR.
   let generation = 0
 
@@ -38,6 +39,15 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
     current = null
   }
 
+  function take(source: string, session: CardoSession, transport: OpencodeTransport, started: boolean) {
+    current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport), started }
+    void save(source, session).catch(() => {})
+    deps.setLinkedSession(session.sessionID)
+    for (const thread of deps.threads()) {
+      if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id)
+    }
+  }
+
   return {
     transport: () => current?.transport ?? null,
     /** Looks the session up for the PR at `prUrl`, or unlinks for no PR. */
@@ -45,6 +55,12 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
       const asked = ++generation
       const session = prUrl ? await lookup(prUrl).catch(() => null) : null
       if (asked !== generation) return
+      // cardo links a session once its scan has read it; until then the one riff started stands while it lives.
+      if (!session && prUrl && current?.started && current.source === source) {
+        const live = await current.transport.exists(current.sessionID).catch(() => false)
+        if (asked !== generation) return
+        if (live) return
+      }
       if (current && session && current.sessionID === session.sessionID) {
         // The same session: the open stream stays, and a gone session shows as a failed send.
         void save(source, session).catch(() => {})
@@ -60,12 +76,23 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
         deps.setLinkedSession(null)
         return
       }
-      current = { sessionID: session.sessionID, transport, stop: deps.follow(transport) }
-      void save(source, session).catch(() => {})
-      deps.setLinkedSession(session.sessionID)
-      for (const thread of deps.threads()) {
-        if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id)
+      take(source, session, transport, false)
+    },
+    /**
+     * The session riff just started for the PR, linked at once rather than
+     * at cardo's next scan. False when it cannot be reached.
+     */
+    async adopt(source: string, session: CardoSession): Promise<boolean> {
+      const asked = ++generation
+      const transport = await connect(session).catch(() => null)
+      if (asked !== generation) {
+        transport?.close()
+        return false
       }
+      if (!transport) return false
+      drop()
+      take(source, session, transport, true)
+      return true
     },
     close() {
       generation++

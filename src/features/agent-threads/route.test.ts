@@ -31,6 +31,18 @@ describe("routeMessage", () => {
   ] as const)("%j with a session linked: %p → %s", (text, linked, to) => {
     expect(routeMessage(text, linked)).toEqual({ to })
   })
+
+  test.each([
+    ["/opencode fix this", "start-opencode"],
+    ["fix this /oc", "start-opencode"],
+    ["why is this a Map?", "riff"],
+  ] as const)("%j with no session but one riff can start → %s", (text, to) => {
+    expect(routeMessage(text, false, true)).toEqual({ to })
+  })
+
+  test("a linked session wins over starting one", () => {
+    expect(routeMessage("/oc fix", true, true)).toEqual({ to: "opencode" })
+  })
 })
 
 describe("withoutCommand", () => {

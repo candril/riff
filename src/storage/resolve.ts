@@ -137,6 +137,24 @@ async function autoDetectRepoInBasePath(repo: string, basePath: string): Promise
   return null
 }
 
+/**
+ * The reader's own clone of owner/repo, found as storage finds it: the
+ * `storage.repos` mapping, the checkout riff runs in when it is that repo,
+ * then a folder of the repo's name under `storage.basePath` whose remote
+ * names it. A guess under `basePath` is good enough here, since the caller
+ * asked the reader before looking.
+ */
+export async function findLocalClone(owner: string, repo: string): Promise<string | null> {
+  const mapped = await findLocalRepoFromConfig(owner, repo)
+  if (mapped) return mapped
+  if (await isCurrentRepo(`gh:${owner}/${repo}#0`)) {
+    const root = await findRepoRoot()
+    if (root) return root
+  }
+  const basePath = loadConfig().storage.basePath
+  return basePath ? autoDetectRepoInBasePath(repo, basePath) : null
+}
+
 interface RepoResolution {
   path: string
   source: "config" | "workspace" | "configMapping" | "basePath" | "cwd" | "repoRoot" | "global"

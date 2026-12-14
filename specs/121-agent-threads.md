@@ -24,6 +24,8 @@ column, and line-anchored threads below it. Three actors write in them:
   with `/opencode` (or `/oc`) as a word of its own. It
   is the session that wrote the PR, and it holds the full code and its
   context: it fixes, changes, or explores deeper than riff's agent can.
+  A PR with no session gets one: riff offers to start it in a jj
+  workspace at the PR's head.
 
 When opencode is invited, the thread shows it working and then what it
 did. It offers to push; you say "/opencode push" in the thread, or ask
@@ -49,8 +51,11 @@ thread, and start one on a line itself.
   `@selection`, `@file`, `@pr` and paths are plain text there. The local
   chat column keeps spec 102's.
 - **Agents other than opencode.** The transport is opencode's session API.
-- **Linking a session by hand.** cardo knows which session belongs to a
-  PR; without one, `/opencode` is not offered.
+- **Linking an existing session by hand.** cardo knows which session
+  belongs to a PR; without one, `/opencode` offers to start one rather
+  than to pick one.
+- **Forks.** A session is only started for a PR whose branch is on
+  origin.
 - **Local reviews.** Agent threads are for PRs; a local diff has the
   comment queue of spec 049.
 
@@ -108,15 +113,31 @@ thread, and start one on a line itself.
   `PR`), the first line of its latest message, the number of messages and
   its state. Resolved threads start folded and open ones unfolded, and
   `za` flips that per thread, kept across reloads.
-- **`/opencode` in the composer.** A message whose first word is
+- **`/opencode` in the composer.** A message whose first or last word is
   `/opencode` or `/oc` goes to the PR's opencode session; anywhere else
-  in a message it is text. Once a session is linked, a `/` typed as the
-  message's first character opens a picker offering `/opencode` and
-  `/oc`, which Tab or Enter completes, as the comment composer's pickers
-  do. Without a session nothing is offered, and a message starting with
-  `/opencode` goes to riff's agent as typed: an unanswered thread is
-  worse than one riff's agent answers. The message is stored as typed,
-  command included.
+  in a message it is text. A `/` typed as the message's first character
+  opens a picker offering `/opencode` and `/oc`, which Tab or Enter
+  completes, as the comment composer's pickers do; without a linked
+  session `/opencode` is marked "start session". The message is stored
+  as typed, command included.
+- **Starting a session.** `/opencode` on a PR no session is linked to
+  asks once, in the confirmation dialog: "Start an opencode session for
+  #N?". On `y` riff finds the reader's clone of the PR's repo as storage
+  does (`storage.repos`, the checkout riff runs in, `storage.basePath`),
+  runs `jj git fetch` there, and adds a jj workspace at the head branch
+  on origin as `<clone>/../agents/<repo>-pr-<N>`, from the default
+  workspace's root, or reuses that directory when it is there. It starts
+  a session in the workspace on the opencode service cardo watches
+  (`service.json`), links it to the PR at once, and hands it the thread
+  as any invite, with the PR's url under the header of the first prompt
+  so cardo links it too. A relink that cardo has no answer for yet keeps
+  the session riff started while it lives. The session opens with
+  `opencode --session <id> <dir>` in a tmux window just left of riff's;
+  outside tmux a toast says that command. Each step shows on opencode's
+  pending row in the thread (`starting a session: fetching in …`), held
+  in memory only; a step that fails fails the thread with its reason. On
+  `n`, riff's agent answers the message as typed. With no clone found a
+  toast says so, and riff's agent answers. A fork's PR fails the start.
 - **riff's agent answers by default.** A message without `/opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread, drawn as it streams in and replaced by the
@@ -214,7 +235,8 @@ cardo session-for <pr-url> --json
 ```
 
 The command lives in the cardo repo. No answer, or a session that is
-gone, means riff's agent alone, and `/opencode` is not offered.
+gone, means no session is linked, and `/opencode` offers to start one
+(`src/features/agent-threads/start-session.ts`).
 
 ### Talking to opencode
 

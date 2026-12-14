@@ -1,11 +1,12 @@
 /**
  * Who answers a message written in an agent thread (spec 121). riff's
  * agent does, unless the message starts or ends with `/opencode` (or
- * `/oc`) and riff knows the PR's session. "/opencode push" is a message
- * like any other: the session decides what it asks for.
+ * `/oc`): then the PR's session does, or, while none is linked, one riff
+ * offers to start. "/opencode push" is a message like any other: the
+ * session decides what it asks for.
  */
 
-export type AgentRoute = { to: "riff" } | { to: "opencode" }
+export type AgentRoute = { to: "riff" } | { to: "opencode" } | { to: "start-opencode" }
 
 /** The names the composer offers after a leading `/`, the full one first. */
 export const OPENCODE_COMMANDS = ["/opencode", "/oc"] as const
@@ -28,10 +29,13 @@ export function withoutCommand(text: string): string {
 }
 
 /**
- * `linked` is whether a session is linked to the PR. Without one the
- * command goes to riff's agent as typed: it cannot be delivered, and an
- * unanswered thread is worse than one riff's agent answers.
+ * `linked` is whether a session is linked to the PR, `startable` whether
+ * riff can offer to start one. With neither the command goes to riff's
+ * agent as typed: it cannot be delivered, and an unanswered thread is
+ * worse than one riff's agent answers.
  */
-export function routeMessage(text: string, linked: boolean): AgentRoute {
-  return linked && invitesOpencode(text) ? { to: "opencode" } : { to: "riff" }
+export function routeMessage(text: string, linked: boolean, startable = false): AgentRoute {
+  if (!invitesOpencode(text)) return { to: "riff" }
+  if (linked) return { to: "opencode" }
+  return startable ? { to: "start-opencode" } : { to: "riff" }
 }
