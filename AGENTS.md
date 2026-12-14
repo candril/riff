@@ -434,10 +434,10 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Toggle File Panel | Ctrl+b | Show/hide file tree |
 | Expand File Panel | Ctrl+e | Toggle file panel full width |
 | Toggle Agent Threads | — | The PR's agent threads in the thread panel's place (spec 121), from the palette |
-| Agent Thread on the PR | Ctrl+r | On a PR, the agent panel on its thread about the PR, the composer ready (spec 121); the chat column's key, which in a local review still opens the chat (spec 102). In the panel it opens the composer on that thread; q/Esc close the panel |
-| Agent Thread on a Line | c | In the diff while the agent panel is open: a new agent thread on the cursor's line or the selection |
-| Agent Panel | n / r / x | In the agent panel: a new thread on the PR / reply to the highlighted thread / resolve it, or reopen a resolved one; Enter opens the resolved shelf, j/k walk, q/Esc close |
-| Agent Composer @ | @ | In the agent composer: the chat's attach picker (`@line`, `@selection`, `@file`, `@pr`, paths), `@opencode` among them once a session is linked; expanded from the cursor on send and stored with the message |
+| Agent Panel | Ctrl+r | On a PR, opens the agent panel focused on the thread at the diff cursor, and closes it from inside, as Ctrl+t does the human panel (spec 121); the chat column's key, which in a local review still opens the chat (spec 102) |
+| Agent Thread on a Line | A | In the diff: a new agent thread on the cursor's line or the selection, the agent panel opening for it |
+| Agent Panel keys | n / r / x | In the agent panel: a new thread on the PR / reply to the highlighted thread / resolve it, or reopen a resolved one. The rest are the human panel's: j/k (the diff's cursor along), J/K/Ctrl+n, gg/G, Ctrl+d/u, za, Enter, H, Ctrl+e, o, Y, gx/gX, g?, q/Esc, Ctrl+h |
+| Agent Composer @ | @ | In the agent composer: the chat's attach picker with `@opencode` first once a session is linked, then the change's paths; a path is expanded to its diff on send and stored with the message |
 | Help | g? | Show keyboard shortcuts |
 | Clear Local Comments | — | Delete every local (unpublished) comment for this review |
 | Quit | q | Exit riff |

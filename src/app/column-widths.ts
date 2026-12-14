@@ -83,14 +83,15 @@ export function columnWidths(screenWidth: number, open: OpenColumns): ColumnWidt
 
 /**
  * The thread column: the human panel, or the agent panel in its place
- * (spec 121), which has no wide layout of its own.
+ * (spec 121). Ctrl-e widens the column, whichever panel holds it, so the
+ * width is one setting for both.
  */
 export function threadColumn(
   overlay: Pick<AppState["inlineCommentOverlay"], "open" | "expanded">,
   agentThreadsOpen: boolean | undefined
 ): { open: boolean; expanded: boolean } {
   if (overlay.open) return overlay
-  return { open: agentThreadsOpen === true, expanded: false }
+  return { open: agentThreadsOpen === true, expanded: overlay.expanded }
 }
 
 /** columnWidths for the columns `state` has open. */

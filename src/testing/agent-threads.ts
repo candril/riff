@@ -47,7 +47,7 @@ export function agentPanelInput(
     symbolCandidates: [],
     mentionCandidates: [],
     mentionSearchQuery: null,
-    expandedThreadIds: new Set(),
+    expandedThreadIds: view.toggledThreads ?? new Set(),
     openShelves: view.openShelves ?? new Set(),
     unseenIds: new Set(),
     filter: "",

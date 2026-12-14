@@ -26,6 +26,15 @@ export function agentMessageId(threadId: string, index: number): string {
 export interface AgentPanelView {
   streaming?: ReadonlyMap<string, string>
   openShelves?: ReadonlySet<string>
+  /** The threads flipped away from their default fold (state.ts). */
+  toggledThreads?: ReadonlySet<string>
+  /** H: resolved threads left out of the panel. */
+  openOnly?: boolean
+}
+
+/** The threads the panel draws: under H the open ones alone. */
+export function agentPanelThreads(threads: readonly AgentThread[], view: AgentPanelView = {}): readonly AgentThread[] {
+  return view.openOnly ? threads.filter((thread) => !thread.resolved) : threads
 }
 
 /** The id of the row riff's answer streams into, until the stored message takes its place. */
@@ -33,6 +42,11 @@ export const streamingId = (threadId: string) => `${threadId}#streaming`
 
 /** The id of the row opencode's answer is awaited in, until the stored message takes its place. */
 export const opencodePendingId = (threadId: string) => `${threadId}#opencode`
+
+/** Whether a comment is a row an agent is still answering in, which is no message of the thread's. */
+export function isPendingRow(id: string): boolean {
+  return id.endsWith("#streaming") || id.endsWith("#opencode")
+}
 
 /**
  * Agent threads as the comments the thread panel's model and the diff's
@@ -114,11 +128,16 @@ export function agentThreadStatuses(
 }
 
 function stopsOf(threads: readonly AgentThread[], view: AgentPanelView): Comment[] {
-  const folds = { toggledThreadIds: new Set<string>(), openShelves: view.openShelves ?? new Set<string>() }
-  return panelStops(panelItems(agentThreadsAsComments(threads, view.streaming), folds))
+  const folds = { toggledThreadIds: view.toggledThreads ?? new Set<string>(), openShelves: view.openShelves ?? new Set<string>() }
+  return panelStops(panelItems(agentThreadsAsComments(agentPanelThreads(threads, view), view.streaming), folds))
 }
 
-/** How many rows j and k walk: the panel's stops, every thread at its default fold. */
+/** The rows j and k walk, in order, as the panel draws them. */
+export function agentPanelStops(threads: readonly AgentThread[], view: AgentPanelView = {}): Comment[] {
+  return stopsOf(threads, view)
+}
+
+/** How many rows j and k walk: the panel's stops, each thread folded as `view` says. */
 export function agentThreadStops(threads: readonly AgentThread[], view: AgentPanelView = {}): number {
   return stopsOf(threads, view).length
 }
@@ -134,6 +153,11 @@ export function agentThreadStopOf(threads: readonly AgentThread[], id: string, v
   return at < 0 ? null : at
 }
 
+/** The row under the panel's highlight: a message, a pending row or a shelf's row. */
+export function agentStopAt(threads: readonly AgentThread[], index: number, view: AgentPanelView = {}): Comment | null {
+  return stopsOf(threads, view)[index] ?? null
+}
+
 /** The thread under the panel's highlight; null on a shelf's row or past the end. */
 export function agentThreadAtStop(threads: readonly AgentThread[], index: number, view: AgentPanelView = {}): AgentThread | null {
   const stop = stopsOf(threads, view)[index]
@@ -146,4 +170,33 @@ export function agentThreadAtStop(threads: readonly AgentThread[], index: number
 export function agentShelfAtStop(threads: readonly AgentThread[], index: number, view: AgentPanelView = {}): string | null {
   const stop = stopsOf(threads, view)[index]
   return stop?.shelf ? stop.filename : null
+}
+
+/** The stop the next (1) or the previous (-1) thread or shelf starts at, from `index`; null past either end. */
+export function agentAdjacentThreadStop(threads: readonly AgentThread[], index: number, delta: 1 | -1, view: AgentPanelView = {}): number | null {
+  const stops = stopsOf(threads, view)
+  const groupOf = (stop: Comment) => (stop.shelf ? stop.id : (stop.inReplyTo ?? stop.id))
+  const current = stops[index]
+  if (!current) return null
+  const here = groupOf(current)
+  if (delta === 1) {
+    const next = stops.findIndex((stop, i) => i > index && groupOf(stop) !== here)
+    return next < 0 ? null : next
+  }
+  // Back to where the thread before this one starts: past this thread's own first row, then to the first of the one before.
+  const start = stops.findIndex((stop) => groupOf(stop) === here)
+  if (start <= 0) return null
+  const before = groupOf(stops[start - 1]!)
+  return stops.findIndex((stop) => groupOf(stop) === before)
+}
+
+/** The thread whose anchor holds a line, which a range holds from its first line to its last; the latest of several. */
+export function agentThreadOnLine(threads: readonly AgentThread[], at: { filename: string; line: number; side: "LEFT" | "RIGHT" }): AgentThread | null {
+  return (
+    threads.findLast((thread) => {
+      const anchor = thread.anchor
+      if (!anchor || anchor.filename !== at.filename || anchor.side !== at.side) return false
+      return (anchor.startLine ?? anchor.line) <= at.line && at.line <= anchor.line
+    }) ?? null
+  )
 }

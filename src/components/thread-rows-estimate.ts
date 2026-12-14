@@ -9,7 +9,7 @@ export const VIEWPORT_PADDING_X = 2
 /** The cells every row leads with: the caret on the highlighted one, a flash label, or nothing. */
 export const CARET_WIDTH = 2
 /** The columns between a thread's line and what its comments say. */
-const GUTTER_GAP = 2
+export const GUTTER_GAP = 2
 
 /** The composer's box pads its surface by a row above and below, and a column on either side (`ThreadPanelView.tsx`). */
 export const COMPOSER_PADDING_Y = 1

@@ -1,5 +1,5 @@
 import type { CommentScope } from "../../diff-rows/comment-scope"
-import type { AppState } from "../../state"
+import { closeInlineCommentOverlay, type AppState } from "../../state"
 import { exitVisualMode, isVisualMode } from "../../vim-diff/cursor-state"
 import type { DiffLineMapping } from "../../vim-diff/line-mapping"
 import type { VimCursorState } from "../../vim-diff/types"
@@ -15,23 +15,28 @@ export interface StartFromDiffDeps {
   getLineMapping: () => DiffLineMapping
   getCommentScope: () => CommentScope
   render: () => void
-  agentThreads: Pick<AgentThreadsState, "open" | "compose">
+  agentThreads: Pick<AgentThreadsState, "show" | "compose">
 }
 
 /**
- * `c` in the diff while the agent panel is open: a new agent thread on the
- * cursor's line or the selection, anchored as the comment composer anchors
- * a comment. False where the agent panel is not open or there is no line,
- * so `c` does what it does without it.
+ * `A` in the diff, beside `c` and `C` that start a comment: a new agent
+ * thread on the cursor's line or the selection, anchored as the comment
+ * composer anchors a comment, in the agent panel, which opens for it in
+ * the human panel's place. False off a PR or off a line, where `A` does
+ * nothing.
  */
 export function startAgentThreadFromDiff(deps: StartFromDiffDeps): boolean {
-  if (!deps.agentThreads.open() || deps.getState().appMode !== "pr") return false
+  if (deps.getState().appMode !== "pr") return false
   const block = blockAnchor(deps.getLineMapping(), deps.getCommentScope())
   if (!block) return false
   const vimState = deps.getVimState()
   if (isVisualMode(vimState)) deps.setVimState(exitVisualMode(vimState))
+  deps.setState((s) => {
+    const closed = s.inlineCommentOverlay.open ? closeInlineCommentOverlay(s) : s
+    return { ...closed, focusedPanel: "agent-threads" }
+  })
+  deps.agentThreads.show()
   deps.agentThreads.compose({ kind: "new", anchor: agentAnchorOf(block) })
-  deps.setState((s) => ({ ...s, focusedPanel: "agent-threads" }))
   deps.render()
   return true
 }

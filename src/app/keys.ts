@@ -18,7 +18,7 @@ import { registerPrInfoPanelKeys } from "../features/pr-info-panel/keys"
 import { registerFeedKeys } from "../features/feed/keys"
 import { composerKeyDeps } from "./composer-key-deps"
 import { openQuestionInEditor } from "./chat-editor"
-import { threadPanelKeyDeps } from "./thread-panel-key-deps"
+import { syncDiffCursorTo, threadPanelKeyDeps } from "./thread-panel-key-deps"
 import { prInfoPanelKeyDeps } from "./pr-info-panel-key-deps"
 import { feedKeyDeps } from "./feed-key-deps"
 import { blameKeysContext } from "./blame-key-deps"
@@ -38,16 +38,22 @@ import { zChordDeps } from "./z-chord-key-deps"
 import { Z_SEQUENCES } from "./z-chord-commands"
 import { registerGChordKeys } from "./g-chord-keys"
 import { gChordKeyDeps } from "./g-chord-key-deps"
-import { registerAgentThreadsKeys } from "../features/agent-threads/keys"
-import { tokenReferences } from "./review-chat"
-import { chatKeyOpensPrThread, openPrThread } from "../features/agent-threads/pr-thread"
+import { agentThreadsKey, registerAgentThreadsKeys, type AgentThreadsKeyDeps } from "../features/agent-threads/keys"
+import { blockAnchor } from "../features/comments/block-anchor"
+import { agentThreadReferences } from "./review-chat"
+import { chatKeyOpensPrThread } from "../features/agent-threads/pr-thread"
 import type { AgentThreadsState } from "../features/agent-threads/state"
 import { G_SEQUENCES } from "./g-chord-commands"
 import { expireSequenceOpeners } from "./sequence-expiry"
 import { registerMarkChordKeys } from "./mark-chord-keys"
 import { markChordKeyDeps } from "./mark-chord-key-deps"
 import { createBlameKeys } from "../features/blame/keys"
-import { createLinksPicker } from "./links-picker"
+import { createLinksPicker, type LinksPicker } from "./links-picker"
+import { columnWidthsOf } from "./column-widths"
+import { diffPaneHeight } from "./diff-layout"
+import { threadTextWidth, threadViewportRows } from "../components/thread-rows-estimate"
+import { copyToClipboard } from "../utils/clipboard"
+import * as externalTools from "../features/external-tools"
 import { createOpenLink } from "./open-link"
 import type { AppKeyContext } from "./key-context"
 import { registerDiffKeys } from "../features/diff-view/keys"
@@ -127,17 +133,7 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
   registerPrInfoPanelKeys(riffKeymap, prInfoPanelKeyDeps(ctx, links))
   registerThreadPanelKeys(riffKeymap, threadPanelKeyDeps(ctx, links))
   if (ctx.agentThreads) {
-    registerAgentThreadsKeys(riffKeymap, {
-      getState: ctx.getState,
-      setState: ctx.setState,
-      render: ctx.render,
-      agentThreads: ctx.agentThreads,
-      composer: ctx.agentComposer,
-      dispatch: ctx.agentDispatch,
-      toast: ctx.toast,
-      attach: (text) => tokenReferences(ctx.getState)(text, ctx.chat.state.position()),
-      scroll: ctx.agentPanelScroll,
-    })
+    registerAgentThreadsKeys(riffKeymap, agentThreadsKeyDeps(ctx, ctx.agentThreads, links))
   }
   registerComposerKeys(riffKeymap, composerKeyDeps(ctx))
   registerChatKeys(riffKeymap, {
@@ -204,10 +200,44 @@ export function registerModalKeys(
   registerFlashKeys(riffKeymap, deps)
 }
 
+function agentThreadsKeyDeps(ctx: AppKeyContext, agentThreads: AgentThreadsState, links?: LinksPicker): AgentThreadsKeyDeps {
+  return {
+    getState: ctx.getState,
+    setState: ctx.setState,
+    render: ctx.render,
+    agentThreads,
+    composer: ctx.agentComposer,
+    dispatch: ctx.agentDispatch,
+    toast: ctx.toast,
+    attach: agentThreadReferences(ctx.getState),
+    scroll: ctx.agentPanelScroll,
+    goTo: (stop) => syncDiffCursorTo(ctx, stop),
+    cursorLine: () => blockAnchor(ctx.getLineMapping(), ctx.getCommentScope())?.anchor ?? null,
+    geometry: () => {
+      const state = ctx.getState()
+      const width = columnWidthsOf({ ...state, chatOpen: ctx.chat.column.open(), chatExpanded: ctx.chat.column.expanded(), agentThreadsOpen: true }, ctx.renderer.width).threads
+      return { textWidth: threadTextWidth(width), viewportRows: threadViewportRows(diffPaneHeight(ctx.renderer.height), null) }
+    },
+    copyText: (text) => {
+      // As the human panel's Y: the toast waits for the clipboard, so it never says copied over an empty one.
+      void copyToClipboard(text).then((copied) => {
+        if (copied.ok) ctx.toast.show("Message copied", "success")
+        else ctx.toast.show(`Copy failed: ${copied.error}`, "error")
+        ctx.render()
+      })
+    },
+    openInEditor: (filename, line) => void externalTools.handleOpenFileAtLine(ctx.externalToolsContext, filename, line),
+    toggleHelp: () => {
+      ctx.help.toggle()
+      ctx.render()
+    },
+    ...(links ? { openLinks: (messages, action) => links.openLinksPicker(messages, links.linksTitle(action), action) } : {}),
+  }
+}
+
 function prThreadKey(ctx: AppKeyContext, agentThreads: AgentThreadsState) {
   return {
     takesChatKey: () => chatKeyOpensPrThread(ctx.getState()),
-    open: () =>
-      openPrThread({ getState: ctx.getState, setState: ctx.setState, render: ctx.render, agentThreads, composer: ctx.agentComposer }),
+    open: () => agentThreadsKey(agentThreadsKeyDeps(ctx, agentThreads)),
   }
 }

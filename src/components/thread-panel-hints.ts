@@ -44,7 +44,12 @@ export function threadPanelHints(
   const hints = hintsFor(input, highlighted)
   // Unfocused, the two hints are all the panel's keys there are.
   if (!input.focused) return hints
-  return fitHints(hints, input.width - 2 * (PANEL_PADDING_X + HINT_ROW_PADDING_X))
+  return fitPanelHints(hints, input.width)
+}
+
+/** `hints` in the hint row of a thread panel `width` columns wide. */
+export function fitPanelHints(hints: readonly Hint[], width: number): Hint[] {
+  return fitHints(hints, width - 2 * (PANEL_PADDING_X + HINT_ROW_PADDING_X))
 }
 
 function hintsFor(

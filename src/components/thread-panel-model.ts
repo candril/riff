@@ -7,15 +7,15 @@ import { extractCommentImages, type CommentImage } from "../utils/comment-images
 import { suggestionsInFileLanguage } from "../utils/suggestion-fence"
 import type { AtPicker } from "./at-picker"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
-import { threadPanelHints, type Hint } from "./thread-panel-hints"
+import { fitPanelHints, threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
-import { CARET_WIDTH, lineLabel, onNoLine, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
+import { CARET_WIDTH, GUTTER_GAP, lineLabel, onNoLine, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
 import { authorColour, isViewer } from "./author-colour"
 import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
-import type { AgentThreadStatus } from "../features/agent-threads/adapter"
+import { isPendingRow, type AgentThreadStatus } from "../features/agent-threads/adapter"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -158,7 +158,7 @@ export interface ThreadRowModel {
   /** `+2` for the replies the fold hides; null without any. */
   replies: string | null
   unseen: boolean
-  /** An agent thread's subagent state, after who started it; null on every other row. */
+  /** A folded agent thread's state, at the right edge after how many messages it holds; null on every other row. */
   status: Segment[] | null
 }
 
@@ -460,16 +460,21 @@ function threadModel(
   }
   const highlighted = replying || root.id === highlightedId
   const flashLabel = input.flashLabels.get(root.id)
-  const author = authorName(root, input.viewer)
-  const replies = thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
+  const agent = input.agent !== undefined
+  // Folded, an agent thread says where it got to rather than how it started: its latest message, and how many there are.
+  const messages = agent ? thread.comments.filter((comment) => !isPendingRow(comment.id)) : thread.comments
+  const shown = agent ? (messages[messages.length - 1] ?? root) : root
+  const author = agent ? "" : authorName(root, input.viewer)
+  const replies = agent ? `${messages.length} msg${messages.length === 1 ? "" : "s"}` : thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
-  // Folded, the thread's one row says where its agent is, which the last row that says so does.
-  const status = thread.comments.map((comment) => agentStatusOf(comment, input)).findLast((s) => s !== null) ?? null
-  const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...statusChip(status, input.now)] : null
-  // The row's cells around the preview: the caret, the gutter, who and the subagent's state, and at the right edge how many and the unseen mark.
+  const status = agent ? foldedAgentStatus(thread, input) : null
+  const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...status] : null
+  // With no author between them, the gap before the preview is the one past the gutter's label.
+  const rowGutter = agent ? (onNoLine(root) ? "PR" : lineLabel(root)).padEnd(Math.max(0, lead.gutter - GUTTER_GAP)) : gutter
+  // The row's cells around the preview: the caret, the gutter and who, and at the right edge how many, the agent's state and the unseen mark.
   const taken =
     CARET_WIDTH +
-    lead.gutter +
+    Bun.stringWidth(rowGutter) +
     Bun.stringWidth(author) +
     (statusSegments ? Bun.stringWidth(textOf(statusSegments)) : 0) +
     2 +
@@ -486,16 +491,33 @@ function threadModel(
       highlighted,
       dim,
       muted: thread.resolved,
-      gutter,
+      gutter: rowGutter,
       author,
       authorFg: authorColour(root.author, input.viewer),
-      preview: fitText(previewOf(root), lead.textWidth - taken),
+      preview: fitText(previewOf(shown), lead.textWidth - taken),
       replies,
       unseen,
       status: statusSegments,
     },
     comments: [],
   }
+}
+
+/**
+ * Where a folded agent thread's agent is, at the row's right edge: the
+ * spinner and who has it while one is on it, `✓ done` or `✗ failed` once a
+ * run ended, `✓ resolved` on the shelf; nothing while none has answered.
+ */
+function foldedAgentStatus(thread: Thread, input: ThreadPanelInput & { now: number }): Segment[] | null {
+  if (thread.resolved) return [{ text: "✓ resolved", fg: theme.overlay0 }]
+  const pending = thread.comments.filter((comment) => isPendingRow(comment.id)).findLast((comment) => agentStatusOf(comment, input) !== null)
+  const state = pending ? agentStatusOf(pending, input)!.state : null
+  if (state === "failed") return [{ text: `${STATUS_SIGN.failed} failed`, fg: STATUS_FG.failed }]
+  if (pending && state && state !== "idle" && state !== "done") {
+    return [{ text: `${spinnerFrame(input.now)} ${pending.author} ${state}`, fg: STATUS_FG[state] }]
+  }
+  const answered = thread.comments.some((comment) => !isPendingRow(comment.id) && (comment.author === "riff" || comment.author === "opencode"))
+  return answered ? [{ text: `${STATUS_SIGN.done} done`, fg: DONE_FG }] : null
 }
 
 function agentStatusOf(comment: Comment, input: ThreadPanelInput): AgentThreadStatus | null {
@@ -534,12 +556,20 @@ export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
 }
 
-/** The agent panel's keys for the row under the highlight: a shelf opens and closes, a resolved thread opens again. */
+/** The agent panel's keys, in the human panel's order and words (thread-panel-hints.ts), fitted to the panel's width. */
 function agentPanelHints(input: ThreadPanelInput, highlighted: Comment | undefined): Hint[] {
-  if (!input.focused) return [["Ctrl-l", "focus"]]
-  if (highlighted?.shelf) return [["j/k", "nav"], ["⏎", input.openShelves.has(highlighted.filename) ? "close" : "open"], ["n", "new"], ["q", "close"]]
+  if (!input.focused) return [["Ctrl-l", "focus"], ["Ctrl-r", "close"]]
+  if (highlighted?.shelf) return fitPanelHints([["n", "new"], ["j/k", "nav"], ["za", input.openShelves.has(highlighted.filename) ? "close" : "open"], ["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"]], input.width)
   const resolved = highlighted?.isThreadResolved === true
-  return [["j/k", "nav"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"], ["n", "new"], ["Ctrl-h", "diff"], ["q", "close"]]
+  // `n` starts a thread on the PR: a thread on a line is started from the diff.
+  const hints: Hint[] = [["n", "new"]]
+  if (highlighted) {
+    hints.push(["j/k", "nav"], ["za", "fold"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"])
+    // A thread on the PR is on no file.
+    if (highlighted.filename !== "") hints.push(["o", "open"])
+  }
+  hints.push(["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"])
+  return fitPanelHints(hints, input.width)
 }
 
 /** Who wrote a comment, as the panel says it: the login bare, and `you` for one written here. */

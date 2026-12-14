@@ -106,7 +106,21 @@ function wireKeys(
     codePeek: mounted.codePeek,
     jumpList: mounted.jumpList,
     getLineMapping: render.getLineMapping,
+    // Ctrl-r opens the agent panel on the thread at the cursor's line, as Ctrl-t opens the human one.
+    getCommentScope: render.split.commentScope,
     ensureCursorVisible: () => {},
+    // What a thread panel's j/k reach to bring the diff's cursor along (syncDiffCursorTo).
+    fileNavContext: {
+      getState: render.getState,
+      setState: render.setState,
+      fileFolds: mounted.fileFolds,
+      getVimState: () => vimState,
+      setVimState,
+      getLineMapping: render.getLineMapping,
+      createLineMapping: render.getLineMapping,
+      ensureCursorVisible: () => {},
+      render: mounted.render,
+    } as unknown as AppKeyContext["fileNavContext"],
     vimHandler: new VimMotionHandler({
       getMapping: render.getLineMapping,
       getState: () => vimState,

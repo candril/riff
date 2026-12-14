@@ -1,7 +1,7 @@
 # Agent Threads
 
 **Status**: Done — the agent panel opens from the palette's Toggle Agent Threads; one edit at a time is the lead's to keep, by the skill
-**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3)
+**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3); the human panel's filter (`/`, Ctrl-f) in the agent panel
 
 ## Description
 
@@ -55,35 +55,57 @@ thread, and start one on a line itself.
 - **Agent threads on lines.** A thread is anchored like a comment, on a
   line or a range, and lives in its own thread panel. The human panel
   lists only human threads, the agent panel only agent threads; the diff
-  marks each kind apart. With the agent panel open, `c` in the diff starts
-  one on the cursor's line or the selection; in the panel `n` starts one
-  on the PR and `r` replies to the highlighted thread.
+  marks each kind apart. `A` in the diff, beside `c` and `C` that start a
+  comment, starts one on the cursor's line or the selection, opening the
+  agent panel in the human panel's place.
 - **A thread for the whole PR.** The first thread in the agent panel has
   no anchor and stands where the chat column was. The chat column's key
-  (Ctrl-r) opens the agent panel on it, ready to write, from the panel
-  too, where q and Esc close it; before there is one, what is written
-  starts it. A PR's chat history (`chat.json` in the
+  (Ctrl-r) opens and closes the agent panel as Ctrl-t does the human one:
+  from anywhere it opens the panel focused, on the thread at the diff
+  cursor if there is one (its shelf opened and the thread unfolded), and
+  from inside the panel it closes it. In the panel `n` starts a thread on
+  the PR and `r` replies to the highlighted one. A PR's chat history
+  (`chat.json` in the
   PR's store) becomes this thread on the first load, its session resumed
   by riff's agent, and the file is renamed `chat.migrated.json` so it is
   taken once. A local review has no agent threads and keeps the chat
   column.
+- **The human panel's keys.** The agent panel answers the human panel's
+  keys the same way: `j`/`k` (and Ctrl-j/k, the arrows) walk the rows and
+  bring the diff's cursor to the highlighted thread's line, `J`/`K`,
+  Shift-↓/↑ and Ctrl-n the threads and shelves, `gg`/`G` the ends,
+  Ctrl-d/Ctrl-u half a page of drawn rows, `za` folds or unfolds a thread
+  and opens or closes a shelf, Enter goes to the thread's line with focus
+  (on a shelf it opens or closes it; on the PR's thread it does nothing),
+  `H` shows open threads only, Ctrl-e widens the thread column (one
+  setting for both panels), `o` opens the thread's file in `$EDITOR` at
+  its line, `Y` copies the highlighted message's text, `gx`/`gX` open or
+  copy a link in the thread's messages, `g?` shows the keymap, `q` and Esc
+  close the panel and Ctrl-h or Backspace go back to the diff. Neither
+  panel follows the diff's cursor as it moves: the direction is panel to
+  diff. A folded thread's one row shows its anchor (`:3`, `:2-4` or
+  `PR`), the first line of its latest message, the number of messages and
+  its state. Resolved threads start folded and open ones unfolded, and
+  `za` flips that per thread, kept across reloads.
 - **The chat's `@` in the composer.** `@` opens spec 102's attach
-  picker: `@line`, `@selection`, `@file`, `@pr` (with the PR loaded) and
-  the change's paths, with `@opencode` first once a session is linked.
-  The tokens stay in the message as typed; on send each is expanded from
-  the diff cursor, the selection or the file under it at that moment, and
-  a token with nothing to name keeps the message in the composer with the
-  reason, as the chat refuses a question. The expansions are stored with
+  picker, offering `@opencode` first once a session is linked and then
+  the change's paths. `@line`, `@selection`, `@file` and `@pr` are not
+  offered and stay plain text: the thread's anchor already names its
+  line or the PR.
+  A path stays in the message as typed; on send it is expanded to that
+  file's diff, and a path that names nothing keeps the message in the
+  composer with the reason, as the chat refuses a question. The expansions are stored with
   the message (an `attachments` group in its frontmatter), so riff's
   agent and opencode read the lines that were meant, also on a later
-  answer or invite after the cursor moved on.
+  answer or invite after the diff moved on.
 - **riff's agent answers by default.** A message without `@opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread, drawn as it streams in and replaced by the
   stored message once written. Each thread has a chat session of its own.
-- **Resolving.** `x` resolves an agent thread onto its shelf, as the human
-  panel shelves resolved threads; Enter opens the shelf, and `x` on a
-  resolved thread opens it again.
+- **Resolving.** `x` resolves an agent thread onto its shelf, folded, as
+  the human panel shelves resolved threads; Enter or `za` opens the shelf,
+  and `x` on a resolved thread opens it again, unfolded. Either way the
+  reader's own fold of the thread is dropped, so it takes its new default.
 - **Inviting opencode.** `@opencode` in a message sends that thread to
   the PR's opencode session as a terse prompt: one header line,
   `riff thread <id> · owner/repo#N · <anchor>` (`path:line`,

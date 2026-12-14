@@ -147,3 +147,52 @@ test("null hides the panel, and with no threads it says so", async () => {
   island.update(null)
   expect(island.host.visible).toBe(false)
 })
+
+test("a folded thread is one row: its anchor, the latest message, how many, and where its agent is at the right edge", async () => {
+  const { island, frame } = await panel()
+  const fold = (ids: string[]) => ({ toggledThreads: new Set(ids) })
+  const threads = [
+    agentThread("pr", { anchor: null, state: "working", messages: ASKED }),
+    agentThread("line", {
+      anchor: at(3),
+      messages: [
+        { author: "you", at: "2026-12-14T11:40:00Z", body: "why here?" },
+        { author: "riff", at: "2026-12-14T11:41:00Z", body: "Because of the greeting" },
+      ],
+    }),
+    agentThread("idle", { anchor: at(7), messages: [{ author: "you", at: "2026-12-14T11:42:00Z", body: "not asked yet" }] }),
+  ]
+  island.update(agentPanelInput(threads, { width: 70 }, fold(["pr", "line", "idle"])))
+  const { lines, row } = linesOf(await frame())
+  expect(lines[row("PR  @opencode set the status")]).toMatch(new RegExp(`3 msgs  ${SPIN} opencode working\\s*$`))
+  expect(lines[row(":3  Because of the greeting")]).toMatch(/2 msgs {2}✓ done\s*$/)
+  expect(lines[row(":7  not asked yet")]).toMatch(/1 msg\s*$/)
+  // Folded, no message's text but the latest shows.
+  expect(row("hi there")).toBe(-1)
+  expect(row("why here?")).toBe(-1)
+
+  island.update(agentPanelInput(threads, { width: 70 }, fold(["line"])))
+  const open = linesOf(await frame())
+  expect(open.row("hi there")).toBeGreaterThan(-1)
+  expect(open.row(`${SPIN} working`)).toBeGreaterThan(open.row("@opencode set the status"))
+})
+
+test("a failed run and riff at work say so folded", async () => {
+  const { island, frame } = await panel()
+  const failed = agentThread("pr", { anchor: null, state: "failed", summary: "no session", messages: ASKED })
+  island.update(agentPanelInput([failed], { width: 70 }, { toggledThreads: new Set(["pr"]) }))
+  expect(linesOf(await frame()).lines.find((line) => line.includes("3 msgs"))).toMatch(/✗ failed\s*$/)
+  const asking = agentThread("pr", { anchor: null, messages: ASKED.slice(0, 1) })
+  island.update(agentPanelInput([asking], { width: 70 }, { toggledThreads: new Set(["pr"]), streaming: new Map([["pr", ""]]) }))
+  expect(linesOf(await frame()).lines.find((line) => line.includes("1 msg"))).toMatch(new RegExp(`${SPIN} riff thinking\\s*$`))
+})
+
+test("the resolved shelf lists its threads folded, quiet, each saying it is resolved", async () => {
+  const { island, frame } = await panel()
+  const resolved = agentThread("pr", { anchor: null, resolved: true, messages: ASKED })
+  island.update(agentPanelInput([resolved], { width: 70 }, { openShelves: new Set([""]) }))
+  const { lines, row } = linesOf(await frame())
+  expect(lines[row("1 resolved")]).toBeDefined()
+  expect(lines[row("PR  @opencode")]).toMatch(/3 msgs {2}✓ resolved\s*$/)
+  expect(row("hi there")).toBe(-1)
+})

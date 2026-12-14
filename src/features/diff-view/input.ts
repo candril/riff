@@ -48,6 +48,8 @@ export interface DiffViewInputContext {
    *  existing thread on the cursor's anchor; `compose` only requires
    *  the line to be commentable. Returns true when the overlay opened. */
   handleOpenInlineOverlay: (mode: "view" | "compose") => boolean
+  /** `A`: a new agent thread on the cursor's line or the selection (spec 121); false where none can start. */
+  handleStartAgentThread?: () => boolean
   /** Open the panel in view mode with no specific anchor — used when the
    *  cursor is off a commentable line so the user still sees the file's
    *  existing threads. */
@@ -98,6 +100,12 @@ export function handleInput(
     if (!ctx.handleOpenInlineOverlay("compose")) {
       ctx.handleAddComment()
     }
+    return true
+  }
+
+  if ((key.name === "A" || (key.name === "a" && key.shift)) && !key.ctrl) {
+    key.preventDefault()
+    ctx.handleStartAgentThread?.()
     return true
   }
 

@@ -10,7 +10,7 @@
 
 import { createSignal } from "solid-js"
 import { createComposerPickersState } from "../inline-comment-overlay/composer-pickers-state"
-import { agentThreadStops, type AgentPanelView } from "./adapter"
+import { agentAdjacentThreadStop, agentPanelStops, agentStopAt, agentThreadStopOf, agentThreadStops, type AgentPanelView } from "./adapter"
 import type { AgentThread, AgentThreadAnchor } from "./types"
 
 /** What the panel's composer writes: a new thread on a line, a range or the PR (a null anchor), or a reply. */
@@ -31,7 +31,9 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [linkedSession, setLinkedSession] = createSignal<string | null>(null)
   const [streaming, setStreamingMap] = createSignal<ReadonlyMap<string, string>>(new Map())
   const [openShelves, setOpenShelves] = createSignal<ReadonlySet<string>>(new Set())
-  const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves() })
+  const [toggledThreads, setToggledThreads] = createSignal<ReadonlySet<string>>(new Set())
+  const [openOnly, setOpenOnly] = createSignal(false)
+  const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves(), toggledThreads: toggledThreads(), openOnly: openOnly() })
   // Only the mention picker's session is used, for the `@` attach picker (attach.ts); the rest go unset.
   const pickers = createComposerPickersState()
   let loadsStarted = 0
@@ -39,6 +41,14 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
 
   const clampHighlight = (list: readonly AgentThread[]) =>
     setHighlightedIndex((at) => Math.max(0, Math.min(at, agentThreadStops(list, view()) - 1)))
+  const setToggled = (threadId: string, on: boolean) =>
+    setToggledThreads((current) => {
+      if (current.has(threadId) === on) return current
+      const next = new Set(current)
+      if (on) next.add(threadId)
+      else next.delete(threadId)
+      return next
+    })
 
   return {
     threads,
@@ -53,6 +63,21 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     streaming,
     /** The files whose shelf of resolved threads is open, "" for the PR's. */
     openShelves,
+    /**
+     * The threads flipped away from their default fold: a resolved thread is folded unless it is here, an open one
+     * is folded while it is. Kept by id, so a fold outlasts the reloads that rebuild the threads.
+     */
+    toggledThreads,
+    /** H, as on the human panel: resolved threads left out, shelf and all. */
+    openOnly,
+    /** The highlight stays on the row it was on where that row is still drawn. */
+    toggleOpenOnly() {
+      const before = agentStopAt(threads(), highlightedIndex(), view())
+      setOpenOnly(!openOnly())
+      const kept = before ? agentPanelStops(threads(), view()).findIndex((stop) => stop.id === before.id) : -1
+      if (kept >= 0) setHighlightedIndex(kept)
+      else clampHighlight(threads())
+    },
     /** What the panel draws beyond the threads, for counting its stops. */
     view,
     /** An answer streamed on, or ended (null): the stored message takes its place once it is loaded. */
@@ -71,6 +96,39 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
         return next
       })
       clampHighlight(threads())
+    },
+    /** za, as on the human panel: folds or unfolds a thread, the highlight kept on its row rather than on a reply the fold hides. */
+    toggleFold(threadId: string) {
+      setToggled(threadId, !toggledThreads().has(threadId))
+      const at = agentThreadStopOf(threads(), threadId, view())
+      if (at !== null) setHighlightedIndex(at)
+      else clampHighlight(threads())
+    },
+    /** Resolving or reopening moves the thread's default fold, and the reader's flip of the old one goes with it, as `setThreadResolved` does. */
+    clearFold(threadId: string) {
+      setToggled(threadId, false)
+      clampHighlight(threads())
+    },
+    /**
+     * The highlight on a thread, drawn open: its shelf opened if it is
+     * resolved and its fold flipped if it is folded, as the human panel's
+     * `expandThreadFor` opens the thread it is asked for.
+     */
+    openOn(threadId: string) {
+      const thread = threads().find((t) => t.id === threadId)
+      if (!thread) return
+      // Asked for by name, a resolved thread is shown even under H.
+      if (thread.resolved && openOnly()) setOpenOnly(false)
+      const shelf = thread.anchor?.filename ?? ""
+      if (thread.resolved && !openShelves().has(shelf)) setOpenShelves((current) => new Set([...current, shelf]))
+      if (thread.resolved !== toggledThreads().has(threadId)) setToggled(threadId, !toggledThreads().has(threadId))
+      const at = agentThreadStopOf(threads(), threadId, view())
+      if (at !== null) setHighlightedIndex(at)
+    },
+    /** J and K: the first row of the next or the previous thread or shelf, held at the ends. */
+    moveThread(delta: 1 | -1) {
+      const at = agentAdjacentThreadStop(threads(), highlightedIndex(), delta, view())
+      if (at !== null) setHighlightedIndex(at)
     },
     /** The `@` being typed, which the attach picker completes. */
     mention: pickers.mention,
@@ -140,6 +198,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       setLinkedSession(null)
       setStreamingMap(new Map())
       setOpenShelves(new Set<string>())
+      setToggledThreads(new Set<string>())
+      setOpenOnly(false)
     },
   }
 }

@@ -20,33 +20,9 @@ export function prThreadOf(threads: readonly AgentThread[]): AgentThread | null 
   return candidates.reduce((first, thread) => (stop(thread) < stop(first) ? thread : first))
 }
 
-export type PrThreadDeps = Pick<AgentThreadsKeyDeps, "getState" | "setState" | "render" | "agentThreads" | "composer">
-
 /** Ctrl-r takes the agent panel's way only where there are agent threads: a PR. */
 export function chatKeyOpensPrThread(state: AppState): boolean {
   return state.appMode === "pr"
-}
-
-/**
- * Ctrl-r on a PR: the agent panel, focused on the PR thread with the
- * composer ready, a reply to the thread or, before there is one, the
- * message that starts it. From inside the panel too: there it is the way to
- * write about the PR from whichever thread the highlight is on, and q or
- * Esc close the panel. A message already being written is left as it is.
- */
-export function openPrThread(deps: PrThreadDeps): void {
-  const { agentThreads } = deps
-  deps.setState((s) => {
-    const closed = s.inlineCommentOverlay.open ? closeInlineCommentOverlay(s) : s
-    return { ...closed, focusedPanel: "agent-threads" }
-  })
-  agentThreads.show()
-  const thread = prThreadOf(agentThreads.threads())
-  if (thread) agentThreads.highlight(agentThreadStopOf(agentThreads.threads(), thread.id, agentThreads.view()) ?? 0)
-  if (deps.composer && agentThreads.composing() === null) {
-    agentThreads.compose(thread ? { kind: "reply", threadId: thread.id } : { kind: "new", anchor: null })
-  }
-  deps.render()
 }
 
 /** The chat's entries as thread messages, a second apart and ending when the chat was last written, so they sort as they were said. */

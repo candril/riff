@@ -1,5 +1,6 @@
 import type { AppKeyContext } from "./key-context"
 import type { LinksPicker } from "./links-picker"
+import type { Comment } from "../types"
 import { threadPanelGeometry } from "./thread-panel-geometry"
 import type { ThreadPanelKeyDeps } from "../features/inline-comment-overlay/view-keys"
 import {
@@ -164,34 +165,46 @@ export function threadPanelKeyDeps(ctx: AppKeyContext, links: LinksPicker): Thre
       const highlighted = derived[ov.highlightedIndex]
       // The PR's conversation is on no line, and a shelf's row stands for many: the diff stays where it is (spec 119).
       if (!highlighted || highlighted.conversation || highlighted.shelf) return
-
-      // Opened over the overview or the feed, the panel is talking about
-      // code that is not on screen. Moving to a comment is the moment
-      // the reader asked to see it, so the diff comes back then — not on
-      // `Ctrl-t`, which is just "show me what was said". `Ctrl-o` goes
-      // back to where the overview was.
-      if (s.viewMode !== "diff") {
-        ctx.setState((st) => ({ ...st, viewMode: "diff", previousView: st.viewMode }))
-      }
-
-      const inSingleFileView = s.selectedFileIndex !== null
-      const targetFileIndex = s.files.findIndex((f) => f.filename === highlighted.filename)
-      if (
-        inSingleFileView &&
-        targetFileIndex !== -1 &&
-        targetFileIndex !== s.selectedFileIndex
-      ) {
-        fileNavigation.handleSelectFile(targetFileIndex, ctx.fileNavContext)
-      } else {
-        fileNavigation.ensureFileExpanded(highlighted.filename, ctx.fileNavContext)
-      }
-
-      const mapping = ctx.getLineMapping()
-      const visualLine = mapping.findLineForComment(highlighted)
-      if (visualLine !== null) {
-        ctx.setVimState({ ...ctx.getVimState(), line: visualLine })
-        ctx.ensureCursorVisible()
-      }
+      syncDiffCursorTo(ctx, highlighted)
     },
+  }
+}
+
+/**
+ * The diff cursor on the line a thread panel's highlighted comment is
+ * written on, as j/k move it: both panels keep the diff beside what they
+ * highlight.
+ */
+export function syncDiffCursorTo(
+  ctx: Pick<AppKeyContext, "getState" | "setState" | "getLineMapping" | "getVimState" | "setVimState" | "ensureCursorVisible" | "fileNavContext">,
+  highlighted: Comment
+): void {
+  const s = ctx.getState()
+  // Opened over the overview or the feed, the panel is talking about
+  // code that is not on screen. Moving to a comment is the moment
+  // the reader asked to see it, so the diff comes back then — not on
+  // `Ctrl-t`, which is just "show me what was said". `Ctrl-o` goes
+  // back to where the overview was.
+  if (s.viewMode !== "diff") {
+    ctx.setState((st) => ({ ...st, viewMode: "diff", previousView: st.viewMode }))
+  }
+
+  const inSingleFileView = s.selectedFileIndex !== null
+  const targetFileIndex = s.files.findIndex((f) => f.filename === highlighted.filename)
+  if (
+    inSingleFileView &&
+    targetFileIndex !== -1 &&
+    targetFileIndex !== s.selectedFileIndex
+  ) {
+    fileNavigation.handleSelectFile(targetFileIndex, ctx.fileNavContext)
+  } else {
+    fileNavigation.ensureFileExpanded(highlighted.filename, ctx.fileNavContext)
+  }
+
+  const mapping = ctx.getLineMapping()
+  const visualLine = mapping.findLineForComment(highlighted)
+  if (visualLine !== null) {
+    ctx.setVimState({ ...ctx.getVimState(), line: visualLine })
+    ctx.ensureCursorVisible()
   }
 }

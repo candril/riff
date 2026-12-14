@@ -41,6 +41,10 @@ export interface AgentThreadsSnapshot {
   streaming?: ReadonlyMap<string, string>
   /** The files whose shelf of resolved threads is open. */
   openShelves?: ReadonlySet<string>
+  /** The threads flipped away from their default fold. */
+  toggledThreads?: ReadonlySet<string>
+  /** H: the open threads alone. */
+  openOnly?: boolean
 }
 
 /**

@@ -3,6 +3,7 @@ import { SPINNER_FRAMES, statusChip, textOf, type ThreadCommentModel } from "../
 import { theme } from "../../theme"
 import { agentModel, agentThread } from "../../testing/agent-threads"
 import type { AgentThread } from "./types"
+import type { AgentPanelView } from "./adapter"
 
 import { AGENT_NOW as NOW } from "../../testing/agent-threads"
 
@@ -101,13 +102,13 @@ describe("the agent panel's model", () => {
 
   test("a folded thread's one row says where its agent is, and never ◌ local", () => {
     // The panel opens unresolved threads; toggling folds this one.
-    const model = agentModel([asked({ state: "working" })], { expandedThreadIds: new Set(["t1"]) })
+    const model = agentModel([asked({ state: "working" })], {}, { toggledThreads: new Set(["t1"]) })
     const folded = model.threads.find((t) => t.key === "t1")!
     expect(folded.row).not.toBeNull()
-    expect(textOf(folded.row!.status ?? [])).toContain(`${SPIN} working`)
+    expect(folded.comments).toEqual([])
+    expect(textOf(folded.row!.status ?? [])).toBe(`  ${SPIN} opencode working`)
     expect(JSON.stringify(model)).not.toContain("◌ local")
   })
-
   test("a PR-level thread is listed first, under a PR header", () => {
     const model = agentModel([
       agentThread("on-line", { messages: [{ author: "you", at: "2026-12-14T11:00:00Z", body: "line" }] }),
@@ -122,5 +123,61 @@ describe("the agent panel's model", () => {
     const model = agentModel([])
     expect(model.header.label).toBe("agent threads")
     expect(model.emptyText).toBe("No agent threads yet.")
+  })
+})
+
+describe("a folded agent thread's row", () => {
+  const fold = { toggledThreads: new Set(["t1"]) }
+  const rowOf = (thread: AgentThread, view: AgentPanelView = fold) => agentModel([thread], {}, view).threads.find((t) => t.key === "t1")!.row!
+  const statusOf = (thread: AgentThread, view: AgentPanelView = fold) => textOf(rowOf(thread, view).status ?? []).trim()
+
+  test("says the anchor, the latest message's first words and how many there are", () => {
+    const row = rowOf(asked())
+    expect(row.gutter.trim()).toBe("PR")
+    expect(row.author).toBe("")
+    expect(row.preview).toBe("@opencode set the status")
+    expect(row.replies).toBe("3 msgs")
+    const onLine = rowOf(agentThread("t1", { anchor: { filename: "src/greet.ts", line: 3, side: "RIGHT" } }))
+    expect(onLine.gutter.trim()).toBe(":3")
+    expect(onLine.preview).toBe("why t1?")
+    expect(onLine.replies).toBe("1 msg")
+  })
+
+  test("says nothing of an agent while none has answered", () => {
+    expect(rowOf(agentThread("t1")).status).toBeNull()
+  })
+
+  test("turns a spinner with who is at work while one is", () => {
+    expect(statusOf(asked({ state: "queued" }))).toBe(`${SPIN} opencode queued`)
+    expect(statusOf(asked({ state: "working" }))).toBe(`${SPIN} opencode working`)
+    expect(statusOf(asked(), { ...fold, streaming: new Map([["t1", ""]]) })).toBe(`${SPIN} riff thinking`)
+    expect(statusOf(asked(), { ...fold, streaming: new Map([["t1", "so far"]]) })).toBe(`${SPIN} riff answering`)
+    // The pending row is no message: the count and the preview are the stored ones'.
+    const row = rowOf(asked({ state: "working" }))
+    expect(row.replies).toBe("3 msgs")
+    // Cut short for the spinner's room.
+    expect(row.preview).toStartWith("@opencode set the")
+    expect(row.preview).toEndWith("…")
+  })
+
+  test("says done or failed once a run ended, the summary left to the open thread", () => {
+    expect(statusOf(asked())).toBe("✓ done")
+    const answered = asked({ state: "done", summary: "edited 3 files" })
+    const done = { ...answered, messages: [...answered.messages, { author: "opencode" as const, at: "2026-12-14T11:53:00Z", body: "set" }] }
+    expect(statusOf(done)).toBe("✓ done")
+    expect(rowOf(done).preview).toBe("set")
+    expect(statusOf(asked({ state: "failed", summary: "no session" }))).toBe("✗ failed")
+  })
+
+  test("on the shelf is folded, quiet and resolved", () => {
+    const row = rowOf(asked({ resolved: true }), { openShelves: new Set([""]) })
+    expect(row.muted).toBe(true)
+    expect(statusOf(asked({ resolved: true }), { openShelves: new Set([""]) })).toBe("✓ resolved")
+  })
+
+  test("is drawn open again when unfolded, the row's place taken by its messages", () => {
+    const open = agentModel([asked()]).threads.find((t) => t.key === "t1")!
+    expect(open.row).toBeNull()
+    expect(open.comments.length).toBe(3)
   })
 })

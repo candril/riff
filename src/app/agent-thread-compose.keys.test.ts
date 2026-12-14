@@ -79,15 +79,17 @@ async function sendText(panel: Awaited<ReturnType<typeof agentPanel>>, text: str
 
 const you = (body: string, at = "2026-12-14T09:00:00.000Z") => ({ author: "you" as const, at, body })
 
-test("c in the diff with the agent panel open starts an agent thread on the cursor's line, anchored as a comment is", async () => {
+test("A in the diff starts an agent thread on the cursor's line, anchored as a comment is, opening the panel for it", async () => {
   const panel = await agentPanel()
   const { mounted, keys } = panel
-  panel.press("h", { ctrl: true })
+  panel.press("q")
+  expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
   moveTo(mounted, keys.vimState, "export const line3 = 3")
-  panel.press("c")
+  panel.press("A", { shift: true })
   const drawn = await mounted.frame()
 
+  expect(mounted.agentThreads.open()).toBe(true)
   expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
   expect(mounted.ctx.getState().inlineCommentOverlay.open).toBe(false)
   expect(mounted.agentThreads.composing()).toMatchObject({ kind: "new", anchor: { filename: "src/greet.ts", line: 3, side: "RIGHT" } })
@@ -107,7 +109,7 @@ test("c in the diff with the agent panel open starts an agent thread on the curs
   expect(mounted.ctx.getState().comments).toEqual([])
 })
 
-test("c on a visual selection starts the thread on the range, its last line the anchor and its first the start", async () => {
+test("A on a visual selection starts the thread on the range, its last line the anchor and its first the start", async () => {
   const panel = await agentPanel()
   const { mounted, keys } = panel
   panel.press("h", { ctrl: true })
@@ -115,7 +117,7 @@ test("c on a visual selection starts the thread on the range, its last line the 
   panel.press("V", { shift: true })
   panel.press("j")
   panel.press("j")
-  panel.press("c")
+  panel.press("A", { shift: true })
   const drawn = await mounted.frame()
   expect(drawn).toContain("New agent thread @ greet.ts:2-4")
 
@@ -156,14 +158,22 @@ test("r replies to the highlighted thread: the message is appended, then the who
   expect(stored.find((t) => t.id === "t1")!.messages.map((m) => m.body)).toEqual(["first?"])
 })
 
-test("x resolves the highlighted thread here alone", async () => {
+test("x resolves the highlighted thread here alone, folding it onto the shelf as the human panel does", async () => {
   const thread = await createThread(SOURCE, { id: "t1", anchor: { filename: "src/greet.ts", line: 2, side: "RIGHT" }, message: you("why?") })
   const panel = await agentPanel({ threads: [thread] })
+  // Folded by hand first: resolving drops the reader's flip, so the thread takes the resolved default.
+  panel.press("z")
+  panel.press("a")
+  expect(panel.mounted.agentThreads.toggledThreads().has("t1")).toBe(true)
   panel.press("x")
   for (let i = 0; i < 50 && !panel.mounted.agentThreads.threads()[0]!.resolved; i++) await Bun.sleep(5)
   expect(panel.mounted.agentThreads.threads()[0]!.resolved).toBe(true)
   expect((await loadAgentThreads(SOURCE))[0]!.resolved).toBe(true)
   expect(panel.sent).toEqual([])
+  const drawn = await panel.mounted.frame()
+  expect(drawn).toContain("1 resolved")
+  expect(drawn).not.toContain("why?")
+  expect(panel.mounted.agentThreads.toggledThreads().size).toBe(0)
 })
 
 test("Enter opens the shelf of resolved threads, and x on a resolved thread opens it again", async () => {
@@ -182,7 +192,7 @@ test("Enter opens the shelf of resolved threads, and x on a resolved thread open
 
   panel.press("j")
   drawn = await mounted.frame()
-  expect(drawn).toContain("⏎ open")
+  expect(drawn).toContain("za open")
   mounted.setup.mockInput.pressEnter()
   drawn = await mounted.frame()
   expect(mounted.agentThreads.openShelves().has("src/greet.ts")).toBe(true)
@@ -239,46 +249,27 @@ test("without a linked session @opencode is not offered, and the message goes to
   expect(panel.sent[0]!.thread.messages[0]!.body).toBe("@opencode fix it")
 })
 
-test("@ offers what the chat attached, @opencode first once a session is linked", async () => {
+test("@ offers @opencode first once a session is linked, then the change's files, and nothing the thread's anchor says already", async () => {
   const panel = await agentPanel({ linked: "ses_1", pr: true })
   panel.press("n")
   await panel.mounted.setup.mockInput.typeText("@")
   const drawn = await panel.mounted.frame()
-  for (const token of ["@opencode", "@line", "@selection", "@file", "@pr", "@src/greet.ts"]) expect(drawn).toContain(token)
-  expect(drawn.indexOf("@opencode")).toBeLessThan(drawn.indexOf("@line"))
+  for (const token of ["@opencode", "@src/greet.ts"]) expect(drawn).toContain(token)
+  for (const token of ["@line", "@selection", "@file", "@pr "]) expect(drawn).not.toContain(token)
+  expect(drawn.indexOf("@opencode")).toBeLessThan(drawn.indexOf("@src/greet.ts"))
   await panel.mounted.setup.mockInput.typeText("gree")
   panel.mounted.setup.mockInput.pressTab()
   expect(panel.textarea().plainText).toBe("@src/greet.ts ")
 })
 
-test("@line in the PR thread attaches the diff cursor's line as it was sent, stored with the message as typed", async () => {
-  const panel = await agentPanel()
-  const { mounted, keys } = panel
-  panel.press("h", { ctrl: true })
-  moveTo(mounted, keys.vimState, "export const line3 = 3")
-  panel.press("r", { ctrl: true })
-  await mounted.frame()
-  expect(mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
-
-  await sendText(panel, "why is @line three? ")
-  const message = panel.sent[0]!.thread.messages[0]!
-  expect(message.body).toBe("why is @line three?")
-  expect(message.attachments).toHaveLength(1)
-  expect(message.attachments![0]).toStartWith("[@line: src/greet.ts:3 (new side)]")
-  expect(message.attachments![0]).toMatch(/^>\s+3 \+export const line3 = 3$/m)
-  const [stored] = await loadAgentThreads(SOURCE)
-  expect(stored!.messages[0]!.attachments).toEqual(message.attachments)
-})
-
-test("@line with the cursor on no line keeps the message in the composer, unsent", async () => {
+test("@path attaches that file's diff, stored with the message as typed; @line is only text", async () => {
   const panel = await agentPanel()
   panel.press("n")
-  await panel.mounted.setup.mockInput.typeText("why @line? ")
-  panel.mounted.setup.mockInput.pressEnter()
-  const drawn = await panel.mounted.frame()
-  expect(drawn).toContain("@line needs the diff cursor on a line")
-  expect(panel.mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
-  expect(panel.textarea().plainText).toBe("why @line? ")
-  expect(panel.sent).toEqual([])
-  expect(await loadAgentThreads(SOURCE)).toEqual([])
+  await sendText(panel, "compare @src/greet.ts with @line ")
+  const message = panel.sent[0]!.thread.messages[0]!
+  expect(message.body).toBe("compare @src/greet.ts with @line")
+  expect(message.attachments).toHaveLength(1)
+  expect(message.attachments![0]).toStartWith("[@src/greet.ts: its diff]")
+  const [stored] = await loadAgentThreads(SOURCE)
+  expect(stored!.messages[0]!.attachments).toEqual(message.attachments)
 })

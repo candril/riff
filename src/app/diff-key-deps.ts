@@ -28,10 +28,8 @@ export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpe
     handleToggleViewed: (advanceToNext: boolean) =>
       fileNavigation.handleToggleViewed(advanceToNext, ctx.fileNavContext),
     handleSubmitSingleComment: () => commentsFeature.handleSubmitSingleComment(ctx.commentsContext),
-    // `c` writes in whichever thread panel is open: the agent panel's threads are started here too.
-    handleOpenInlineOverlay: (mode) =>
-      (mode === "compose" && ctx.agentThreads !== undefined && startAgentThreadFromDiff({ ...ctx, agentThreads: ctx.agentThreads })) ||
-      overlay.openCommentsOverlay(mode),
+    handleOpenInlineOverlay: (mode) => overlay.openCommentsOverlay(mode),
+    handleStartAgentThread: () => ctx.agentThreads !== undefined && startAgentThreadFromDiff({ ...ctx, agentThreads: ctx.agentThreads }),
     handleOpenPanelView: overlay.openCommentsPanelForCursor,
   }
 }

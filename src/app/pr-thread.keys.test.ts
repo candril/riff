@@ -83,15 +83,18 @@ async function review(appMode: "pr" | "local", threads: readonly AgentThread[] =
   return { mounted, sent, ctrlR, sendText }
 }
 
-test("on a PR with no thread on it yet, Ctrl-r opens the agent panel ready to start one, and the chat column stays shut", async () => {
+test("on a PR with no thread on it yet, Ctrl-r opens the agent panel and n starts one, and the chat column stays shut", async () => {
   const { mounted, sent, ctrlR, sendText } = await review("pr")
   ctrlR()
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(true)
   expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
-  expect(mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
+  expect(mounted.agentThreads.composing()).toBeNull()
   expect(mounted.chatColumnState.open()).toBe(false)
 
+  send(mounted, "n")
+  await mounted.frame()
+  expect(mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
   const drawn = await sendText("what does this PR change?")
   expect(drawn).toContain("what does this PR change?")
   const stored = await loadAgentThreads(SOURCE)
@@ -99,41 +102,41 @@ test("on a PR with no thread on it yet, Ctrl-r opens the agent panel ready to st
   expect(sent.map((t) => t.id)).toEqual([stored[0]!.id])
 })
 
-test("Ctrl-r replies in the PR's thread, highlighted among the line threads; from the panel it opens the composer again, and q closes it", async () => {
+test("Ctrl-r opens the panel with the PR's thread on top of the line threads, r replies in it, and Ctrl-r from the panel closes it", async () => {
   const onLine = agentThread("line", { messages: [{ author: "you", at: "2026-12-14T11:00:00Z", body: "about line 3" }] })
   const onPr = agentThread("pr", { anchor: null, messages: [{ author: "you", at: "2026-12-14T11:01:00Z", body: "about the PR" }] })
   const { mounted, ctrlR } = await review("pr", [onLine, onPr])
   ctrlR()
   const drawn = await mounted.frame()
   expect(drawn).toContain("about the PR")
-  expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: "pr" })
   expect(mounted.agentThreads.highlightedIndex()).toBe(0)
+  send(mounted, "r")
+  await mounted.frame()
+  expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: "pr" })
 
   send(mounted, "\x1b")
   await mounted.frame()
   expect(mounted.agentThreads.composing()).toBeNull()
-  send(mounted, "j")
-  await mounted.frame()
-  expect(mounted.agentThreads.highlightedIndex()).toBe(1)
   ctrlR()
   await mounted.frame()
-  expect(mounted.agentThreads.open()).toBe(true)
-  expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: "pr" })
-  expect(mounted.agentThreads.highlightedIndex()).toBe(0)
+  expect(mounted.agentThreads.open()).toBe(false)
+  expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+  expect(mounted.chatColumnState.open()).toBe(false)
 
-  send(mounted, "\x1b")
+  ctrlR()
   await mounted.frame()
   send(mounted, "q")
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
-  expect(mounted.chatColumnState.open()).toBe(false)
 })
 
-test("a resolved thread on the PR is not reopened: Ctrl-r starts a fresh one", async () => {
+test("a resolved thread on the PR is not reopened: n starts a fresh one", async () => {
   const done = agentThread("old", { anchor: null, resolved: true })
   const { mounted, ctrlR } = await review("pr", [done])
   ctrlR()
+  await mounted.frame()
+  send(mounted, "n")
   await mounted.frame()
   expect(mounted.agentThreads.composing()).toEqual({ kind: "new", anchor: null })
 })
@@ -165,6 +168,8 @@ test("the PR's chat history shows as its thread on the PR, once, and riff's agen
   const { mounted, ctrlR } = await review("pr", first)
   ctrlR()
   const drawn = await mounted.frame()
+  send(mounted, "r")
+  await mounted.frame()
   expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: first[0]!.id })
   expect(drawn).toContain("why the retry?")
   expect(drawn).toContain("Because the API flakes.")
@@ -209,6 +214,7 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
   }
 
   mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  mounted.setup.mockInput.pressKey("n")
   await mounted.frame()
   await sendText("why the retry?", () => riff.asked.length === 1)
   expect(riff.asked[0]).toContain("why the retry?")
@@ -216,7 +222,7 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
   const [thread] = await loadAgentThreads(SOURCE)
   expect(thread!.anchor).toBeNull()
 
-  mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  mounted.setup.mockInput.pressKey("r")
   await mounted.frame()
   expect(mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: thread!.id })
   await sendText("@opencode add a test for it", () => transport.sent.length === 1)
@@ -259,6 +265,7 @@ test("riff's answer is drawn under its thread as it streams, and the stored mess
   })
   await mounted.frame()
   mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  mounted.setup.mockInput.pressKey("n")
   await mounted.frame()
   await mounted.setup.mockInput.typeText("why the retry?")
   mounted.setup.mockInput.pressEnter()

@@ -96,8 +96,9 @@ export function ThreadRow(props: { row: ThreadRowModel }) {
           }
         >
           <Gutter text={row().gutter} fg={fg(theme.lavender)} />
-          <text fg={row().dim ? theme.overlay0 : row().authorFg}>{row().author}</text>
-          <Show when={row().status}>{(status: () => Segment[]) => <Segments segments={status()} dim={row().dim} />}</Show>
+          <Show when={row().author !== ""}>
+            <text fg={row().dim ? theme.overlay0 : row().authorFg}>{row().author}</text>
+          </Show>
           <Show when={row().preview}>
             {(preview: () => string) => <text fg={fg(theme.overlay1)} wrapMode="none">{`  ${preview()}`}</text>}
           </Show>
@@ -106,6 +107,13 @@ export function ThreadRow(props: { row: ThreadRowModel }) {
       <box flexGrow={1} />
       <Show when={row().replies}>
         {(replies: () => string) => <text fg={theme.overlay0} flexShrink={0}>{` ${replies()}`}</text>}
+      </Show>
+      <Show when={row().status}>
+        {(status: () => Segment[]) => (
+          <box flexDirection="row" flexShrink={0}>
+            <Segments segments={status()} dim={row().dim} />
+          </box>
+        )}
       </Show>
       <UnseenMark when={row().unseen} />
     </box>

@@ -21,7 +21,12 @@ const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1)
  */
 export function chatAtCandidates(state: AppState): AtCandidate[] {
   const named = (name: string): AtCandidate => ({ text: `@${name}`, keys: [name] })
-  const files = state.files.map(
+  return [named("line"), named("selection"), named("file"), ...(state.prInfo ? [named("pr")] : []), ...fileAtCandidates(state)]
+}
+
+/** The change's files, each as `@path`. */
+export function fileAtCandidates(state: AppState): AtCandidate[] {
+  return state.files.map(
     (file): AtCandidate => ({
       text: `@${file.filename}`,
       fg: getFileColor(file.filename),
@@ -31,5 +36,4 @@ export function chatAtCandidates(state: AppState): AtCandidate[] {
       keys: [basename(file.filename), file.filename],
     })
   )
-  return [named("line"), named("selection"), named("file"), ...(state.prInfo ? [named("pr")] : []), ...files]
 }

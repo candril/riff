@@ -27,6 +27,7 @@
 import { join, relative, resolve, isAbsolute, sep } from "node:path"
 import { readFile } from "node:fs/promises"
 import { hashLine } from "../utils/line-hash"
+import { findAnchoredLine } from "../utils/line-drift"
 import type { Comment } from "../types"
 import { createComment } from "../types"
 import {
@@ -387,9 +388,6 @@ async function list(
 /** Lines of context shown either side of a comment's anchor. */
 const CONTEXT_RADIUS = 4
 
-/** How far from its old line a note is looked for before it is called lost. */
-const DRIFT_WINDOW = 50
-
 /**
  * The line a comment was written on, read out of the diff hunk GitHub sends
  * with it (spec 092).
@@ -427,24 +425,8 @@ export function driftOf(
   hash = comment.anchorHash,
 ): { at: number; moved: boolean } | { at: null; moved: false } | null {
   if (!hash || !lines) return null
-
-  const here = lines[comment.line - 1]
-  if (here !== undefined && hashLine(here) === hash) {
-    return { at: comment.line, moved: false }
-  }
-
-  // Outwards from where it was, so the nearest match wins when a line
-  // repeats — which in code it very often does.
-  for (let offset = 1; offset <= DRIFT_WINDOW; offset++) {
-    for (const candidate of [comment.line - offset, comment.line + offset]) {
-      const text = lines[candidate - 1]
-      if (text !== undefined && hashLine(text) === hash) {
-        return { at: candidate, moved: true }
-      }
-    }
-  }
-
-  return { at: null, moved: false }
+  const at = findAnchoredLine(comment.line, hash, lines)
+  return at === null ? { at: null, moved: false } : { at, moved: at !== comment.line }
 }
 
 /**

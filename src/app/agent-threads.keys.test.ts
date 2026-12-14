@@ -117,19 +117,28 @@ test("the palette's Toggle Agent Threads opens the panel focused, the PR's own t
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
 })
 
-test("j and k walk the agent threads' rows, opencode's pending ones among them, held at the ends, and the diff's cursor stays", async () => {
+/** What the diff's cursor is on. */
+const cursorContent = (mounted: NonNullable<typeof app>) => mounted.ctx.getLineMapping().getLine(mounted.ctx.getVimState().line)?.content
+
+test("j and k walk the agent threads' rows, opencode's pending ones among them, held at the ends, the diff's cursor along", async () => {
   const { mounted, keys } = await agentApp()
   await toggleFromPalette(mounted)
   const line = mounted.ctx.getVimState().line
   const press = (key: string) => mounted.setup.mockInput.pressKey(key)
   press("j")
   expect(mounted.agentThreads.highlightedIndex()).toBe(1)
+  // The PR's thread is on no line: the cursor stays.
+  expect(mounted.ctx.getVimState().line).toBe(line)
   // Each thread is its question and opencode's row: failed, the answer, queued.
   for (let i = 0; i < 8; i++) press("j")
   expect(mounted.agentThreads.highlightedIndex()).toBe(5)
   press("k")
   expect(mounted.agentThreads.highlightedIndex()).toBe(4)
-  expect(mounted.ctx.getVimState().line).toBe(line)
+  // As the human panel's j/k do, the diff's cursor goes to the highlighted thread's line.
+  expect(cursorContent(mounted)).toBe("export const line4 = 4")
+  press("k")
+  press("k")
+  expect(cursorContent(mounted)).toBe("export const line2 = 2")
 })
 
 test("j scrolls a highlighted answer taller than the panel down to its last line before moving on, and k back up", async () => {
@@ -202,4 +211,34 @@ test("outside a PR the toggle opens nothing", async () => {
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+})
+
+test("Ctrl-r opens the panel on the thread at the diff's cursor, and Ctrl-r inside it closes it, as Ctrl-t does the human panel", async () => {
+  const { mounted } = await agentApp()
+  while (cursorContent(mounted) !== "export const line4 = 4") mounted.setup.mockInput.pressKey("j")
+  mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreads.open()).toBe(true)
+  expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
+  // The PR's thread and the one on line 2 come first, two rows each.
+  expect(mounted.agentThreads.highlightedIndex()).toBe(4)
+  expect(mounted.agentThreads.composing()).toBeNull()
+
+  mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreads.open()).toBe(false)
+  expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+})
+
+test("Ctrl-e widens the agent panel as it widens the human one, and narrows it again", async () => {
+  const { mounted } = await agentApp()
+  await toggleFromPalette(mounted)
+  const narrow = mounted.agentThreadPanel.host.width
+  mounted.setup.mockInput.pressKey("e", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreadPanel.host.width).toBeGreaterThan(narrow)
+  expect(mounted.ctx.getState().inlineCommentOverlay.expanded).toBe(true)
+  mounted.setup.mockInput.pressKey("e", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreadPanel.host.width).toBe(narrow)
 })

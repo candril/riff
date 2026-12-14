@@ -128,10 +128,14 @@ function installedClaudeVersion(): Promise<ClaudeVersionNote | null> {
  * when the question is sent.
  */
 export function reviewReferences(getState: () => AppState) {
-  const tokens = tokenReferences(getState)
   return (text: string, position: Position | null): Expanded => {
     const state = getState()
-    const expanded = tokens(text, position)
+    const pr = state.prInfo
+    const expanded = expandReferences(text, {
+      files: state.files,
+      position,
+      pr: pr && { number: pr.number, title: pr.title, description: pr.body, files: agentFilesOf(state) },
+    })
     const threads = position && "attachments" in expanded && threadAttachment(threadsAt(position, state.comments))
     if (!threads) return expanded
     // First, as they belong to the position the agent reads just before them.
@@ -143,19 +147,12 @@ export function reviewReferences(getState: () => AppState) {
 }
 
 /**
- * A message's `@` tokens alone, read against the review as it stands when it is sent. An agent
- * thread (spec 121) carries its own anchor, so the threads at the cursor do not come along.
+ * A message's `@path` tokens alone, read against the review as it stands when it is sent. An agent
+ * thread (spec 121) carries its own anchor, so neither the threads at the cursor nor the cursor's
+ * own `@line`, `@selection`, `@file` or `@pr` come along.
  */
-export function tokenReferences(getState: () => AppState) {
-  return (text: string, position: Position | null): Expanded => {
-    const state = getState()
-    const pr = state.prInfo
-    return expandReferences(text, {
-      files: state.files,
-      position,
-      pr: pr && { number: pr.number, title: pr.title, description: pr.body, files: agentFilesOf(state) },
-    })
-  }
+export function agentThreadReferences(getState: () => AppState) {
+  return (text: string): Expanded => expandReferences(text, { files: getState().files, position: null, pr: null, pathsOnly: true })
 }
 
 export interface DiffCursorDeps {
