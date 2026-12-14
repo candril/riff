@@ -1,0 +1,75 @@
+/**
+ * What the opencode session reports about a thread, written into the
+ * thread's files (spec 121): the state into thread.md's frontmatter, so
+ * `riff threads` and every other riff window see it, and a result as an
+ * opencode message with the one-line summary of what it touched.
+ */
+
+import type { OpencodeEvent, OpencodeTransport } from "../../providers/opencode/transport"
+import { appendMessage, patchThread } from "../../storage/agent-threads"
+import type { ThreadStore } from "./riff-answer"
+
+const fileStore: ThreadStore = { appendMessage, patchThread }
+
+export interface OpencodeEventsDeps {
+  source: string
+  store?: ThreadStore
+  now?: () => Date
+  saved?: (threadId: string) => void
+  /** The session pushed; not tied to any thread. */
+  pushed?: () => void
+}
+
+/** Follows `transport` until the returned stop is called. */
+export function followOpencodeEvents(transport: Pick<OpencodeTransport, "on">, deps: OpencodeEventsDeps): () => void {
+  const store = deps.store ?? fileStore
+  const now = deps.now ?? (() => new Date())
+  // A result and the done after it arrive together; each thread's writes keep their order.
+  const queues = new Map<string, Promise<void>>()
+
+  function write(threadId: string, run: () => Promise<unknown>) {
+    const next = (queues.get(threadId) ?? Promise.resolve())
+      .then(run)
+      .catch(() => {})
+      .then(() => deps.saved?.(threadId))
+    queues.set(threadId, next)
+    void next.then(() => {
+      if (queues.get(threadId) === next) queues.delete(threadId)
+    })
+  }
+
+  function apply(event: OpencodeEvent) {
+    switch (event.kind) {
+      case "queued":
+      case "working":
+      case "done":
+        write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: event.kind }))
+        return
+      case "failed":
+        write(event.threadId, async () => {
+          await store.patchThread(deps.source, event.threadId, { state: "failed" })
+          await store.appendMessage(deps.source, event.threadId, {
+            author: "riff",
+            at: now().toISOString(),
+            body: `opencode did not finish this thread: ${event.reason}`,
+          })
+        })
+        return
+      case "result":
+        write(event.threadId, async () => {
+          await store.appendMessage(deps.source, event.threadId, {
+            author: "opencode",
+            at: now().toISOString(),
+            body: event.text.trim() || "_(no reply)_",
+          })
+          await store.patchThread(deps.source, event.threadId, { summary: event.summary || null })
+        })
+        return
+      case "pushed":
+        deps.pushed?.()
+        return
+    }
+  }
+
+  return transport.on(apply)
+}

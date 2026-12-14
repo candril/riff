@@ -114,13 +114,14 @@ import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
 import { agentComposerActivity } from "./features/agent-threads/keys"
-import { noDispatch } from "./features/agent-threads/compose"
 import { loadAgentThreads } from "./storage/agent-threads"
 import { watchAgentThreads, type StopWatching } from "./storage/agent-threads-watch"
 import { isPrSource } from "./storage/pr-store"
 import { createChatColumnIsland } from "./app/chat-column"
 import { chatAtCandidates } from "./features/chat/at-candidates"
-import { createReviewChat, diffCursorPosition } from "./app/review-chat"
+import { createReviewChat, diffCursorPosition, DEMO_THREAD_REPLY, reviewAgent } from "./app/review-chat"
+import { createAgentDispatch } from "./app/agent-dispatch"
+import { createAfterPush } from "./features/agent-threads/push"
 import { createProposals } from "./app/proposals"
 import { createFeedIsland } from "./app/feed"
 import { createFrameIslands, followFrame, frameIslandHosts } from "./app/overlays"
@@ -644,9 +645,11 @@ export async function createApp(options: AppOptions = {}) {
     nestedDiff,
     agentThreads: {
       reset() {
+        agentDispatch.close()
         agentThreads.reset()
         // Runs once the switch has set the next review's source, so this follows that PR's threads.
         followAgentThreads()
+        void agentDispatch.relink().then(() => render())
       },
     },
   }
@@ -1215,6 +1218,39 @@ export async function createApp(options: AppOptions = {}) {
     },
   })
   const settlePrInfo = (prInfo: PrInfo, from?: "now" | "later") => prInfoSettler.settle(prInfo, from)
+  // `gr` also asks again which opencode session the PR is worked in; nothing on a timer does.
+  const refreshPr = async () => {
+    await refresh.handleRefresh(refreshContext)
+    void agentDispatch.relink().then(() => render())
+  }
+  const reloadAgentThreads = () => void agentThreads.load().then(() => render())
+  const agentDispatch = createAgentDispatch({
+    demo: options.demo === true,
+    agent: () =>
+      reviewAgent(
+        {
+          demo: options.demo === true,
+          getState: () => state,
+          target: options.target,
+          headSha: () => currentHeadSha ?? null,
+          proposer: () => proposals,
+        },
+        DEMO_THREAD_REPLY
+      ),
+    agentThreads,
+    source: () => state.source,
+    prUrl: () => state.prInfo?.url ?? null,
+    files: () => state.files,
+    reload: reloadAgentThreads,
+    afterPush: createAfterPush({
+      refresh: () => refresh.handleRefresh(refreshContext),
+      prInfo: () => state.prInfo,
+      settle: settlePrInfo,
+    }),
+  })
+  renderer.on("destroy", () => agentDispatch.close())
+  // On load; a switch to another review links again from followAgentThreads' reset.
+  void agentDispatch.relink().then(() => render())
 
   const prOperationsContext: prOperations.PrOperationsContext = {
     getState: () => state,
@@ -1321,7 +1357,7 @@ export async function createApp(options: AppOptions = {}) {
     handleToggleUnviewedFilesOnly: toggleUnviewedFiles,
     handleShowFilePath: () => externalTools.showFilePath(externalToolsContext),
     quit,
-    handleRefresh: () => refresh.handleRefresh(refreshContext),
+    handleRefresh: refreshPr,
     handleOpenReviewPreview: () => reviewPreviewFeature.handleOpenReviewPreview(reviewPreviewOpenContext),
     handleOpenSyncPreview: () => syncPreviewFeature.handleOpenSyncPreview(syncPreviewOpenContext),
     handleSubmitSingleComment: () => commentsFeature.handleSubmitSingleComment(commentsContext),
@@ -1524,7 +1560,7 @@ export async function createApp(options: AppOptions = {}) {
     commentsContext,
     externalToolsContext,
     prOperationsContext,
-    refreshContext: { handleRefresh: () => refresh.handleRefresh(refreshContext) },
+    refreshContext: { handleRefresh: refreshPr },
     feedLoadContext,
     reviewPreviewOpenContext,
     readReviewSummary: islands.reviewPreview.summaryValue,
@@ -1537,8 +1573,7 @@ export async function createApp(options: AppOptions = {}) {
     chat: { state: chat, column: chatColumnState, input: chatColumn.input, atPicker: chatColumn.atPicker },
     agentThreads,
     agentComposer: agentThreadPanel.composer,
-    // riff's agent (S6) and the opencode invite (S9) are wired here once they land; until then a sent message is only stored.
-    agentDispatch: noDispatch,
+    agentDispatch: agentDispatch.dispatch,
     help,
     confirm,
     previewDeploys,
