@@ -21,7 +21,7 @@ function creator(sources: Partial<CreatePrSources> = {}, state: (s: AppState) =>
       loadPrSession: async (n: number) => prSession(n),
       loadMarks: async () => [],
       followLoadedMarks: async () => [],
-      loadPanelFilters: async () => ({ openThreadsOnly: false, unviewedFilesOnly: false }),
+      loadPanelFilters: async () => ({ openThreadsOnly: false, unviewedFilesOnly: false, agentOpenThreadsOnly: false }),
       ...sources,
     },
     suspend: () => { terminal.push("suspend") },

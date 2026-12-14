@@ -82,6 +82,9 @@ export interface Comment {
    *  Nothing outdates a note the way GitHub outdates a review comment, so
    *  this is what says the line moved (spec 083). */
   anchorHash?: string
+  /** Where an agent thread's line went once the file changed under it,
+   *  on the root only (spec 121). Its `line` is already the new one. */
+  agentPlacement?: AnchorPlacement
 
   // Link to specific revision
   commit?: string // Git commit hash or jj change ID
@@ -115,6 +118,13 @@ export interface Comment {
    *  the PR info for the panel and never stored. */
   conversation?: ConversationRef
 }
+
+/**
+ * An anchor the file no longer has where it was written: found further
+ * up or down (`moved`, from the line it was stored on), or not found at
+ * all (`lost`).
+ */
+export type AnchorPlacement = { kind: "moved"; fromLine: number; fromStartLine?: number } | { kind: "lost" }
 
 export type ConversationRef =
   | { kind: "comment"; githubId: number }

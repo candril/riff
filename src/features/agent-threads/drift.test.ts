@@ -1,8 +1,9 @@
 import { test, expect, describe } from "bun:test"
-import { anchorDrift } from "./drift"
+import { anchorDrift, anchorFilesToRead, cachedSideLines, placeAgentThreads } from "./drift"
+import type { FileContentCache } from "../file-content/state"
 import { hashLine } from "../../utils/line-hash"
 import { DRIFT_WINDOW } from "../../utils/line-drift"
-import type { AgentThreadAnchor } from "./types"
+import type { AgentThread, AgentThreadAnchor } from "./types"
 
 const anchor = (over: Partial<AgentThreadAnchor> = {}): AgentThreadAnchor => ({
   filename: "src/a.ts",
@@ -77,5 +78,56 @@ describe("anchorDrift", () => {
 
   test("reindenting does not move it", () => {
     expect(anchorDrift(anchor(), ["one", "two", "    three"])).toEqual({ kind: "here" })
+  })
+})
+
+describe("placeAgentThreads", () => {
+  const thread = (id: string, over: Partial<AgentThreadAnchor> = {}): AgentThread => ({
+    id,
+    anchor: anchor(over),
+    resolved: false,
+    state: "idle",
+    summary: null,
+    messages: [],
+  })
+  const cache = (newContent: string | null, oldContent: string | null): FileContentCache => ({
+    "src/a.ts": { newContent, oldContent, loading: false },
+  })
+
+  test("a moved thread is drawn at its new line, the line it was stored on kept beside it", () => {
+    const [placed] = placeAgentThreads([thread("t", { startLine: 2 })], cachedSideLines(cache(["x", ...lines].join("\n"), null)))
+    expect(placed!.anchor).toMatchObject({ line: 4, startLine: 3 })
+    expect(placed!.placement).toEqual({ kind: "moved", fromLine: 3, fromStartLine: 2 })
+  })
+
+  test("a lost thread keeps its stored anchor and is marked", () => {
+    const [placed] = placeAgentThreads([thread("t")], cachedSideLines(cache("one\ntwo", null)))
+    expect(placed!.anchor).toMatchObject({ line: 3 })
+    expect(placed!.placement).toEqual({ kind: "lost" })
+  })
+
+  test("a LEFT anchor is looked for in the base, not the head", () => {
+    const head = ["a", "b", "c"].join("\n")
+    const base = ["zero", ...lines].join("\n")
+    const [placed] = placeAgentThreads([thread("t", { side: "LEFT" })], cachedSideLines(cache(head, base)))
+    expect(placed!.anchor).toMatchObject({ line: 4, side: "LEFT" })
+  })
+
+  test("a LEFT anchor on a file the PR adds is lost", () => {
+    const [placed] = placeAgentThreads([thread("t", { side: "LEFT" })], cachedSideLines(cache(lines.join("\n"), null)))
+    expect(placed!.placement).toEqual({ kind: "lost" })
+  })
+
+  test("nothing read, still loading or failed to read leaves the threads as stored", () => {
+    const threads = [thread("t")]
+    expect(placeAgentThreads(threads, cachedSideLines({}))).toBe(threads)
+    expect(placeAgentThreads(threads, cachedSideLines({ "src/a.ts": { newContent: null, oldContent: null, loading: true } }))).toBe(threads)
+    expect(placeAgentThreads(threads, cachedSideLines({ "src/a.ts": { newContent: null, oldContent: null, loading: false, error: "502" } }))).toBe(threads)
+  })
+
+  test("only hashed line anchors ask for their file, each once and only until it is read", () => {
+    const threads = [thread("a"), thread("b"), thread("c", { anchorHash: undefined, filename: "src/c.ts" }), { ...thread("d"), anchor: null }]
+    expect(anchorFilesToRead(threads, () => false)).toEqual(["src/a.ts"])
+    expect(anchorFilesToRead(threads, () => true)).toEqual([])
   })
 })

@@ -3,6 +3,8 @@
  * and the PR's opencode session, which never go to GitHub.
  */
 
+import type { AnchorPlacement } from "../../types"
+
 /** Where the thread's subagent is, as the session reports it; `idle` while no subagent has it. */
 export type AgentThreadState = "idle" | "queued" | "working" | "done" | "failed"
 
@@ -42,4 +44,10 @@ export interface AgentThread {
   /** What the subagent touched, in one line ("edited 3 files"); null until it says. */
   summary: string | null
   messages: AgentMessage[]
+  /**
+   * Set where the anchor's line is no longer where it was stored, read
+   * from the PR's files as riff has them; never stored. A moved thread's
+   * `anchor` is already placed at the new line.
+   */
+  placement?: AnchorPlacement
 }

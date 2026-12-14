@@ -119,7 +119,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       ["A", "Agent thread on the line or selection (opens the agent panel)"],
       ["n / r / x", "Agent panel: thread on the PR / reply / resolve or reopen"],
       ["za / J / K / H", "Agent panel: as in the comments panel"],
-      ["o / Y / gx", "Agent panel: file in $EDITOR / copy the message / its links"],
+      ["o / Y / gx / /", "Agent panel: file in $EDITOR / copy the message / its links / filter"],
       ["y / Y", "Yank line or selection"],
     ],
   },

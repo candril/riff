@@ -19,7 +19,7 @@ import { composerRows, threadViewportRows } from "../components/thread-rows-esti
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 import type { ComposerModel } from "./composer-model"
 import type { Comment } from "../types"
-import { agentPanelThreads, agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
+import { agentHiddenThreadCount, agentPanelThreads, agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
 import { agentAtPicker } from "../features/agent-threads/attach"
 import { chatInputFocused } from "./diff-focus"
 import { promptOpenIn } from "./open-prompt"
@@ -74,7 +74,8 @@ const NONE: ReadonlySet<string> = new Set()
  */
 export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chatExpanded, width, height, now }: Frame): AgentThreadPanelInput | null {
   if (!agentThreads?.open || state.inlineCommentOverlay.open) return null
-  const shown = agentPanelThreads(agentThreads.threads, { openOnly: agentThreads.openOnly === true })
+  const panelView = { openOnly: agentThreads.openOnly === true, filter: agentThreads.filter ?? "" }
+  const shown = agentPanelThreads(agentThreads.threads, panelView)
   const comments = agentThreadsAsComments(shown, agentThreads.streaming)
   const composing = agentThreads.composing ?? null
   const panelWidth = columnWidthsOf({ ...state, chatOpen, chatExpanded, agentThreadsOpen: true }, width).threads
@@ -111,9 +112,9 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     expandedThreadIds: agentThreads.toggledThreads ?? NONE,
     openShelves: agentThreads.openShelves ?? NONE,
     unseenIds: NONE,
-    filter: "",
-    filterInput: false,
-    openOnly: agentThreads.openOnly ? { hidden: agentThreads.threads.length - shown.length } : null,
+    filter: agentThreads.filter ?? "",
+    filterInput: agentThreads.filterInput === true,
+    openOnly: agentThreads.openOnly ? { hidden: agentHiddenThreadCount(agentThreads.threads, panelView) } : null,
     flashLabels: new Map(),
     agent: { statuses: agentThreadStatuses(agentThreads.threads, agentThreads.streaming), ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}) },
     now,

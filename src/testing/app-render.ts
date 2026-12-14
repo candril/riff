@@ -105,7 +105,7 @@ export async function mountApp(
   const renderedMarkdown = createRenderedMarkdownState()
   const nestedDiff = createNestedDiffState()
   const chatColumnState = createChatColumnState()
-  const agentThreads = createAgentThreadsState()
+  const agentThreads = createAgentThreadsState(undefined, fileContent.contents)
   const buildMapping = () => buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff)
   let mapping = buildMapping()
   const fileTreePanel = createFileTreeIsland(renderer, { width: 35 })
@@ -203,8 +203,8 @@ export async function mountApp(
       ...chrome,
       composer: createComposerFollower(chrome.threadPanel.compose, { getState: () => state, render: () => render(), mentions, composerPickers }),
       prompt: createPromptFollower(
-        promptIslandsOf(islands, chrome.feed, chrome.threadPanel),
-        writePrompt({ getState: () => state, setState, feed: activityFeed, prInfoFilter, filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, updateSearchPattern: (value) => updateSearchPattern(value) }, () => render())
+        promptIslandsOf(islands, chrome.feed, chrome.threadPanel, chrome.agentThreadPanel),
+        writePrompt({ getState: () => state, setState, feed: activityFeed, prInfoFilter, agentThreads, filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, updateSearchPattern: (value) => updateSearchPattern(value) }, () => render())
       ),
       prInfoPanel: createPrInfoPanelFollower(() => prInfoPanel),
     },

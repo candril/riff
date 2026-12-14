@@ -113,6 +113,8 @@ import { createStatusBarIsland } from "./app/status-bar"
 import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
+import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
+import { anchorFilesToRead } from "./features/agent-threads/drift"
 import { agentComposerActivity } from "./features/agent-threads/keys"
 import { loadPrAgentThreads } from "./features/agent-threads/pr-thread"
 import { watchAgentThreads, type StopWatching } from "./storage/agent-threads-watch"
@@ -255,7 +257,7 @@ export async function createApp(options: AppOptions = {}) {
   const chatColumnState = createChatColumnState()
   // Agent threads are a PR's alone (spec 121); a local review never loads any.
   // The loader reads `state.source` on each call, so a switch to another PR loads that PR's.
-  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadPrAgentThreads(state.source) : []))
+  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadPrAgentThreads(state.source) : []), fileContent.contents)
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
@@ -533,6 +535,11 @@ export async function createApp(options: AppOptions = {}) {
     }
     renderFrame()
     proposals.afterRender()
+    // Where each agent thread's line is now is read off the same files expanded context reads, fetched once per load
+    // or refresh (a reload clears them) for the files a thread is on and nothing has read yet. After this pass:
+    // a read draws as it starts.
+    const unread = anchorFilesToRead(agentThreads.stored(), (name) => fileContent.entry(name) !== null)
+    if (unread.length > 0) queueMicrotask(() => unread.forEach((filename) => void loadFileContent(filename)))
   }
 
   const statusBar = createStatusBarIsland(renderer)
@@ -550,6 +557,7 @@ export async function createApp(options: AppOptions = {}) {
     stopWatchingAgentThreads = null
     if (!isPrSource(state.source)) return
     void agentThreads.load().then(() => render())
+    void restoreAgentOpenOnly(agentThreads, state.source, () => state.source).then(() => render())
     stopWatchingAgentThreads = watchAgentThreads(
       state.source,
       () => void agentThreads.load().then(() => render()),
@@ -798,9 +806,9 @@ export async function createApp(options: AppOptions = {}) {
         composerPickers,
       }),
       prompt: createPromptFollower(
-        promptIslandsOf(islands, feedIsland, threadPanel),
+        promptIslandsOf(islands, feedIsland, threadPanel, agentThreadPanel),
         writePrompt(
-          { getState: () => state, setState: setAppState, feed: activityFeed, prInfoFilter, filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, updateSearchPattern: (value) => searchHandler.updatePattern(value) },
+          { getState: () => state, setState: setAppState, feed: activityFeed, prInfoFilter, agentThreads, filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, updateSearchPattern: (value) => searchHandler.updatePattern(value) },
           () => renderFrame()
         )
       ),
@@ -1444,6 +1452,7 @@ export async function createApp(options: AppOptions = {}) {
       linePeek,
       feed: activityFeed,
       prInfoFilter,
+      agentThreads,
       diffOptions,
       handlers: actionHandlers,
       commandKeys: paletteKeys,
@@ -1576,6 +1585,7 @@ export async function createApp(options: AppOptions = {}) {
     agentComposer: agentThreadPanel.composer,
     agentPanelScroll: agentThreadPanel.scrollBy,
     agentDispatch: agentDispatch.dispatch,
+    savePanelFilters: updatePanelFilters,
     help,
     confirm,
     previewDeploys,

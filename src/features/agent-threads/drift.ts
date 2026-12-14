@@ -1,5 +1,6 @@
 import { findAnchoredLine } from "../../utils/line-drift"
-import type { AgentThreadAnchor } from "./types"
+import type { FileContentCache } from "../file-content/state"
+import type { AgentThread, AgentThreadAnchor } from "./types"
 
 /**
  * Where an agent thread's anchor sits once the PR's head has moved.
@@ -39,4 +40,64 @@ export function anchorDrift(anchor: AgentThreadAnchor, lines: string[] | null): 
   if (anchor.startLine === undefined) return { kind: "moved", line: at }
   const span = anchor.line - anchor.startLine
   return { kind: "moved", line: at, startLine: Math.max(1, at - span) }
+}
+
+/**
+ * A file's lines on one side, as riff has read it: undefined while it has
+ * not been read (or could not be), null where the file is not on that side.
+ */
+export type SideLines = (filename: string, side: "LEFT" | "RIGHT") => string[] | null | undefined
+
+/**
+ * The threads as the files read now: a moved thread's anchor at its new
+ * line, a lost one marked. The stored anchor stays what it was; this is
+ * only where riff draws it. A file not read yet leaves its threads where
+ * they were stored.
+ */
+export function placeAgentThreads(threads: readonly AgentThread[], lines: SideLines): readonly AgentThread[] {
+  let changed = false
+  const placed = threads.map((thread) => {
+    const anchor = thread.anchor
+    if (!anchor?.anchorHash) return thread
+    const read = lines(anchor.filename, anchor.side)
+    if (read === undefined) return thread
+    const drift = anchorDrift(anchor, read)
+    if (drift.kind === "here" || drift.kind === "unchecked") return thread
+    changed = true
+    if (drift.kind === "lost") return { ...thread, placement: { kind: "lost" as const } }
+    const { startLine: _, ...rest } = anchor
+    return {
+      ...thread,
+      anchor: { ...rest, line: drift.line, ...(drift.startLine !== undefined ? { startLine: drift.startLine } : {}) },
+      placement: { kind: "moved" as const, fromLine: anchor.line, ...(anchor.startLine !== undefined ? { fromStartLine: anchor.startLine } : {}) },
+    }
+  })
+  return changed ? placed : threads
+}
+
+/** The files a thread's anchor can be checked against that riff has not read yet, each once. */
+export function anchorFilesToRead(threads: readonly AgentThread[], read: (filename: string) => boolean): string[] {
+  const files = new Set<string>()
+  for (const thread of threads) {
+    const anchor = thread.anchor
+    if (anchor?.anchorHash && !read(anchor.filename)) files.add(anchor.filename)
+  }
+  return [...files]
+}
+
+/** Each side of the files in riff's content cache as lines, the way `placeAgentThreads` reads them. */
+export function cachedSideLines(contents: FileContentCache): SideLines {
+  const split = new Map<string, string[] | null>()
+  return (filename, side) => {
+    const entry = contents[filename]
+    // An error says nothing about the line: it may be the network, not the file.
+    if (!entry || entry.loading || entry.error !== undefined) return undefined
+    const key = `${side}:${filename}`
+    const known = split.get(key)
+    if (known !== undefined) return known
+    const text = side === "RIGHT" ? entry.newContent : entry.oldContent
+    const lines = text === null ? null : text.split("\n")
+    split.set(key, lines)
+    return lines
+  }
 }

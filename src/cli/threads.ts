@@ -20,6 +20,7 @@ import { parsePrLink } from "../features/deep-link/parse"
 import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/types"
 import { appendMessage, createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../storage/agent-threads"
 import { hashLine } from "../utils/line-hash"
+import { anchorDrift } from "../features/agent-threads/drift"
 import { installOpencodeSkill } from "./opencode-skill"
 
 export const THREADS_USAGE = [
@@ -36,6 +37,8 @@ export interface ThreadsDeps {
   install: () => string
   /** The file at `filename`, relative to the repo root, as the checkout has it; null when it cannot be read. */
   readSource: (filename: string) => Promise<string | null>
+  /** The file as the PR's base has it, which a thread on an old line is looked for in; null when it cannot be read. */
+  readBase: (source: string, filename: string) => Promise<string | null>
   now: () => string
   out: (line: string) => void
   error: (line: string) => void
@@ -53,6 +56,13 @@ const liveDeps: ThreadsDeps = {
     const { findRepoRoot } = await import("../storage/resolve")
     const root = (await findRepoRoot()) ?? process.cwd()
     return readFile(join(root, filename), "utf8").catch(() => null)
+  },
+  readBase: async (source, filename) => {
+    const match = source.match(/^gh:([^/]+)\/([^#]+)#(\d+)$/)
+    if (!match) return null
+    const { getPrBaseFileContent } = await import("../providers/github/content")
+    const read = await getPrBaseFileContent(match[1]!, match[2]!, Number(match[3]), filename)
+    return read.ok ? read.content : null
   },
   now: () => new Date().toISOString(),
   out: (line) => console.log(line),
@@ -121,10 +131,53 @@ export function listLine(thread: StoredAgentThread): string {
   return `${thread.id.slice(0, SHORT_ID)}  ${anchorLabel(thread.anchor)}  [${state}]  ${said}`
 }
 
-function listJson(thread: StoredAgentThread) {
+/**
+ * Where a thread's line is now, as `riff comments` says it of a note's:
+ * `here`, `moved` to `line` (and `startLine`), or `lost`. Null when there is
+ * nothing to compare against: a thread on the PR, an anchor written without
+ * a hash, or a file that cannot be read.
+ */
+export type ThreadDrift = { state: "here" | "moved"; line: number; startLine?: number } | { state: "lost"; line: null } | null
+
+export function threadDrift(anchor: AgentThreadAnchor | null, text: string | null | undefined): ThreadDrift {
+  if (!anchor?.anchorHash || text === undefined) return null
+  // A file that cannot be read may be the read failing; anchorDrift calls a missing file lost, which is not known here.
+  if (text === null) return null
+  const drift = anchorDrift(anchor, text.split("\n"))
+  switch (drift.kind) {
+    case "unchecked":
+      return null
+    case "lost":
+      return { state: "lost", line: null }
+    case "here":
+      return { state: "here", line: anchor.line, ...(anchor.startLine !== undefined ? { startLine: anchor.startLine } : {}) }
+    case "moved":
+      return { state: "moved", line: drift.line, ...(drift.startLine !== undefined ? { startLine: drift.startLine } : {}) }
+  }
+}
+
+/** Each anchored file read once per side: the checkout for a thread on the new side, the PR's base for one on the old. */
+async function driftsOf(threads: readonly StoredAgentThread[], source: string, deps: ThreadsDeps): Promise<Map<string, ThreadDrift>> {
+  const reads = new Map<string, Promise<string | null>>()
+  const read = (anchor: AgentThreadAnchor) => {
+    const key = `${anchor.side}:${anchor.filename}`
+    if (!reads.has(key)) reads.set(key, anchor.side === "LEFT" ? deps.readBase(source, anchor.filename) : deps.readSource(anchor.filename))
+    return reads.get(key)!
+  }
+  const entries = await Promise.all(
+    threads.map(async (thread): Promise<[string, ThreadDrift]> => [
+      thread.id,
+      thread.anchor?.anchorHash ? threadDrift(thread.anchor, await read(thread.anchor)) : null,
+    ])
+  )
+  return new Map(entries)
+}
+
+function listJson(thread: StoredAgentThread, drift?: ThreadDrift) {
   return {
     id: thread.id,
     anchor: thread.anchor,
+    ...(drift !== undefined ? { drift } : {}),
     state: thread.state,
     resolved: thread.resolved,
     summary: thread.summary,
@@ -231,7 +284,10 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
 
   const threads = await loadAgentThreads(source)
   if (verb === "list") {
-    if (json) deps.out(JSON.stringify(threads.map(listJson), null, 2))
+    if (json) {
+      const drifts = await driftsOf(threads, source, deps)
+      deps.out(JSON.stringify(threads.map((thread) => listJson(thread, drifts.get(thread.id) ?? null)), null, 2))
+    }
     else if (threads.length === 0) deps.out(`No agent threads on ${source}`)
     else for (const thread of threads) deps.out(listLine(thread))
     return 0

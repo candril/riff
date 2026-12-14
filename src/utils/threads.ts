@@ -11,6 +11,8 @@ export interface Thread {
   comments: Comment[]           // Root + replies, chronological order
   resolved: boolean
   outdated: boolean             // GitHub flagged this thread as outdated (line moved)
+  /** An agent thread whose line the file no longer has (spec 121). */
+  lost?: boolean
 }
 
 /**
@@ -26,7 +28,8 @@ export function heldOpen(root: Comment): boolean {
  * Whether a thread renders collapsed (header only) in the inline comment
  * overlay. `toggledThreadIds` holds the threads the user has flipped away
  * from their default fold state with `za`: resolved threads default to
- * collapsed (keeps long-since-resolved discussions scannable), every other
+ * collapsed (keeps long-since-resolved discussions scannable), and so do
+ * agent threads whose line is lost, every other
  * thread defaults to expanded. Navigation (display order) and rendering
  * both key off this so j/k only lands on drawn comments.
  */
@@ -34,7 +37,7 @@ export function isThreadCollapsed(
   thread: Thread,
   toggledThreadIds: ReadonlySet<string>
 ): boolean {
-  return thread.resolved !== toggledThreadIds.has(thread.id)
+  return (thread.resolved || thread.lost === true) !== toggledThreadIds.has(thread.id)
 }
 
 /** The folds the reader has changed in the thread panel. */
@@ -156,6 +159,7 @@ export function groupIntoThreads(comments: Comment[]): Thread[] {
       comments: threadComments,
       resolved: root.isThreadResolved ?? false, // Use resolved state from root comment
       outdated: root.outdated ?? false, // Outdated state from root comment
+      ...(root.agentPlacement?.kind === "lost" ? { lost: true } : {}),
     }
   })
   

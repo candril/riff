@@ -11,6 +11,7 @@ export const promptOwners = [
   "action-menu",
   "feed-filter",
   "comments-filter",
+  "agent-filter",
 ] as const
 
 export type PromptOwner = (typeof promptOwners)[number]
@@ -48,7 +49,8 @@ type PromptFrameIslands = Record<
 export function promptIslandsOf(
   islands: PromptFrameIslands,
   feed: PromptIsland,
-  threadPanel: PromptIsland
+  threadPanel: PromptIsland,
+  agentThreadPanel: PromptIsland
 ): Record<PromptOwner, PromptIsland> {
   return {
     search: islands.searchPrompt,
@@ -60,5 +62,6 @@ export function promptIslandsOf(
     "action-menu": islands.actionMenu,
     "feed-filter": feed,
     "comments-filter": threadPanel,
+    "agent-filter": agentThreadPanel,
   }
 }

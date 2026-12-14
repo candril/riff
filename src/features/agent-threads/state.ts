@@ -10,8 +10,15 @@
 
 import { createSignal } from "solid-js"
 import { createComposerPickersState } from "../inline-comment-overlay/composer-pickers-state"
-import { agentAdjacentThreadStop, agentPanelStops, agentStopAt, agentThreadStopOf, agentThreadStops, type AgentPanelView } from "./adapter"
+import { agentAdjacentThreadStop, agentPanelStops, agentPanelThreads, agentStopAt, agentThreadStopOf, agentThreadStops, type AgentPanelView } from "./adapter"
+import { cachedSideLines, placeAgentThreads } from "./drift"
+import type { FileContentCache } from "../file-content/state"
 import type { AgentThread, AgentThreadAnchor } from "./types"
+
+/** A resolved thread starts folded, and so does one whose line is gone: there is nothing on the diff it is about. */
+function foldedByDefault(thread: AgentThread): boolean {
+  return thread.resolved || thread.placement?.kind === "lost"
+}
 
 /** What the panel's composer writes: a new thread on a line, a range or the PR (a null anchor), or a reply. */
 export type AgentComposing = { kind: "new"; anchor: AgentThreadAnchor | null } | { kind: "reply"; threadId: string }
@@ -23,8 +30,23 @@ export type AgentThreadsLoader = () => readonly AgentThread[] | Promise<readonly
 
 export const noAgentThreads: AgentThreadsLoader = () => []
 
-export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThreads) {
-  const [threads, setThreads] = createSignal<readonly AgentThread[]>([])
+/**
+ * `contents` is riff's cache of the files' two sides: a thread whose line
+ * moved there is drawn where it went, and one whose line is gone is marked
+ * lost (drift.ts). Without it every thread sits on its stored line.
+ */
+export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThreads, contents?: () => FileContentCache) {
+  const [stored, setThreads] = createSignal<readonly AgentThread[]>([])
+  // threads() is read many times a frame; it is placed again only when the threads or the files change.
+  let placedFor: { stored: readonly AgentThread[]; contents: FileContentCache | undefined; placed: readonly AgentThread[] } | null = null
+  const threads = (): readonly AgentThread[] => {
+    const list = stored()
+    const files = contents?.()
+    if (placedFor && placedFor.stored === list && placedFor.contents === files) return placedFor.placed
+    const placed = files ? placeAgentThreads(list, cachedSideLines(files)) : list
+    placedFor = { stored: list, contents: files, placed }
+    return placed
+  }
   const [open, setOpen] = createSignal(false)
   const [highlightedIndex, setHighlightedIndex] = createSignal(0)
   const [composing, setComposing] = createSignal<AgentComposing | null>(null)
@@ -33,7 +55,9 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [openShelves, setOpenShelves] = createSignal<ReadonlySet<string>>(new Set())
   const [toggledThreads, setToggledThreads] = createSignal<ReadonlySet<string>>(new Set())
   const [openOnly, setOpenOnly] = createSignal(false)
-  const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves(), toggledThreads: toggledThreads(), openOnly: openOnly() })
+  const [filter, setFilterText] = createSignal("")
+  const [filterInput, setFilterInput] = createSignal(false)
+  const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves(), toggledThreads: toggledThreads(), openOnly: openOnly(), filter: filter() })
   // Only the mention picker's session is used, for the `@` attach picker (attach.ts); the rest go unset.
   const pickers = createComposerPickersState()
   let loadsStarted = 0
@@ -41,6 +65,14 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
 
   const clampHighlight = (list: readonly AgentThread[]) =>
     setHighlightedIndex((at) => Math.max(0, Math.min(at, agentThreadStops(list, view()) - 1)))
+  const setOpenOnlyKeeping = (on: boolean) => {
+    if (on === openOnly()) return
+    const before = agentStopAt(threads(), highlightedIndex(), view())
+    setOpenOnly(on)
+    const kept = before ? agentPanelStops(threads(), view()).findIndex((stop) => stop.id === before.id) : -1
+    if (kept >= 0) setHighlightedIndex(kept)
+    else clampHighlight(threads())
+  }
   const setToggled = (threadId: string, on: boolean) =>
     setToggledThreads((current) => {
       if (current.has(threadId) === on) return current
@@ -51,7 +83,10 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     })
 
   return {
+    /** The threads where the files have them now (`placeAgentThreads`); what the panel, the signs and the keys read. */
     threads,
+    /** The threads as stored, their anchors where they were written. */
+    stored,
     open,
     highlightedIndex,
     /** What the composer is writing, or null while it is closed. */
@@ -72,11 +107,34 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     openOnly,
     /** The highlight stays on the row it was on where that row is still drawn. */
     toggleOpenOnly() {
-      const before = agentStopAt(threads(), highlightedIndex(), view())
-      setOpenOnly(!openOnly())
-      const kept = before ? agentPanelStops(threads(), view()).findIndex((stop) => stop.id === before.id) : -1
-      if (kept >= 0) setHighlightedIndex(kept)
-      else clampHighlight(threads())
+      setOpenOnlyKeeping(!openOnly())
+    },
+    /** H as the review's panels file has it, read as the review loads. */
+    setOpenOnly(on: boolean) {
+      setOpenOnlyKeeping(on)
+    },
+    /** `/`, as on the human panel (spec 065): what the threads are narrowed to, and whether it is being typed. */
+    filter,
+    filterInput,
+    /** Opens the prompt on the filter there is, so it is edited rather than retyped. */
+    startFilter() {
+      setFilterInput(true)
+    },
+    /** Each keystroke narrows afresh, from the top, as the human panel's does. */
+    setFilter(value: string) {
+      setFilterText(value)
+      setHighlightedIndex(0)
+      clampHighlight(threads())
+    },
+    /** Enter: keep what the filter left and hand the keys back. */
+    commitFilter() {
+      setFilterInput(false)
+    },
+    /** Escape: drop the filter entirely. */
+    clearFilter() {
+      setFilterText("")
+      setFilterInput(false)
+      clampHighlight(threads())
     },
     /** What the panel draws beyond the threads, for counting its stops. */
     view,
@@ -117,11 +175,15 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     openOn(threadId: string) {
       const thread = threads().find((t) => t.id === threadId)
       if (!thread) return
-      // Asked for by name, a resolved thread is shown even under H.
+      // Asked for by name, a resolved thread is shown even under H, and one `/` left out even under the filter.
       if (thread.resolved && openOnly()) setOpenOnly(false)
+      if (!agentPanelThreads(threads(), view()).includes(thread)) {
+        setFilterText("")
+        setFilterInput(false)
+      }
       const shelf = thread.anchor?.filename ?? ""
       if (thread.resolved && !openShelves().has(shelf)) setOpenShelves((current) => new Set([...current, shelf]))
-      if (thread.resolved !== toggledThreads().has(threadId)) setToggled(threadId, !toggledThreads().has(threadId))
+      if (foldedByDefault(thread) !== toggledThreads().has(threadId)) setToggled(threadId, !toggledThreads().has(threadId))
       const at = agentThreadStopOf(threads(), threadId, view())
       if (at !== null) setHighlightedIndex(at)
     },
@@ -144,9 +206,12 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     },
     /** A thread riff itself wrote, which the watcher does not report back. */
     upsert(thread: AgentThread) {
-      const list = threads()
+      const list = stored()
       const at = list.findIndex((t) => t.id === thread.id)
-      const next = at < 0 ? [...list, thread] : list.map((t, i) => (i === at ? thread : t))
+      // A thread read off threads() is placed: its anchor goes back to the stored one, which placing never rewrites.
+      const { placement, ...rest } = thread
+      const own = placement && at >= 0 ? { ...rest, anchor: list[at]!.anchor } : rest
+      const next = at < 0 ? [...list, own] : list.map((t, i) => (i === at ? own : t))
       setThreads(next)
       clampHighlight(next)
     },
@@ -200,6 +265,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       setOpenShelves(new Set<string>())
       setToggledThreads(new Set<string>())
       setOpenOnly(false)
+      setFilterText("")
+      setFilterInput(false)
     },
   }
 }

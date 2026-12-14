@@ -20,6 +20,7 @@ import type { ChatAtPicker } from "../features/chat/at-picker"
 import type { ChatColumnState } from "../features/chat/column-state"
 import type { AgentThreadsState } from "../features/agent-threads/state"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
+import type { SaveAgentOpenOnly } from "../features/agent-threads/panel-filters"
 import type { HelpState } from "../features/help/state"
 import type { ConfirmState } from "../features/confirm/state"
 import type { PreviewDeploys } from "../features/preview-deploys"
@@ -156,6 +157,8 @@ export interface AppKeyContext {
   agentPanelScroll?: (delta: 1 | -1) => boolean
   /** Who answers a message sent in an agent thread; nobody where it is absent. */
   agentDispatch?: AgentThreadDispatch
+  /** Where the agent panel's `H` is kept with the review; for the session alone where it is absent. */
+  savePanelFilters?: SaveAgentOpenOnly
   /** The help overlay's state, the same instance the frame pass reads. */
   help: HelpState
   /** The confirm dialog's state, the same instance the frame pass reads. */

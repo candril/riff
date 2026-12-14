@@ -1,7 +1,7 @@
 # Agent Threads
 
 **Status**: Done — the agent panel opens from the palette's Toggle Agent Threads; one edit at a time is the lead's to keep, by the skill
-**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3); the human panel's filter (`/`, Ctrl-f) in the agent panel
+**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3)
 
 ## Description
 
@@ -58,6 +58,17 @@ thread, and start one on a line itself.
   marks each kind apart. `A` in the diff, beside `c` and `C` that start a
   comment, starts one on the cursor's line or the selection, opening the
   agent panel in the human panel's place.
+- **Threads follow their code.** A line thread stores its line and a hash
+  of what the line read, and across pushes riff looks for that line in
+  the file as it reads now, as spec 086 does for notes: the base for an
+  anchor on a removed line, the PR's head otherwise. It is `here`,
+  `moved` or `lost`. A moved thread shows `moved :3 → :5` and its sign
+  sits on the new line; a lost one shows `⊘ lost`, has no sign in the
+  diff and starts folded. Only where riff draws the thread changes: the
+  stored anchor is never rewritten. An anchor without a hash stays where
+  it was stored. `riff threads list --json` reports each thread's `drift`
+  (`here`, `moved` with its new `line` and `startLine`, or `lost`), read
+  against the checkout, or the base for a removed-line anchor.
 - **A thread for the whole PR.** The first thread in the agent panel has
   no anchor and stands where the chat column was. The chat column's key
   (Ctrl-r) opens and closes the agent panel as Ctrl-t does the human one:
@@ -77,7 +88,11 @@ thread, and start one on a line itself.
   Ctrl-d/Ctrl-u half a page of drawn rows, `za` folds or unfolds a thread
   and opens or closes a shelf, Enter goes to the thread's line with focus
   (on a shelf it opens or closes it; on the PR's thread it does nothing),
-  `H` shows open threads only, Ctrl-e widens the thread column (one
+  `H` shows open threads only and is kept with the PR beside the human
+  panel's own (`agentOpenThreadsOnly` in its panels file), `/` filters the
+  threads by author, text or file in a prompt of the panel's own (spec
+  065's routing; Enter keeps it, Esc drops it, Ctrl-f is the file picker
+  here as on the human panel), Ctrl-e widens the thread column (one
   setting for both panels), `o` opens the thread's file in `$EDITOR` at
   its line, `Y` copies the highlighted message's text, `gx`/`gX` open or
   copy a link in the thread's messages, `g?` shows the keymap, `q` and Esc

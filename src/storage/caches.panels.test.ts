@@ -33,13 +33,13 @@ async function writePanels(root: string, text: string): Promise<void> {
   await writeFile(join(root, ".riff", "local", "panels.json"), text)
 }
 
-const NONE = { openThreadsOnly: false, unviewedFilesOnly: false }
+const NONE = { openThreadsOnly: false, unviewedFilesOnly: false, agentOpenThreadsOnly: false }
 
 describe("the panels file", () => {
   test("gives back what was saved, per review", async () => {
     await inRepo(async () => {
-      await savePanelFilters("local", { openThreadsOnly: true, unviewedFilesOnly: false })
-      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: false })
+      await savePanelFilters("local", { openThreadsOnly: true, unviewedFilesOnly: false, agentOpenThreadsOnly: false })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: false, agentOpenThreadsOnly: false })
       expect(await loadPanelFilters("gh:owner/repo#1")).toEqual(NONE)
     })
   })
@@ -57,7 +57,7 @@ describe("the panels file", () => {
   test("reads a missing or mistyped field as off", async () => {
     await inRepo(async (root) => {
       await writePanels(root, '{"unviewedFilesOnly": true}')
-      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: false, unviewedFilesOnly: true })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: false, unviewedFilesOnly: true, agentOpenThreadsOnly: false })
       await writePanels(root, '{"openThreadsOnly": "yes"}')
       expect(await loadPanelFilters("local")).toEqual(NONE)
     })
@@ -67,11 +67,13 @@ describe("the panels file", () => {
 describe("updating one filter", () => {
   test("keeps the other field as the file has it", async () => {
     await inRepo(async () => {
-      await savePanelFilters("local", { openThreadsOnly: true, unviewedFilesOnly: false })
+      await savePanelFilters("local", { openThreadsOnly: true, unviewedFilesOnly: false, agentOpenThreadsOnly: false })
       await updatePanelFilters("local", { unviewedFilesOnly: true })
-      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: true })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: true, agentOpenThreadsOnly: false })
       await updatePanelFilters("local", { openThreadsOnly: false })
-      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: false, unviewedFilesOnly: true })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: false, unviewedFilesOnly: true, agentOpenThreadsOnly: false })
+      await updatePanelFilters("local", { agentOpenThreadsOnly: true })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: false, unviewedFilesOnly: true, agentOpenThreadsOnly: true })
     })
   })
 
@@ -83,7 +85,7 @@ describe("updating one filter", () => {
         writes.push(updatePanelFilters("local", { openThreadsOnly: i % 2 === 1 }))
       }
       await Promise.all(writes)
-      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: false })
+      expect(await loadPanelFilters("local")).toEqual({ openThreadsOnly: true, unviewedFilesOnly: false, agentOpenThreadsOnly: false })
     })
   })
 })

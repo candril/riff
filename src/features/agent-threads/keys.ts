@@ -11,7 +11,8 @@
  * diff's cursor along, `J`/`K`/Ctrl-n the threads, `gg`/`G` the ends,
  * Ctrl-d/Ctrl-u half a page, `za` folds a thread or opens a shelf, Enter
  * goes to the thread's line, `x` resolves or reopens, `H` shows open
- * threads only, Ctrl-e widens the column, `o` opens the file, `Y` copies
+ * threads only (kept with the review), `/` filters them as the human
+ * panel's does, Ctrl-e widens the column, `o` opens the file, `Y` copies
  * the message, `gx`/`gX` its links, `g?` the keymap, `q` and Esc close,
  * Ctrl-h goes back to the diff. `n` starts a thread on the PR and `r`
  * replies; a thread on a line is started from the diff with `A`
@@ -43,6 +44,7 @@ import { gutterWidths } from "../../components/thread-rows-estimate"
 import type { Comment } from "../../types"
 import { noDispatch, setAgentThreadResolved, sendAgentMessage, type AgentThreadDispatch } from "./compose"
 import type { AgentThreadsState } from "./state"
+import { saveAgentOpenOnly, type SaveAgentOpenOnly } from "./panel-filters"
 
 export interface AgentThreadsKeyDeps {
   getState: () => AppState
@@ -71,6 +73,10 @@ export interface AgentThreadsKeyDeps {
   toggleHelp?: () => void
   /** `gx` opens a link in the thread's messages, the highlighted one first; `gX` copies it. */
   openLinks?: (messages: Array<{ title: string; text: string }>, action: "open" | "copy") => void
+  /** Where `H` is remembered with the review (panel-filters.ts); kept for the session alone without it. */
+  savePanelFilters?: SaveAgentOpenOnly
+  /** `/` and its prompt, routed as every surface's filter is (view-filter.ts); the panel has no filter without it. */
+  filter?: { start: () => void; commit: () => void; clear: () => void }
 }
 
 export const AGENT_THREADS_TOGGLE = "agentThreads.toggle"
@@ -81,9 +87,12 @@ const SETTLES_CHORD = new Set(["fold", "armG", "resolve", "help", "copyLink"])
 /** How long a `z` waits for its `a`, as the human panel's does. */
 const CHORD_TIMEOUT_MS = 500
 
-/** Ctrl-h, Ctrl-n, Ctrl-j/k, Ctrl-d/u and Ctrl-e are the panel's own, as on the human panel; terminals deliver bare Ctrl-h as backspace. */
-function passesThrough(key: KeyEvent): boolean {
-  return key.ctrl && !["h", "n", "j", "k", "d", "u", "e"].includes(key.name)
+/**
+ * Ctrl-h, Ctrl-n, Ctrl-j/k, Ctrl-d/u and Ctrl-e are the panel's own, as on the human panel; terminals deliver bare Ctrl-h as backspace.
+ * The filter prompt keeps every key, as the human panel's does.
+ */
+function passesThrough(key: KeyEvent, filtering: boolean): boolean {
+  return !filtering && key.ctrl && !["h", "n", "j", "k", "d", "u", "e"].includes(key.name)
 }
 
 /**
@@ -130,7 +139,8 @@ export function agentThreadsKey(deps: AgentThreadsKeyDeps): void {
 export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKeyDeps): () => void {
   const focused = () => deps.agentThreads.open() && deps.getState().focusedPanel === "agent-threads"
   const composing = () => focused() && deps.agentThreads.composing() !== null && deps.composer !== undefined
-  const captured = riffKeymap.capture((key) => focused() && !composing() && !passesThrough(key))
+  const filtering = () => deps.agentThreads.filterInput()
+  const captured = riffKeymap.capture((key) => focused() && !composing() && !passesThrough(key, filtering()))
   // `za` and `gg` as the human panel has them (view-chords.ts): the first key arms the chord for a while, and any other breaks it off.
   const armed: { key: "z" | "g"; at: number } = { key: "z", at: -Infinity }
   const completes = (first: "z" | "g") => {
@@ -192,8 +202,28 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
     bindings: [],
   })
 
+  // Above the panel's keys while the prompt is up: its field types every key but these.
+  const unregisterFilter = riffKeymap.keymap.registerLayer({
+    enabled: () => captured.holds() && filtering(),
+    commands: [
+      command("filterClose", "Drop the filter", () => {
+        deps.filter?.clear()
+        deps.render()
+      }),
+      command("filterCommit", "Keep the filter", () => {
+        deps.filter?.commit()
+        deps.render()
+      }),
+    ],
+    bindings: [
+      ...anyModifiers("escape", "agentThreads.filterClose"),
+      ...anyModifiers("return", "agentThreads.filterCommit"),
+      ...anyModifiers("enter", "agentThreads.filterCommit"),
+    ],
+  })
+
   const unregisterPanel = riffKeymap.keymap.registerLayer({
-    enabled: () => captured.holds(),
+    enabled: () => captured.holds() && !filtering(),
     commands: [
       command("down", "Next row", () => {
         if (!deps.scroll?.(1)) {
@@ -284,6 +314,12 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       command("expand", "Widen or narrow the panel", move((s) => ({ ...s, inlineCommentOverlay: { ...s.inlineCommentOverlay, expanded: !s.inlineCommentOverlay.expanded } }))),
       command("openOnly", "Show open threads only", () => {
         agentThreads.toggleOpenOnly()
+        if (deps.savePanelFilters) saveAgentOpenOnly(deps.getState().source, agentThreads.openOnly(), deps.savePanelFilters)
+        deps.render()
+      }),
+      command("filter", "Filter the threads", () => {
+        if (!deps.filter) return
+        deps.filter.start()
         deps.render()
       }),
       command("copyBody", "Copy the message's text", () => {
@@ -324,6 +360,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       ...anyModifiers("ctrl+u", "agentThreads.halfUp"),
       ...anyModifiers("ctrl+e", "agentThreads.expand"),
       ...without(["ctrl", "meta"], anyModifiers("shift+h", "agentThreads.openOnly")),
+      ...without(["ctrl"], anyModifiers("/", "agentThreads.filter")),
       ...without(["ctrl"], anyModifiers("shift+y", "agentThreads.copyBody")),
       ...without(["ctrl", "shift"], anyModifiers("o", "agentThreads.openInEditor")),
       ...anyModifiers("backspace", "agentThreads.focusDiff"),
@@ -334,6 +371,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
   return () => {
     captured()
     unregisterToggle()
+    unregisterFilter()
     unregisterPanel()
     unregisterComposer()
   }

@@ -127,7 +127,7 @@ describe("the layout on a screen of a given width", () => {
 // The agent panel's keys (spec 121) beside the comments' own, and Ctrl+r where the chat's was.
 test("the agent panel's keys are listed with the comments, A among them, and Ctrl+r toggles the agent panel", () => {
   const comments = HELP_SECTIONS.find((s) => s.title === "Comments")!.keys
-  expect(comments.filter(([, desc]) => desc.startsWith("Agent panel")).map(([key]) => key)).toEqual(["n / r / x", "za / J / K / H", "o / Y / gx"])
+  expect(comments.filter(([, desc]) => desc.startsWith("Agent panel")).map(([key]) => key)).toEqual(["n / r / x", "za / J / K / H", "o / Y / gx / /"])
   expect(comments.find(([key]) => key === "A")?.[1]).toContain("Agent thread on the line")
   const panels = HELP_SECTIONS.find((s) => s.title === "Panels & Files")!.keys
   expect(panels.find(([key]) => key === "Ctrl+r")?.[1]).toContain("agent panel")

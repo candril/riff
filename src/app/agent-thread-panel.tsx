@@ -9,6 +9,7 @@ import { colors, theme } from "../theme"
 import { withBodiesAsDrawn } from "./thread-panel"
 import { mountSolid } from "./solid-island"
 import { createIslandComposer } from "./island-composer"
+import { createIslandPrompt } from "./island-prompt"
 import type { ComposerActivity } from "./composer-session"
 import type { AgentThreadPanelInput } from "./panel-frame-models"
 
@@ -39,7 +40,8 @@ function focusOf(model: ThreadPanelModel): { key: string | null; window: string 
  * The agent threads (spec 121) in the thread column, in the human panel's
  * place: the same view, drawn from the same model with the agent's
  * statuses. It has a composer of its own, so writing in an agent thread
- * never touches the comment composer's draft, and no filter field yet.
+ * never touches the comment composer's draft, and a `/` filter field of its
+ * own, as each island owns its prompt's field.
  * `onActivity` hears every change to the composer's text and cursor, for
  * the `@opencode` completion.
  *
@@ -56,6 +58,7 @@ export function createAgentThreadPanelIsland(renderer: CliRenderer, options: { o
   const [scrolled, setScrolled] = createSignal(false)
   const markdown = threadPanelMarkdown(renderer)
   const composer = createIslandComposer()
+  const prompt = createIslandPrompt("agent-filter")
   let viewport: BoxRenderable | undefined
   let offset = 0
   let reveal = false
@@ -116,11 +119,12 @@ export function createAgentThreadPanelIsland(renderer: CliRenderer, options: { o
   const island = mountSolid(
     renderer,
     () => {
+      const field = prompt.createField()
       const composerField = composer.createField()
       return (
         <ThreadPanelView
           model={state.model}
-          field={<box />}
+          field={field}
           composer={composerField}
           markdown={markdown}
           scrolled={scrolled()}
@@ -180,6 +184,9 @@ export function createAgentThreadPanelIsland(renderer: CliRenderer, options: { o
       settle(stack, offset + delta)
       return true
     },
+    /** `/`'s field, handed its session as the human panel's is (prompt-routing.ts). */
+    prompt: prompt.prompt,
+    field: prompt.field,
     /** The composer's textarea, which the panel's keys read and fill. */
     composer: composer.handle,
     dispose() {

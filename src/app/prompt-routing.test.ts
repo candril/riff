@@ -65,6 +65,7 @@ describe("routing the open prompt", () => {
       openPromptModel(initial, searching(false), { ...closed, occurrencePicker: { ...occurrence, narrowing: true } }),
       openPromptModel(initial, searching(false), { ...closed, occurrencePicker: { ...occurrence, narrowing: false } }),
       openPromptModel(initial, searching(true), closed),
+      openPromptModel(initial, searching(false), { ...closed, agentThreads: { open: true, threads: [], highlightedIndex: 0, filter: "", filterInput: true } }),
     ]
     const owners = new Set(opened.map((prompt) => ownerOf(prompt!.key)))
     expect([...owners].sort()).toEqual([...promptOwners].sort())
@@ -78,7 +79,7 @@ describe("routing the open prompt", () => {
       )
     ) as unknown as Parameters<typeof promptIslandsOf>[0]
     const names = Object.fromEntries(
-      Object.entries(promptIslandsOf(islands, island("feed"), island("threadPanel"))).map(([owner, to]) => [
+      Object.entries(promptIslandsOf(islands, island("feed"), island("threadPanel"), island("agentThreadPanel"))).map(([owner, to]) => [
         owner,
         (to as unknown as { name: string }).name,
       ])
@@ -93,6 +94,7 @@ describe("routing the open prompt", () => {
       "action-menu": "actionMenu",
       "feed-filter": "feed",
       "comments-filter": "threadPanel",
+      "agent-filter": "agentThreadPanel",
     })
   })
 })

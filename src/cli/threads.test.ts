@@ -36,6 +36,7 @@ function cli(overrides: Partial<ThreadsDeps> = {}) {
     currentPr: async () => SOURCE,
     now: () => NOW,
     readSource: async (filename) => (filename === "src/c.ts" ? "one\ntwo\nthree\n  four\nfive\n\tsix  \n" : null),
+    readBase: async () => null,
     out: (line) => out.push(line),
     error: (line) => error.push(line),
     ...overrides,
@@ -99,11 +100,52 @@ describe("riff threads list", () => {
       expect(listed[0]).toEqual({
         id: "3f9c2a1e-0000-4000-8000-000000000001",
         anchor,
+        // Written without a hash: nothing says where its line went.
+        drift: null,
         state: "idle",
         resolved: false,
         summary: null,
         lastMessage: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "@opencode why\nis this nested?" },
       })
+    })
+  })
+
+  test("list --json says where each thread's line is now: the checkout for the new side, the PR's base for the old", async () => {
+    await withHome(async () => {
+      const hashed = (filename: string, line: number, text: string, side: "LEFT" | "RIGHT" = "RIGHT") => ({
+        filename,
+        line,
+        side,
+        anchorHash: hashLine(text),
+      })
+      const say = { author: "you" as const, at: "2026-12-14T10:00:00.000Z", body: "why" }
+      await createThread(SOURCE, { id: "a0000000-0000-4000-8000-000000000001", anchor: hashed("src/c.ts", 1, "one"), message: say })
+      await createThread(SOURCE, {
+        id: "a0000000-0000-4000-8000-000000000002",
+        anchor: { ...hashed("src/c.ts", 2, "three"), startLine: 1 },
+        message: say,
+      })
+      await createThread(SOURCE, { id: "a0000000-0000-4000-8000-000000000003", anchor: hashed("src/c.ts", 2, "gone"), message: say })
+      await createThread(SOURCE, { id: "a0000000-0000-4000-8000-000000000004", anchor: hashed("src/c.ts", 1, "old", "LEFT"), message: say })
+      await createThread(SOURCE, { id: "a0000000-0000-4000-8000-000000000005", anchor: null, message: say })
+      const bases: string[] = []
+      const { out, run } = cli({
+        readBase: async (source, filename) => {
+          bases.push(`${source} ${filename}`)
+          return "base\nold\n"
+        },
+      })
+      expect(await run("list", "--json")).toBe(0)
+      const drifts = Object.fromEntries(JSON.parse(out.join("\n")).map((t: { id: string; drift: unknown }) => [t.id.slice(-1), t.drift]))
+      expect(drifts).toEqual({
+        "1": { state: "here", line: 1 },
+        "2": { state: "moved", line: 3, startLine: 2 },
+        "3": { state: "lost", line: null },
+        "4": { state: "moved", line: 2 },
+        "5": null,
+      })
+      // The base is read for the old side alone, once per file.
+      expect(bases).toEqual([`${SOURCE} src/c.ts`])
     })
   })
 

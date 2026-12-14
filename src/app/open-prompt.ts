@@ -23,7 +23,7 @@ export interface PromptModel {
 export function openPromptModel(
   state: AppState,
   searchState: SearchState,
-  { filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, feed }: PromptSnapshots
+  { filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, feed, agentThreads }: PromptSnapshots
 ): PromptModel | null {
   if (actionMenu) {
     return {
@@ -60,6 +60,9 @@ export function openPromptModel(
 
   if (state.inlineCommentOverlay.filterInput) {
     return { key: "comments-filter", initialValue: state.inlineCommentOverlay.filter, placeholder: "filter comments…" }
+  }
+  if (agentThreads?.open && agentThreads.filterInput) {
+    return { key: "agent-filter", initialValue: agentThreads.filter ?? "", placeholder: "filter threads…" }
   }
   if (feed.filterInput) {
     return { key: "feed-filter", initialValue: feed.filter, placeholder: "filter the feed…" }
@@ -116,6 +119,7 @@ export function writePrompt(ctx: PromptWriteContext, render: () => void): (key: 
         ctx.commitPicker.setQuery(value)
         return render()
       case "comments-filter":
+      case "agent-filter":
       case "feed-filter":
         viewFilter.setFilter(ctx, value)
         return render()

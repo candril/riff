@@ -95,6 +95,7 @@ export interface ExecuteContext {
   linePeek: Pick<LinePeekState, "toggle">
   feed: viewFilter.ViewFilterContext["feed"]
   prInfoFilter: viewFilter.ViewFilterContext["prInfoFilter"]
+  agentThreads?: viewFilter.ViewFilterContext["agentThreads"]
   diffOptions: Pick<DiffOptionsState, "toggleWrap">
   handlers: ActionHandlers
   /** Each keymap command's `keys`, the palette's hints. */
@@ -170,7 +171,7 @@ export async function executeAction(
       break
 
     case "filter-view":
-      viewFilter.startFilter({ getState: () => state, setState, feed: ctx.feed, prInfoFilter: ctx.prInfoFilter })
+      viewFilter.startFilter({ getState: () => state, setState, feed: ctx.feed, prInfoFilter: ctx.prInfoFilter, ...(ctx.agentThreads ? { agentThreads: ctx.agentThreads } : {}) })
       render()
       break
 

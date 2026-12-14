@@ -45,6 +45,9 @@ export interface AgentThreadsSnapshot {
   toggledThreads?: ReadonlySet<string>
   /** H: the open threads alone. */
   openOnly?: boolean
+  /** `/`: what the threads are narrowed to, and whether it is being typed. */
+  filter?: string
+  filterInput?: boolean
 }
 
 /**
@@ -138,7 +141,7 @@ export interface Frame {
 export type PickerSnapshots = Pick<Frame, "filePicker" | "commentsPicker" | "occurrencePicker" | "marksPicker" | "commitPicker" | "actionMenu">
 
 /** What decides which prompt is typing: the pickers, and the feed, whose filter prompt is one of them. */
-export type PromptSnapshots = PickerSnapshots & Pick<Frame, "feed">
+export type PromptSnapshots = PickerSnapshots & Pick<Frame, "feed"> & Partial<Pick<Frame, "agentThreads">>
 
 // The last frame each followed accessor's followers finished drawing.
 const drawn = new WeakMap<Accessor<Frame | null>, Frame | null>()

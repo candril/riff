@@ -43,6 +43,7 @@ import { blockAnchor } from "../features/comments/block-anchor"
 import { agentThreadReferences } from "./review-chat"
 import { chatKeyOpensPrThread } from "../features/agent-threads/pr-thread"
 import type { AgentThreadsState } from "../features/agent-threads/state"
+import * as viewFilter from "./view-filter"
 import { G_SEQUENCES } from "./g-chord-commands"
 import { expireSequenceOpeners } from "./sequence-expiry"
 import { registerMarkChordKeys } from "./mark-chord-keys"
@@ -201,7 +202,20 @@ export function registerModalKeys(
 }
 
 function agentThreadsKeyDeps(ctx: AppKeyContext, agentThreads: AgentThreadsState, links?: LinksPicker): AgentThreadsKeyDeps {
+  const filterContext: viewFilter.ViewFilterContext = {
+    getState: ctx.getState,
+    setState: ctx.setState,
+    feed: ctx.activityFeed,
+    prInfoFilter: ctx.prInfoFilter,
+    agentThreads,
+  }
   return {
+    filter: {
+      start: () => viewFilter.startFilter(filterContext),
+      commit: () => viewFilter.commitFilter(filterContext),
+      clear: () => viewFilter.clearFilter(filterContext),
+    },
+    ...(ctx.savePanelFilters ? { savePanelFilters: ctx.savePanelFilters } : {}),
     getState: ctx.getState,
     setState: ctx.setState,
     render: ctx.render,

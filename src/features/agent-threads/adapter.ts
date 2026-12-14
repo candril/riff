@@ -30,11 +30,28 @@ export interface AgentPanelView {
   toggledThreads?: ReadonlySet<string>
   /** H: resolved threads left out of the panel. */
   openOnly?: boolean
+  /** `/`: the threads with a message whose author, text or file holds it, as the human panel's filter keeps a thread whole. */
+  filter?: string
 }
 
-/** The threads the panel draws: under H the open ones alone. */
+function filtered(threads: readonly AgentThread[], filter: string | undefined): readonly AgentThread[] {
+  const needle = filter?.toLowerCase() ?? ""
+  if (!needle) return threads
+  return threads.filter((thread) =>
+    (thread.anchor?.filename.toLowerCase().includes(needle) ?? false) ||
+    thread.messages.some((message) => message.author.toLowerCase().includes(needle) || message.body.toLowerCase().includes(needle))
+  )
+}
+
+/** The threads the panel draws: those `/` keeps, and under H the open ones alone. */
 export function agentPanelThreads(threads: readonly AgentThread[], view: AgentPanelView = {}): readonly AgentThread[] {
-  return view.openOnly ? threads.filter((thread) => !thread.resolved) : threads
+  const kept = filtered(threads, view.filter)
+  return view.openOnly ? kept.filter((thread) => !thread.resolved) : kept
+}
+
+/** How many threads H keeps out of the panel, counted after `/` as the human panel's header counts them. */
+export function agentHiddenThreadCount(threads: readonly AgentThread[], view: AgentPanelView = {}): number {
+  return view.openOnly ? filtered(threads, view.filter).filter((thread) => thread.resolved).length : 0
 }
 
 /** The id of the row riff's answer streams into, until the stored message takes its place. */
@@ -76,6 +93,7 @@ export function agentThreadsAsComments(
       status: "local",
       kind: "agent",
       ...(anchor.anchorHash !== undefined ? { anchorHash: anchor.anchorHash } : {}),
+      ...(!reply && thread.placement ? { agentPlacement: thread.placement } : {}),
       author: message.author,
       ...(reply ? { inReplyTo: thread.id } : {}),
       ...(thread.resolved ? { isThreadResolved: true } : {}),
@@ -142,9 +160,13 @@ export function agentThreadStops(threads: readonly AgentThread[], view: AgentPan
   return stopsOf(threads, view).length
 }
 
-/** The comments the diff signs: the review's, and the agent threads' after them, which a line's review comment outranks. */
+/**
+ * The comments the diff signs: the review's, and the agent threads' after them, which a line's review comment outranks.
+ * A lost thread has no line to sign.
+ */
 export function withAgentThreads(comments: Comment[], threads: readonly AgentThread[]): Comment[] {
-  return threads.length === 0 ? comments : [...comments, ...agentThreadsAsComments(threads, new Map(), false)]
+  const signed = threads.filter((thread) => thread.placement?.kind !== "lost")
+  return signed.length === 0 ? comments : [...comments, ...agentThreadsAsComments(signed, new Map(), false)]
 }
 
 /** The stop a thread's root sits at, for j and k; null for a thread folded away on a closed shelf. */
@@ -195,7 +217,7 @@ export function agentThreadOnLine(threads: readonly AgentThread[], at: { filenam
   return (
     threads.findLast((thread) => {
       const anchor = thread.anchor
-      if (!anchor || anchor.filename !== at.filename || anchor.side !== at.side) return false
+      if (!anchor || thread.placement?.kind === "lost" || anchor.filename !== at.filename || anchor.side !== at.side) return false
       return (anchor.startLine ?? anchor.line) <= at.line && at.line <= anchor.line
     }) ?? null
   )

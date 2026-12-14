@@ -490,7 +490,7 @@ function threadModel(
       caretFg: caretFg(flashLabel, highlighted),
       highlighted,
       dim,
-      muted: thread.resolved,
+      muted: thread.resolved || thread.lost === true,
       gutter: rowGutter,
       author,
       authorFg: authorColour(root.author, input.viewer),
@@ -509,6 +509,14 @@ function threadModel(
  * run ended, `✓ resolved` on the shelf; nothing while none has answered.
  */
 function foldedAgentStatus(thread: Thread, input: ThreadPanelInput & { now: number }): Segment[] | null {
+  const agent = foldedAgentState(thread, input)
+  // Where its line went is said folded too: a lost thread is folded from the start.
+  const placed = placementNote(thread.comments[0]!)
+  if (placed.length === 0) return agent
+  return agent ? [...placed, { text: "  ", fg: theme.overlay1 }, ...agent] : placed
+}
+
+function foldedAgentState(thread: Thread, input: ThreadPanelInput & { now: number }): Segment[] | null {
   if (thread.resolved) return [{ text: "✓ resolved", fg: theme.overlay0 }]
   const pending = thread.comments.filter((comment) => isPendingRow(comment.id)).findLast((comment) => agentStatusOf(comment, input) !== null)
   const state = pending ? agentStatusOf(pending, input)!.state : null
@@ -593,6 +601,7 @@ function notesOn(comment: Comment, thread: Thread, editing: boolean, status: Seg
     first && thread.resolved ? [{ text: "✓", fg: DONE_FG }, { text: " resolved", fg: quiet }] : [],
     // Outdated asks for care, as a file changed since it was viewed does, in the same peach.
     first && thread.outdated ? [{ text: "⊘ outdated", fg: theme.peach }] : [],
+    first ? placementNote(comment) : [],
     // Not on GitHub yet: pending, in the colour riff says pending in. An agent thread never goes there.
     comment.status === "synced" || comment.kind === "agent" ? [] : [{ text: `◌ ${comment.status}`, fg: theme.yellow }],
     comment.localEdit !== undefined ? [{ text: "edited", fg: quiet }] : [],
@@ -600,6 +609,15 @@ function notesOn(comment: Comment, thread: Thread, editing: boolean, status: Seg
   ]
   // Two spaces part one note from the next, and the first from the author.
   return notes.filter((note) => note.length > 0).flatMap((note) => [{ text: "  ", fg: quiet }, ...note])
+}
+
+/** An agent thread's line the file has moved (`moved :42 → :45`) or no longer has, in outdated's peach. */
+function placementNote(root: Comment): Segment[] {
+  const placement = root.agentPlacement
+  if (!placement) return []
+  if (placement.kind === "lost") return [{ text: "⊘ lost", fg: theme.peach }]
+  const from = lineLabel({ ...root, line: placement.fromLine, startLine: placement.fromStartLine })
+  return [{ text: `moved ${from} → ${lineLabel(root)}`, fg: theme.peach }]
 }
 
 /** A review's verdict: approval is done, a request for changes is the one thing here that is red. */

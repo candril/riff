@@ -172,6 +172,8 @@ export async function saveMarks(source: string, marks: readonly Mark[]): Promise
 export interface PanelFilters {
   openThreadsOnly: boolean
   unviewedFilesOnly: boolean
+  /** The agent panel's H (spec 121), its own beside the human panel's. */
+  agentOpenThreadsOnly: boolean
 }
 
 function getPanelsFilePath(source: string): string {
@@ -182,15 +184,16 @@ function getPanelsFilePath(source: string): string {
 export async function loadPanelFilters(source: string): Promise<PanelFilters> {
   try {
     const file = Bun.file(getPanelsFilePath(source))
-    if (!(await file.exists())) return { openThreadsOnly: false, unviewedFilesOnly: false }
+    if (!(await file.exists())) return { openThreadsOnly: false, unviewedFilesOnly: false, agentOpenThreadsOnly: false }
     const data: unknown = await file.json()
     const fields = typeof data === "object" && data !== null ? data as Record<string, unknown> : {}
     return {
       openThreadsOnly: fields.openThreadsOnly === true,
       unviewedFilesOnly: fields.unviewedFilesOnly === true,
+      agentOpenThreadsOnly: fields.agentOpenThreadsOnly === true,
     }
   } catch {
-    return { openThreadsOnly: false, unviewedFilesOnly: false }
+    return { openThreadsOnly: false, unviewedFilesOnly: false, agentOpenThreadsOnly: false }
   }
 }
 

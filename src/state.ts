@@ -385,9 +385,11 @@ export function enterDiffView(state: AppState): AppState {
  * looking at, and the file tree for the diff — filtering "the files" is what
  * narrowing a diff means.
  */
-export type FilterTarget = StateFilterTarget | "feed" | "state"
+export type FilterTarget = StateFilterTarget | "feed" | "state" | "agent-threads"
 
 export function filterTarget(state: AppState): FilterTarget {
+  // Focus leaves the agent panel as it closes (frame-pass.ts), so the focus alone says it is up.
+  if (state.focusedPanel === "agent-threads") return "agent-threads"
   if (state.inlineCommentOverlay.open && state.focusedPanel === "comments") return "comments"
   if (state.viewMode === "feed") return "feed"
   if (state.viewMode === "state") return "state"
