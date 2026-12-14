@@ -57,7 +57,12 @@ thread, and start one on a line itself.
   marks each kind apart.
 - **A thread for the whole PR.** The first thread in the agent panel has
   no anchor and stands where the chat column was. The chat column's key
-  opens the agent panel on it.
+  (Ctrl-r) opens the agent panel on it, ready to write; before there is
+  one, what is written starts it. A PR's chat history (`chat.json` in the
+  PR's store) becomes this thread on the first load, its session resumed
+  by riff's agent, and the file is renamed `chat.migrated.json` so it is
+  taken once. A local review has no agent threads and keeps the chat
+  column.
 - **riff's agent answers by default.** A message without `@opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread. Each thread has a chat session of its own.

@@ -114,7 +114,7 @@ import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
 import { agentComposerActivity } from "./features/agent-threads/keys"
-import { loadAgentThreads } from "./storage/agent-threads"
+import { loadPrAgentThreads } from "./features/agent-threads/pr-thread"
 import { watchAgentThreads, type StopWatching } from "./storage/agent-threads-watch"
 import { isPrSource } from "./storage/pr-store"
 import { createChatColumnIsland } from "./app/chat-column"
@@ -255,7 +255,7 @@ export async function createApp(options: AppOptions = {}) {
   const chatColumnState = createChatColumnState()
   // Agent threads are a PR's alone (spec 121); a local review never loads any.
   // The loader reads `state.source` on each call, so a switch to another PR loads that PR's.
-  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadAgentThreads(state.source) : []))
+  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadPrAgentThreads(state.source) : []))
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can

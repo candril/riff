@@ -1,6 +1,6 @@
 # Agent Chat
 
-**Status**: Done — the chat column is now the PR-level agent thread of spec 121; the agent is the same
+**Status**: Done — on a PR the chat column is now the PR-level agent thread of spec 121; the agent is the same. A local review keeps the column
 
 **Built from P2**: continuity: the stored conversation, its session
 resumed, a note when that session is gone, new commits told once

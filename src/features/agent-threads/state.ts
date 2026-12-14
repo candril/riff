@@ -88,6 +88,11 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       const last = Math.max(0, agentThreadStops(threads()) - 1)
       setHighlightedIndex((at) => Math.max(0, Math.min(last, at + delta)))
     },
+    /** Puts the highlight on a stop, held to the list. */
+    highlight(index: number) {
+      setHighlightedIndex(index)
+      clampHighlight(threads())
+    },
     /** A switch to another review: the threads were that review's, and the panel opens on the next one's own. */
     reset() {
       setThreads([])

@@ -1,10 +1,12 @@
 import { dirname, join } from "path"
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "fs"
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "fs"
 import { mkdir } from "fs/promises"
 import { isPrSource, prStoreDir } from "./pr-store"
 import { localStorageDir, sourceToDir } from "./resolve"
 
 const CHAT_FILE = "chat.json"
+/** Where a PR's chat goes once it is an agent thread (spec 121). */
+const TAKEN_CHAT_FILE = "chat.migrated.json"
 
 /**
  * Notes are left out: each describes a moment (a failure, a read that did
@@ -90,17 +92,45 @@ const stringOrNull = (value: unknown): string | null => (typeof value === "strin
 export async function loadChat(source: string): Promise<SavedChat | null> {
   try {
     if (isPrSource(source)) adoptLegacyPrChat(source)
-    const file = Bun.file(chatPath(source))
-    if (!(await file.exists())) return null
-    const data: unknown = await file.json()
-    if (typeof data !== "object" || data === null) return null
-    const chat = data as Record<string, unknown>
-    if (!Array.isArray(chat.entries)) return null
-    return {
-      sessionId: stringOrNull(chat.sessionId),
-      headSha: stringOrNull(chat.headSha),
-      entries: chat.entries.map(toEntry).filter((entry): entry is SavedEntry => entry !== null),
-    }
+    return await readChat(chatPath(source))
+  } catch {
+    return null
+  }
+}
+
+async function readChat(path: string): Promise<SavedChat | null> {
+  const file = Bun.file(path)
+  if (!(await file.exists())) return null
+  const data: unknown = await file.json()
+  if (typeof data !== "object" || data === null) return null
+  const chat = data as Record<string, unknown>
+  if (!Array.isArray(chat.entries)) return null
+  return {
+    sessionId: stringOrNull(chat.sessionId),
+    headSha: stringOrNull(chat.headSha),
+    entries: chat.entries.map(toEntry).filter((entry): entry is SavedEntry => entry !== null),
+  }
+}
+
+/**
+ * A PR's chat, taken out of the way for good: the file is renamed before it
+ * is read, so of two riffs on the same PR only one gets it, and no launch
+ * after gets it again. The renamed file stays as the record. Null when
+ * there is none, or when it cannot be read.
+ */
+export async function takePrChat(source: string): Promise<{ chat: SavedChat; at: Date } | null> {
+  if (!isPrSource(source)) return null
+  adoptLegacyPrChat(source)
+  const path = chatPath(source)
+  const taken = join(dirname(path), TAKEN_CHAT_FILE)
+  try {
+    renameSync(path, taken)
+  } catch {
+    return null
+  }
+  try {
+    const chat = await readChat(taken)
+    return chat ? { chat, at: statSync(taken).mtime } : null
   } catch {
     return null
   }

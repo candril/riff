@@ -123,3 +123,11 @@ describe("the layout on a screen of a given width", () => {
     expect(rows).toBeGreaterThan(HELP_BODY_ROWS)
   })
 })
+
+// The agent panel's keys (spec 121) beside the comments' own, and Ctrl+r where the chat's was.
+test("the agent panel's keys are listed with the comments, and Ctrl+r names the thread on the PR", () => {
+  const comments = HELP_SECTIONS.find((s) => s.title === "Comments")!.keys
+  expect(comments.filter(([, desc]) => desc.startsWith("Agent panel")).map(([key]) => key)).toEqual(["c", "n / r / x"])
+  const panels = HELP_SECTIONS.find((s) => s.title === "Panels & Files")!.keys
+  expect(panels.find(([key]) => key === "Ctrl+r")?.[1]).toContain("thread on the PR")
+})

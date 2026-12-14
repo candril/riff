@@ -117,15 +117,16 @@ test("/ opens the overview's filter prompt", async () => {
   expect(await mounted.frame()).toContain("/filter rows…")
 })
 
-test("Ctrl-r still opens the chat from the overview, and a bare s still starts flash on it", async () => {
+test("Ctrl-r still opens the agent's thread on the PR from the overview, and a bare s still starts flash on it", async () => {
   const { mounted, flashes } = await overviewApp()
   mounted.setup.mockInput.pressKey("s")
   expect(flashes).toEqual(["state"])
 
   ctrl(mounted, "r")
-  expect(mounted.chatColumnState.open()).toBe(true)
-  expect(mounted.ctx.getState().focusedPanel).toBe("chat")
-  await mounted.frame()
+  expect(mounted.agentThreads.open()).toBe(true)
+  expect(mounted.chatColumnState.open()).toBe(false)
+  expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
+  expect(await mounted.frame()).toContain("agent threads")
 })
 
 describe("the merge status's conversations line", () => {

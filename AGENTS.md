@@ -433,7 +433,10 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Filter | Ctrl+f | Narrow whatever has focus |
 | Toggle File Panel | Ctrl+b | Show/hide file tree |
 | Expand File Panel | Ctrl+e | Toggle file panel full width |
-| Toggle Agent Threads | — | The PR's agent threads in the thread panel's place (spec 121); no key yet, palette only |
+| Toggle Agent Threads | — | The PR's agent threads in the thread panel's place (spec 121), from the palette |
+| Agent Thread on the PR | Ctrl+r | On a PR, the agent panel on its thread about the PR, the composer ready (spec 121); the chat column's key, which in a local review still opens the chat (spec 102). Ctrl+r in the panel closes it |
+| Agent Thread on a Line | c | In the diff while the agent panel is open: a new agent thread on the cursor's line or the selection |
+| Agent Panel | n / r / x | In the agent panel: a new thread on the PR / reply to the highlighted thread / resolve it; j/k walk, q/Esc close |
 | Help | g? | Show keyboard shortcuts |
 | Clear Local Comments | — | Delete every local (unpublished) comment for this review |
 | Quit | q | Exit riff |

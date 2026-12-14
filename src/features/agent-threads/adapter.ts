@@ -58,6 +58,13 @@ export function withAgentThreads(comments: Comment[], threads: readonly AgentThr
   return threads.length === 0 ? comments : [...comments, ...agentThreadsAsComments(threads)]
 }
 
+/** The stop a thread's root sits at, for j and k; null for a thread folded away on a shelf. */
+export function agentThreadStopOf(threads: readonly AgentThread[], id: string): number | null {
+  const stops = panelStops(panelItems(agentThreadsAsComments(threads), { toggledThreadIds: new Set(), openShelves: new Set() }))
+  const at = stops.findIndex((stop) => !stop.shelf && stop.id === id)
+  return at < 0 ? null : at
+}
+
 /** The thread under the panel's highlight, by id; null on a shelf of resolved threads or past the end. */
 export function agentThreadAtStop(threads: readonly AgentThread[], index: number): AgentThread | null {
   const stop = panelStops(panelItems(agentThreadsAsComments(threads), { toggledThreadIds: new Set(), openShelves: new Set() }))[index]

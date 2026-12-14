@@ -1,7 +1,9 @@
 /**
  * The agent panel's keys (spec 121). `agentThreads.toggle` opens and
- * closes it; it has no key yet, only its palette entry, so binding one is
- * a line in `bindings` and a `keys` on the command. While the panel has
+ * closes it from the palette. Ctrl-r, the chat's key, opens it on the
+ * thread about the PR instead (pr-thread.ts), the chat column's place on
+ * a PR; the chat's reach layer takes the key and hands it over, so it
+ * keeps the chat's rank above chords and modals. While the panel has
  * focus it owns the keyboard as the human panel does: `j`/`k` walk the
  * threads, `r` replies to the highlighted one, `x` resolves it, `n` starts
  * a thread on the PR as a whole, `q` and Esc close it, Ctrl-h goes back to
