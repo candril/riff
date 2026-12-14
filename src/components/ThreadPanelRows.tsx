@@ -97,6 +97,7 @@ export function ThreadRow(props: { row: ThreadRowModel }) {
         >
           <Gutter text={row().gutter} fg={fg(theme.lavender)} />
           <text fg={row().dim ? theme.overlay0 : row().authorFg}>{row().author}</text>
+          <Show when={row().status}>{(status: () => Segment[]) => <Segments segments={status()} dim={row().dim} />}</Show>
           <Show when={row().preview}>
             {(preview: () => string) => <text fg={fg(theme.overlay1)} wrapMode="none">{`  ${preview()}`}</text>}
           </Show>

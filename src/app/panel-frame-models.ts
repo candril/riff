@@ -14,6 +14,12 @@ import { feedModel, type FeedModel } from "../components/feed-model"
 import { flashLabelsOn } from "../vim-diff/flash-state"
 import { columnWidthsOf } from "./column-widths"
 import { threadPanelGeometry } from "./thread-panel-geometry"
+import { diffPaneHeight } from "./diff-layout"
+import { composerRows, threadViewportRows } from "../components/thread-rows-estimate"
+import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
+import type { ComposerModel } from "./composer-model"
+import type { Comment } from "../types"
+import { agentThreadStatuses, agentThreadsAsComments } from "../features/agent-threads/adapter"
 import { chatInputFocused } from "./diff-focus"
 import { promptOpenIn } from "./open-prompt"
 import type { Frame } from "./frame"
@@ -59,6 +65,76 @@ export function threadPanelFrameInput({ state, cachedCurrentUser, chatOpen, chat
   }
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * What the agent panel is handed for `frame` (spec 121), or null while it is
+ * closed. The human panel takes the column whenever it is open.
+ */
+export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chatExpanded, width, height, now }: Frame): AgentThreadPanelInput | null {
+  if (!agentThreads?.open || state.inlineCommentOverlay.open) return null
+  const comments = agentThreadsAsComments(agentThreads.threads)
+  const composing = agentThreads.composing ?? null
+  const panelWidth = columnWidthsOf({ ...state, chatOpen, chatExpanded, agentThreadsOpen: true }, width).threads
+  const replyTarget = composing?.kind === "reply" ? agentReplyTarget(comments, composing.threadId) : null
+  const composerHeight = composing ? composerRows(agentThreads.composerText ?? "", panelWidth, replyTarget !== null) : null
+  const panelRows = diffPaneHeight(height)
+  const pickerRoom = composerHeight === null ? 0 : panelRows - 1 - composerHeight
+  const anchor = composing?.kind === "new" ? composing.anchor : null
+  return {
+    comments,
+    viewer: null,
+    scopeFilename: null,
+    composeFilename: anchor?.filename ?? "",
+    line: anchor?.line ?? 0,
+    replyTarget,
+    note: false,
+    mode: composing ? "compose" : "view",
+    appMode: state.appMode,
+    highlightedIndex: agentThreads.highlightedIndex,
+    editingId: null,
+    draft: "",
+    focused: state.focusedPanel === "agent-threads",
+    expanded: false,
+    width: panelWidth,
+    viewportRows: threadViewportRows(panelRows, composerHeight),
+    pickerRoom: pickerRoom > 0 ? pickerRoom : null,
+    mentionPicker: composing && agentThreads.linked ? agentThreads.mention ?? null : null,
+    emojiPicker: null,
+    mentionCandidates: agentThreads.linked ? ["opencode"] : [],
+    mentionSearchQuery: null,
+    symbolPicker: null,
+    symbolCandidates: [],
+    expandedThreadIds: NONE,
+    openShelves: NONE,
+    unseenIds: NONE,
+    filter: "",
+    filterInput: false,
+    openOnly: null,
+    flashLabels: new Map(),
+    agent: { statuses: agentThreadStatuses(agentThreads.threads), ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}) },
+    now,
+    composer: composing
+      ? {
+          key: composing.kind === "reply" ? `agent:reply:${composing.threadId}` : `agent:new:${anchor ? `${anchor.filename}:${anchor.startLine ?? anchor.line}-${anchor.line}:${anchor.side}` : "pr"}`,
+          initialValue: "",
+          mode: "compose",
+          // `@opencode` is offered only where it can be delivered.
+          placeholder: agentThreads.linked ? "Ask riff's agent, or @opencode…" : "Ask riff's agent…",
+        }
+      : null,
+  }
+}
+
+/** The agent panel's input, and its composer's session while one is open. */
+export type AgentThreadPanelInput = ThreadPanelInput & { now: number; composer: (ComposerModel & { placeholder: string }) | null }
+
+function agentReplyTarget(comments: Comment[], threadId: string): ReplyTarget | null {
+  const thread = comments.filter((c) => c.id === threadId || c.inReplyTo === threadId)
+  const root = thread[0]
+  return root ? { root, last: thread[thread.length - 1]! } : null
+}
+
 /**
  * The activity feed for `frame`, or null while another view is up, so it does
  * no work for a screen it is not on. An error takes the screen from it.
@@ -96,7 +172,7 @@ export function chatColumnFrameModel(frame: Frame): { width: number; focused: bo
     linePeek: linePeek !== null,
     blamePeek: blamePeek !== null,
   }
-  return { width: columnWidthsOf({ ...state, chatOpen, chatExpanded }, width).chat, focused: chatInputFocused(state, outside, chatOpen) }
+  return { width: columnWidthsOf({ ...state, chatOpen, chatExpanded, agentThreadsOpen: frame.agentThreads?.open }, width).chat, focused: chatInputFocused(state, outside, chatOpen) }
 }
 
 export interface PrInfoPanelFrameModel {

@@ -1,4 +1,4 @@
-import { isLocallyResolved } from "../utils/publishable"
+import { isAgentComment, isLocallyResolved } from "../utils/publishable"
 import type { Comment } from "../types"
 
 export interface SyncItem {
@@ -25,6 +25,7 @@ export function gatherSyncItems(comments: Comment[]): SyncItem[] {
 
     // A thread resolved locally is closed business — nothing in it syncs.
     if (isLocallyResolved(comment, comments)) continue
+    if (isAgentComment(comment, comments)) continue
 
     if (comment.status === "local" && comment.inReplyTo) {
       const parent = comments.find(c => c.id === comment.inReplyTo)

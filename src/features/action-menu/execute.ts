@@ -100,7 +100,8 @@ export interface ExecuteContext {
   /** Each keymap command's `keys`, the palette's hints. */
   commandKeys: ReadonlyMap<string, string>
   /** Runs keymap command `name` on the key `keys` spells; false when it did not take it. */
-  runCommand: (name: string, keys: string) => boolean
+  /** `keys` is null for a command no key runs yet, which runs bare. */
+  runCommand: (name: string, keys: string | null) => boolean
   /** What React… acts on: whatever has focus now (reactionTargetOf). */
   reactionTarget: () => ReactionTarget | null
 }
@@ -439,7 +440,7 @@ export async function executeAction(
 function runThroughCommand(actionId: string, ctx: ExecuteContext): boolean {
   const action = actions.find((candidate) => candidate.id === actionId)
   const keys = action ? actionKeys(action, ctx.commandKeys) : null
-  if (!action?.command || keys === null || runningThroughCommand.has(actionId)) return false
+  if (!action?.command || runningThroughCommand.has(actionId)) return false
   // The diff's keys answer only with the diff focused, and these entries
   // name the diff: Search in Diff from the tree searches the diff rather
   // than filtering the tree, as `/` there would.

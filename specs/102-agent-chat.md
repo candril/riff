@@ -1,6 +1,6 @@
 # Agent Chat
 
-**Status**: Done
+**Status**: Done — the chat column is now the PR-level agent thread of spec 121; the agent is the same
 
 **Built from P2**: continuity: the stored conversation, its session
 resumed, a note when that session is gone, new commits told once

@@ -199,6 +199,9 @@ function focusable(state: AppState, chatOpen: boolean, panel: AppState["focusedP
       return state.showFilePanel ? panel : "diff"
     case "comments":
       return state.inlineCommentOverlay.open ? panel : "diff"
+    case "agent-threads":
+      // The jumplist does not see the agent panel's factory; the diff is where a jump can always land.
+      return "diff"
     case "chat":
       return chatOpen ? panel : "diff"
     case "diff":

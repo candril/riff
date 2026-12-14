@@ -1,0 +1,213 @@
+import type {
+  AgentAuthor,
+  AgentMessage,
+  AgentThread,
+  AgentThreadAnchor,
+  AgentThreadState,
+} from "../features/agent-threads/types"
+
+/**
+ * A thread as its folder holds it: what the panel shows, plus what only the
+ * dispatchers need (when it started, opencode's child session, riff's SDK
+ * session).
+ */
+export interface StoredAgentThread extends AgentThread {
+  createdAt: string
+  opencodeChildId?: string
+  riffSessionId?: string
+}
+
+/**
+ * Frontmatter as an ordered map, one level of nesting deep. Kept whole on a
+ * rewrite so a field a newer riff (or a hand edit) added survives an older
+ * riff patching the state.
+ */
+export type Frontmatter = Map<string, string | Map<string, string>>
+
+const STATES: readonly AgentThreadState[] = ["idle", "queued", "working", "done", "failed"]
+const AUTHORS: readonly AgentAuthor[] = ["you", "riff", "opencode"]
+
+function encodeValue(value: string): string {
+  const plain = value !== "" && value.trim() === value && !/[\n\r]/.test(value) && !value.startsWith('"')
+  return plain ? value : JSON.stringify(value)
+}
+
+function decodeValue(raw: string): string {
+  if (!raw.startsWith('"')) return raw
+  try {
+    const value = JSON.parse(raw)
+    return typeof value === "string" ? value : raw
+  } catch {
+    return raw
+  }
+}
+
+function splitEntry(line: string): [string, string] | null {
+  const colon = line.indexOf(":")
+  if (colon <= 0) return null
+  const key = line.slice(0, colon).trim()
+  if (!key) return null
+  return [key, line.slice(colon + 1).trim()]
+}
+
+export function parseFrontmatterBlock(content: string): { meta: Frontmatter; body: string } | null {
+  const match = content.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
+  if (!match) return null
+  const meta: Frontmatter = new Map()
+  let parent: Map<string, string> | null = null
+  for (const line of (match[1] ?? "").split("\n")) {
+    if (!line.trim()) continue
+    const nested = line.startsWith("  ")
+    const entry = splitEntry(line)
+    if (!entry) return null
+    const [key, raw] = entry
+    if (nested) {
+      if (!parent) return null
+      parent.set(key, decodeValue(raw))
+    } else if (raw === "") {
+      parent = new Map()
+      meta.set(key, parent)
+    } else {
+      parent = null
+      meta.set(key, decodeValue(raw))
+    }
+  }
+  return { meta, body: (match[2] ?? "").replace(/^\n/, "").replace(/\n$/, "") }
+}
+
+export function serializeFrontmatter(meta: Frontmatter, body?: string): string {
+  const lines = ["---"]
+  for (const [key, value] of meta) {
+    if (typeof value === "string") {
+      lines.push(`${key}: ${encodeValue(value)}`)
+      continue
+    }
+    if (value.size === 0) continue
+    lines.push(`${key}:`)
+    for (const [inner, innerValue] of value) lines.push(`  ${inner}: ${encodeValue(innerValue)}`)
+  }
+  lines.push("---")
+  if (body !== undefined) lines.push("", body)
+  return lines.join("\n") + "\n"
+}
+
+const str = (meta: Frontmatter, key: string): string | undefined => {
+  const value = meta.get(key)
+  return typeof value === "string" ? value : undefined
+}
+
+const group = (meta: Frontmatter, key: string): Map<string, string> | undefined => {
+  const value = meta.get(key)
+  return typeof value === "string" ? undefined : value
+}
+
+/** The `anchor` group as an anchor; null when there is none (the PR as a whole), undefined when it is there but unreadable. */
+function readAnchor(meta: Frontmatter): AgentThreadAnchor | null | undefined {
+  if (!meta.has("anchor")) return null
+  const anchor = group(meta, "anchor")
+  if (!anchor) return undefined
+  const filename = anchor.get("filename")
+  const line = Number(anchor.get("line"))
+  if (!filename || !Number.isInteger(line) || line < 1) return undefined
+  const startLine = Number(anchor.get("startLine"))
+  const anchorHash = str(meta, "anchorHash")
+  return {
+    filename,
+    line,
+    side: anchor.get("side") === "LEFT" ? "LEFT" : "RIGHT",
+    ...(Number.isInteger(startLine) && startLine >= 1 ? { startLine } : {}),
+    ...(anchorHash ? { anchorHash } : {}),
+  }
+}
+
+/**
+ * The thread's own fields from `thread.md`, without its messages; null when
+ * it cannot be read as a thread. No `anchor` group is a thread on the PR as a
+ * whole; since that leaves nothing else to prove the file is a thread, it
+ * must at least say when it started, which createThread always writes.
+ */
+export function parseThreadMeta(id: string, content: string): Omit<StoredAgentThread, "messages"> | null {
+  const parsed = parseFrontmatterBlock(content)
+  if (!parsed) return null
+  const { meta } = parsed
+  const createdAt = str(meta, "createdAt")
+  const threadAnchor = readAnchor(meta)
+  if (threadAnchor === undefined) return null
+  if (threadAnchor === null && (!createdAt || Number.isNaN(Date.parse(createdAt)))) return null
+  const state = str(meta, "state") as AgentThreadState | undefined
+  const opencode = group(meta, "opencode")
+  const childId = opencode?.get("childId")
+  const riffSessionId = str(meta, "riffSessionId")
+  return {
+    id,
+    anchor: threadAnchor,
+    createdAt: createdAt ?? "",
+    resolved: str(meta, "resolved") === "true",
+    state: state && STATES.includes(state) ? state : "idle",
+    summary: opencode?.get("summary") ?? null,
+    ...(childId ? { opencodeChildId: childId } : {}),
+    ...(riffSessionId ? { riffSessionId } : {}),
+  }
+}
+
+/** `null` removes an optional field; a null anchor makes it a thread on the PR as a whole. */
+export interface ThreadPatch {
+  anchor?: AgentThreadAnchor | null
+  createdAt?: string
+  resolved?: boolean
+  state?: AgentThreadState
+  summary?: string | null
+  opencodeChildId?: string | null
+  riffSessionId?: string | null
+}
+
+/** Writes `patch` over `meta`, in place, leaving every field it does not name as it was. */
+export function applyThreadPatch(meta: Frontmatter, patch: ThreadPatch): Frontmatter {
+  const setOrDelete = (target: Map<string, unknown>, key: string, value: string | null | undefined) => {
+    if (value === undefined) return
+    if (value === null || value === "") target.delete(key)
+    else target.set(key, value)
+  }
+  if (patch.anchor === null) {
+    meta.delete("anchor")
+    meta.delete("anchorHash")
+  } else if (patch.anchor) {
+    const anchor = group(meta, "anchor") ?? new Map<string, string>()
+    anchor.set("filename", patch.anchor.filename)
+    anchor.set("line", String(patch.anchor.line))
+    setOrDelete(anchor, "startLine", patch.anchor.startLine ? String(patch.anchor.startLine) : null)
+    anchor.set("side", patch.anchor.side)
+    meta.set("anchor", anchor)
+    setOrDelete(meta, "anchorHash", patch.anchor.anchorHash ?? null)
+  }
+  setOrDelete(meta, "createdAt", patch.createdAt)
+  if (patch.resolved !== undefined) meta.set("resolved", String(patch.resolved))
+  setOrDelete(meta, "state", patch.state)
+  if (patch.summary !== undefined || patch.opencodeChildId !== undefined) {
+    const opencode = group(meta, "opencode") ?? new Map<string, string>()
+    setOrDelete(opencode, "childId", patch.opencodeChildId)
+    setOrDelete(opencode, "summary", patch.summary)
+    meta.set("opencode", opencode)
+  }
+  setOrDelete(meta, "riffSessionId", patch.riffSessionId)
+  return meta
+}
+
+export function serializeMessage(message: AgentMessage): string {
+  return serializeFrontmatter(
+    new Map([
+      ["author", message.author],
+      ["at", message.at],
+    ]),
+    message.body
+  )
+}
+
+export function parseMessage(content: string): AgentMessage | null {
+  const parsed = parseFrontmatterBlock(content)
+  if (!parsed) return null
+  const author = str(parsed.meta, "author") as AgentAuthor | undefined
+  const at = str(parsed.meta, "at")
+  if (!author || !AUTHORS.includes(author) || !at || Number.isNaN(Date.parse(at))) return null
+  return { author, at, body: parsed.body }
+}

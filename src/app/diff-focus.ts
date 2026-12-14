@@ -56,10 +56,12 @@ export function diffCursorShown(state: AppState, outside: OutsideOverlays, chatO
   const comments = state.inlineCommentOverlay
   const readingComments = comments.open && state.focusedPanel === "comments"
   const chatting = chatOpen && state.focusedPanel === "chat"
+  // The frame pass moves focus off the agent panel once it is closed, so the focus alone says it is open.
+  const readingAgentThreads = state.focusedPanel === "agent-threads"
   // Composing hides the diff's cursor, which keeps the textarea's cursor
   // visible; otherwise the diff would re-claim it after the textarea's
   // renderCursor pass.
-  return !(composerOpen(state) || readingComments || chatting || overlayOpen(state, outside))
+  return !(composerOpen(state) || readingComments || readingAgentThreads || chatting || overlayOpen(state, outside))
 }
 
 /** Whether the chat's input has the keys: the chat is focused and nothing is drawn over it. */

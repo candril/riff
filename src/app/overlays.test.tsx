@@ -46,6 +46,7 @@ async function mount(width: number, height: number) {
     ...frameIslandHosts(islands),
     tree: hidden(),
     threadPanel: panels.threadPanel.host,
+    agentThreadPanel: hidden(),
     chat: hidden(),
     statusBar,
   })
@@ -101,6 +102,7 @@ async function mount(width: number, height: number) {
     composerText: "",
     composerPickers: { mention: null, emoji: null, symbol: null },
     codePeekId: null,
+    agentThreads: null,
     commandKeys: new Map(),
     actionFocus: { reactionTarget: null },
   })
@@ -240,6 +242,7 @@ test("every frame updates the islands in FRAME_ISLANDS' order, as focus passes d
       composerText: "",
       composerPickers: { mention: null, emoji: null, symbol: null },
       codePeekId: null,
+      agentThreads: null,
       commandKeys: new Map(),
       actionFocus: { reactionTarget: null },
     })

@@ -72,6 +72,7 @@ function frame(patch: Partial<AppState> = {}, rest: Partial<Omit<Frame, "state">
     composerText: "",
     composerPickers: { mention: null, emoji: null, symbol: null },
     codePeekId: null,
+    agentThreads: null,
     commandKeys: new Map(),
     actionFocus: { reactionTarget: null },
     ...rest,

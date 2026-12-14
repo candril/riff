@@ -1,6 +1,7 @@
 import { dirname, join } from "path"
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "fs"
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "fs"
 import { mkdir } from "fs/promises"
+import { isPrSource, prStoreDir } from "./pr-store"
 import { localStorageDir, sourceToDir } from "./resolve"
 
 const CHAT_FILE = "chat.json"
@@ -28,13 +29,15 @@ function reviewDir(source: string): string {
 }
 
 /**
+ * A PR's conversation lives in the PR's own store, found from any checkout.
  * Comments anchor to a file and line, so every local review shares one store;
  * a conversation is about one diff, so each local target keeps its own. The
- * uncommitted changes and a PR keep the plain name their files already have.
- * A revset such as `main..@` is no safe file name, hence the hash.
+ * uncommitted changes keep the plain name their file already has. A revset
+ * such as `main..@` is no safe file name, hence the hash.
  */
 function chatPath(source: string): string {
-  if (source === "local" || source.startsWith("gh:")) return join(reviewDir(source), CHAT_FILE)
+  if (isPrSource(source)) return join(prStoreDir(source), CHAT_FILE)
+  if (source === "local") return join(reviewDir(source), CHAT_FILE)
   const id = new Bun.CryptoHasher("sha256").update(source).digest("hex").slice(0, 12)
   return join(reviewDir(source), `chat-${id}.json`)
 }
@@ -55,6 +58,28 @@ function toEntry(value: unknown): SavedEntry | null {
   return null
 }
 
+/**
+ * A PR's chat used to sit in the checkout's store. Moved over the first time
+ * it is read; once the new file exists it wins and the old one is left alone.
+ */
+function adoptLegacyPrChat(source: string): void {
+  const path = chatPath(source)
+  const legacy = join(reviewDir(source), CHAT_FILE)
+  if (legacy === path || existsSync(path) || !existsSync(legacy)) return
+  mkdirSync(dirname(path), { recursive: true })
+  try {
+    renameSync(legacy, path)
+  } catch {
+    // A checkout on another volume than HOME cannot be renamed across.
+    try {
+      copyFileSync(legacy, path)
+      rmSync(legacy, { force: true })
+    } catch {
+      // The history stays behind; the review goes on without it.
+    }
+  }
+}
+
 const stringOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null)
 
 /**
@@ -64,6 +89,7 @@ const stringOrNull = (value: unknown): string | null => (typeof value === "strin
  */
 export async function loadChat(source: string): Promise<SavedChat | null> {
   try {
+    if (isPrSource(source)) adoptLegacyPrChat(source)
     const file = Bun.file(chatPath(source))
     if (!(await file.exists())) return null
     const data: unknown = await file.json()

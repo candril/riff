@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readdir, writeFile, rm } from "fs/promises"
 import { existsSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
+import { prStoreDir } from "./pr-store"
 import { clearChat, loadChat, saveChat, saveChatSync, type SavedChat } from "./chat"
 
 const roots: string[] = []
@@ -11,16 +12,20 @@ afterAll(async () => {
   for (const root of roots) await rm(root, { recursive: true, force: true })
 })
 
-async function inRepo<T>(run: (root: string) => Promise<T>): Promise<T> {
+async function inRepo<T>(run: (root: string, home: string) => Promise<T>): Promise<T> {
   const cwd = process.cwd()
+  const home = process.env.HOME
   const root = await mkdtemp(join(tmpdir(), "riff-chat-"))
   roots.push(root)
   await mkdir(join(root, ".git"), { recursive: true })
+  await mkdir(join(root, "home"))
   process.chdir(root)
+  process.env.HOME = join(root, "home")
   try {
-    return await run(root)
+    return await run(root, join(root, "home"))
   } finally {
     process.chdir(cwd)
+    process.env.HOME = home
   }
 }
 
@@ -190,13 +195,57 @@ describe("which file holds a review's conversation", () => {
     })
   })
 
-  test("a PR keeps chat.json in its own folder", async () => {
-    await inRepo(async (root) => {
+  test("a PR keeps chat.json in its own store under HOME, not in the checkout", async () => {
+    await inRepo(async (root, home) => {
       await saveChat("gh:owner/repo#1", saved)
-      const files = await readdir(join(root, ".riff"), { recursive: true })
-      expect(files.filter((file) => file.endsWith(".json"))).toEqual([expect.stringMatching(/(^|\/)chat\.json$/)])
-      expect(files.some((file) => file.startsWith("local"))).toBe(false)
+      expect(existsSync(join(home, ".riff", "gh-owner-repo-1", "chat.json"))).toBe(true)
+      expect(existsSync(join(root, ".riff"))).toBe(false)
       expect(await loadChat("gh:owner/repo#1")).toEqual(saved)
+    })
+  })
+
+  test("a PR's chat is found from any directory", async () => {
+    await inRepo(async (root) => {
+      await saveChat("gh:owner/repo#2", saved)
+      const elsewhere = join(root, "elsewhere")
+      await mkdir(join(elsewhere, ".git"), { recursive: true })
+      process.chdir(elsewhere)
+      expect(await loadChat("gh:owner/repo#2")).toEqual(saved)
+      expect(prStoreDir("gh:owner/repo#2")).toBe(join(root, "home", ".riff", "gh-owner-repo-2"))
+    })
+  })
+
+  test("a PR's chat left in the checkout is moved to the PR's store once", async () => {
+    await inRepo(async (root, home) => {
+      const legacy = join(root, ".riff", "gh-owner-repo-3", "chat.json")
+      await mkdir(join(root, ".riff", "gh-owner-repo-3"), { recursive: true })
+      await writeFile(legacy, JSON.stringify(saved))
+      expect(await loadChat("gh:owner/repo#3")).toEqual(saved)
+      expect(existsSync(legacy)).toBe(false)
+      expect(existsSync(join(home, ".riff", "gh-owner-repo-3", "chat.json"))).toBe(true)
+    })
+  })
+
+  test("the PR's store wins over a legacy chat, which is left alone", async () => {
+    await inRepo(async (root) => {
+      const newer: SavedChat = { ...saved, sessionId: "session-2" }
+      await saveChat("gh:owner/repo#4", newer)
+      const legacy = join(root, ".riff", "gh-owner-repo-4", "chat.json")
+      await mkdir(join(root, ".riff", "gh-owner-repo-4"), { recursive: true })
+      await writeFile(legacy, JSON.stringify(saved))
+      expect(await loadChat("gh:owner/repo#4")).toEqual(newer)
+      expect(existsSync(legacy)).toBe(true)
+    })
+  })
+
+  test("local and file-mode chats stay in the checkout", async () => {
+    await inRepo(async (root, home) => {
+      await saveChat("local", saved)
+      await saveChat("files:file:README.md", saved)
+      expect(existsSync(filePath(root))).toBe(true)
+      const files = await readdir(join(root, ".riff", "local"))
+      expect(files.filter((file) => /^chat-[0-9a-f]{12}\.json$/.test(file))).toHaveLength(1)
+      expect(existsSync(join(home, ".riff"))).toBe(false)
     })
   })
 })

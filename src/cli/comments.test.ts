@@ -1,5 +1,6 @@
 import { test, expect, describe } from "bun:test"
-import { positional, underPath, driftOf, hashLine, anchorLineFromHunk } from "./comments"
+import { positional, underPath, driftOf, anchorLineFromHunk } from "./comments"
+import { hashLine } from "../utils/line-hash"
 import type { Comment } from "../types"
 
 const comment = (over: Partial<Comment>): Comment => ({

@@ -35,6 +35,7 @@ import type { FileFoldsState } from "../folds/file-folds-state"
 import type { ChatColumnState } from "../chat/column-state"
 import type { RenderedMarkdownState } from "../rendered-markdown/state"
 import type { NestedDiffState } from "../nested-diff/state"
+import type { AgentThreadsState } from "../agent-threads/state"
 
 export interface AnotherReviewFeatures {
   help: Pick<HelpState, "close">
@@ -64,6 +65,8 @@ export interface AnotherReviewFeatures {
   chatColumn: Pick<ChatColumnState, "hide">
   renderedMarkdown: Pick<RenderedMarkdownState, "clear">
   nestedDiff: Pick<NestedDiffState, "clear">
+  /** Absent where nothing loads agent threads. */
+  agentThreads?: Pick<AgentThreadsState, "reset">
 }
 
 export function closeFeatureOverlays(features: AnotherReviewFeatures): void {
@@ -108,4 +111,6 @@ export function closeFeatureOverlays(features: AnotherReviewFeatures): void {
   features.renderedMarkdown.clear()
   // Its filenames name files in the last review.
   features.nestedDiff.clear()
+  // The threads were the last PR's.
+  features.agentThreads?.reset()
 }

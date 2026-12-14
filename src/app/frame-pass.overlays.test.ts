@@ -91,6 +91,7 @@ async function harness(real: (renderer: TestRendererSetup["renderer"]) => Partia
     header: islands.header.host,
     tree: new BoxRenderable(renderer, {}),
     threadPanel: islands.threadPanel.host,
+    agentThreadPanel: new BoxRenderable(renderer, { visible: false }),
     chat: new BoxRenderable(renderer, {}),
     searchPrompt: islands.searchPrompt.host,
     statusBar: islands.statusBar.host,

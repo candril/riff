@@ -32,7 +32,7 @@ const empty = (): ThreadPanelModel => ({
  * GitHub comments would land in a body verbatim. A bare `#412` gets the
  * title of what it points at, once riff has been told (spec 059).
  */
-function withBodiesAsDrawn(model: ThreadPanelModel): ThreadPanelModel {
+export function withBodiesAsDrawn(model: ThreadPanelModel): ThreadPanelModel {
   return {
     ...model,
     threads: model.threads.map((thread) => ({

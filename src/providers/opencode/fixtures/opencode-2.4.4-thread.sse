@@ -1,0 +1,66 @@
+data: {"id":"evt_2741a69e0001Bevqm2EoPbdXb2","type":"server.connected","data":{"stream":"13b04f9c-d795-478a-b87e-1575c1ecf480"}}
+
+data: {"id":"evt_2741a6dcf0013A670CxaM5wSjL","created":1797244218831,"type":"session.created","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","slug":"misty-garden","version":"2.4.4","projectID":"9b3f1afe19371a02197ec946a548bb4736d7e172","location":{"directory":"/fixture"},"subpath":"","title":"riff transport fixture lead"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":0,"version":1}}
+
+data: {"id":"evt_2741a6e710019Tq2jQbIj8syzd","created":1797244218993,"type":"session.inbox.enqueued","location":{"directory":"/fixture"},"data":{"inboxID":"msg_2741a6df10010MhbT7aIQ6czbh","sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","item":{"type":"user","payload":{"text":"Reply with the single word: ok. Do not use any tools.","metadata":{"riffThreadId":"fx-none"}},"delivery":"queue"}},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":1,"version":1}}
+
+data: {"id":"evt_2741a6e73001OY00cQQkdbnvfh","created":1797244218995,"type":"session.execution.started","data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":2,"version":1}}
+
+data: {"id":"evt_2741a7630001B9K0BX5zNGpXUI","created":1797244220976,"type":"session.inbox.delivered","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","inboxID":"msg_2741a6df10010MhbT7aIQ6czbh"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":4,"version":1}}
+
+data: {"id":"evt_2741a7a0f002j1GbEXDG6BlJdR","created":1797244221967,"type":"session.text.started","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a7632001duhVrqLCXZklvU","ordinal":0},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":7,"version":1}}
+
+data: {"id":"evt_2741a7a10001G2BsRufrhF0Wro","created":1797244221968,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a7632001duhVrqLCXZklvU","ordinal":0,"delta":"ok"}}
+
+data: {"id":"evt_2741a7a10002M7PGhSamyhVMLL","created":1797244221968,"type":"session.text.ended","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a7632001duhVrqLCXZklvU","ordinal":0,"text":"ok"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":8,"version":1}}
+
+data: {"id":"evt_2741a7a1f0010pDO7qP24bW7ao","created":1797244221983,"type":"session.execution.succeeded","data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":11,"version":1}}
+
+data: {"id":"evt_2741a7a3200134e0RZmaVwiQXH","created":1797244222002,"type":"session.created","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","slug":"cosmic-falcon","version":"2.4.4","projectID":"9b3f1afe19371a02197ec946a548bb4736d7e172","parentID":"ses_d8be59231ffeQFw3UkXDLMb3SS","location":{"directory":"/fixture"},"subpath":"","title":"riff thread fx-1"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":0,"version":1}}
+
+data: {"id":"evt_2741a7a42001y4tj64Pp6HAFSQ","created":1797244222018,"type":"session.inbox.enqueued","location":{"directory":"/fixture"},"data":{"inboxID":"msg_2741a7a4100157mi6qGkwyfOy7","sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","item":{"type":"user","payload":{"text":"Use the write tool to create the file fixture.txt in your working directory containing the text hi. Then reply exactly: Done. Want me to push?"},"delivery":"steer"}},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":1,"version":1}}
+
+data: {"id":"evt_2741a7a43001pCS4lrMuXwpTNi","created":1797244222019,"type":"session.execution.started","data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":2,"version":1}}
+
+data: {"id":"evt_2741a7a50001zMlZfO1CwgvTU5","created":1797244222032,"type":"session.inbox.delivered","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","inboxID":"msg_2741a7a4100157mi6qGkwyfOy7"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":4,"version":1}}
+
+data: {"id":"evt_2741a8331002OlhVvVrQjxt6S9","created":1797244224305,"type":"session.tool.input.started","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a7a52001bG7g47Eq99sfeb","id":"toolu_01QZ26tKub4PTMk4hGPT7UU4","name":"write"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":7,"version":1}}
+
+data: {"id":"evt_2741a8332001BOXCQafcA9KRIR","created":1797244224306,"type":"session.tool.input.ended","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a7a52001bG7g47Eq99sfeb","id":"toolu_01QZ26tKub4PTMk4hGPT7UU4","text":""},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":8,"version":1}}
+
+data: {"id":"evt_2741a8332002kK3VMMEy4aVP5y","created":1797244224306,"type":"session.tool.called","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a7a52001bG7g47Eq99sfeb","id":"toolu_01QZ26tKub4PTMk4hGPT7UU4","input":{"path":"/fixture/fixture.txt","content":"hi"},"executed":false},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":9,"version":1}}
+
+data: {"id":"evt_2741a8336001V3kQoGvm0gt26o","created":1797244224310,"type":"session.tool.success","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a7a52001bG7g47Eq99sfeb","id":"toolu_01QZ26tKub4PTMk4hGPT7UU4","content":[{"type":"text","text":"Created file successfully: fixture.txt"}],"metadata":{"truncated":false},"executed":false},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":11,"version":2}}
+
+data: {"id":"evt_2741a93fe001SWCikWxNRs75Lh","created":1797244228606,"type":"session.text.started","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a83420012s6hLMkssBlkTT","ordinal":0},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":17,"version":1}}
+
+data: {"id":"evt_2741a93fe0028rxQfZqWJEAvlu","created":1797244228606,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a83420012s6hLMkssBlkTT","ordinal":0,"delta":"Done. Want me to push?"}}
+
+data: {"id":"evt_2741a93fe003gq22bkT579fqzn","created":1797244228606,"type":"session.text.ended","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb","assistantMessageID":"msg_2741a83420012s6hLMkssBlkTT","ordinal":0,"text":"Done. Want me to push?"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":18,"version":1}}
+
+data: {"id":"evt_2741a9404001L0Oci4vmyYsw8J","created":1797244228612,"type":"session.execution.succeeded","data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":21,"version":1}}
+
+data: {"id":"evt_2741a9405001yfLkgfxSYP53Sg","created":1797244228613,"type":"session.inbox.enqueued","data":{"inboxID":"msg_2741a9404002oeuPAwQ74hiSud","sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","item":{"type":"synthetic","payload":{"text":"<background-result kind=\"subagent\" sessionID=\"ses_d8be585ceffe3CZEBqqqBpQKTb\" state=\"completed\" description=\"riff thread fx-1\">\nDone. Want me to push?\n</background-result>","description":"riff thread fx-1","metadata":{"source":"subagent","childID":"ses_d8be585ceffe3CZEBqqqBpQKTb","agent":"subagent","state":"completed"}},"delivery":"steer"}},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":12,"version":1}}
+
+data: {"id":"evt_2741a9407001YRL5rrbkAQ9Twn","created":1797244228615,"type":"session.execution.started","data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":13,"version":1}}
+
+data: {"id":"evt_2741a9412002OGzhPuwlCuEr4W","created":1797244228626,"type":"session.inbox.delivered","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","inboxID":"msg_2741a9404002oeuPAwQ74hiSud"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":15,"version":1}}
+
+data: {"id":"evt_2741a9e7d001ZD3uz08iJF5vt1","created":1797244231293,"type":"session.text.started","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":20,"version":1}}
+
+data: {"id":"evt_2741a9ee3001nHfvQfvuIz7BEj","created":1797244231395,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0,"delta":"The subagent \"riff thread fx-1\" (session `ses_d8be585ceffe3C"}}
+
+data: {"id":"evt_2741a9f73001K4YYhZEG1rVLm0","created":1797244231539,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0,"delta":"\n\nIf you want it pushed, tell me. Before p"}}
+
+data: {"id":"evt_2741a9fea001ghjAcuw7Tima2q","created":1797244231658,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0,"delta":"ushing I'd "}}
+
+data: {"id":"evt_2741aa0a900107BGK5K00kicLC","created":1797244231849,"type":"session.text.delta","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0,"delta":"ask the subagent for its bookmark name and a summary of the "}}
+
+data: {"id":"evt_2741aa0a9002DPYekETGPIJMXg","created":1797244231849,"type":"session.text.ended","location":{"directory":"/fixture"},"data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS","assistantMessageID":"msg_2741a9415001sp5Ce28J8HFFBq","ordinal":0,"text":"The subagent \"riff thread fx-1\" (session `ses_d8be585ceffe3CZEBqqqBpQKTb`) says it's done and asks whether to push. I didn't start it in this conversation, and it gave no details: no bookmark, no diff, no test results. I haven't pushed anything.\n\nIf you want it pushed, tell me. Before pushing I'd as"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":21,"version":1}}
+
+data: {"id":"evt_2741aa0ef0011nMice2HUBiA6K","created":1797244231919,"type":"session.execution.succeeded","data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":24,"version":1}}
+
+data: {"id":"evt_2741af488001E6Q1cVG9q0etvz","created":1797244253320,"type":"session.archived","data":{"sessionID":"ses_d8be585ceffe3CZEBqqqBpQKTb"},"durable":{"aggregateID":"ses_d8be585ceffe3CZEBqqqBpQKTb","seq":22,"version":1}}
+
+data: {"id":"evt_2741af497001VJLjU91Mo9TX8f","created":1797244253335,"type":"session.archived","data":{"sessionID":"ses_d8be59231ffeQFw3UkXDLMb3SS"},"durable":{"aggregateID":"ses_d8be59231ffeQFw3UkXDLMb3SS","seq":25,"version":1}}
+

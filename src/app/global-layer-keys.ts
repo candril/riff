@@ -45,6 +45,8 @@ export interface GlobalLayerKeyDeps {
   jumpList: Pick<JumpListState, "back" | "forward">
   jumpApply: JumpApplyContext
   chatColumn: Pick<ChatColumnState, "open">
+  /** Whether the agent panel holds the thread column, a stop for Ctrl-h and Ctrl-l. */
+  agentThreadsOpen: () => boolean
   /** The tree's `G`; the diff's is its motion handler's. */
   goToBottom: () => void
   openBranchPr: (view: "state" | "feed") => void

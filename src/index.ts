@@ -9,6 +9,8 @@ import { createDemoRepo } from "./providers/demo"
 import { findRepoRoot, resolveStorageWithConfirmation } from "./storage/resolve"
 import { runCommentsCli } from "./cli/comments"
 import { runGotoCli } from "./cli/goto"
+import { runOpenCli } from "./cli/open"
+import { runThreadsCli } from "./cli/threads"
 import { runUsageCli } from "./cli/usage"
 import { runRecentCli } from "./cli/recent"
 import { parseArgs, type CliArgs } from "./cli/args"
@@ -107,6 +109,17 @@ const HELP_TEXT = `
 \x1b[1mRUNNING INSTANCE\x1b[0m
     riff goto <github-pr-url>               Show the link's comment, review or file in the riff that has
                                             that PR open; exits 1 when none has, never starts one
+    riff open <github-pr-url> [file[:line]] Show the PR, or that line of it: in the riff that has it open,
+                                            else in a new tmux window; outside tmux prints the command
+
+\x1b[1mAGENT THREADS\x1b[0m
+    riff threads list [--json]              The PR's agent threads: id, anchor, state, last message
+    riff threads reply <id> <text>          Answer a thread as opencode
+    riff threads resolve <id>               Mark a thread resolved
+    riff threads new <file:line|pr> <text>  Start a thread as opencode
+                                            Each takes --pr <url|owner/repo#N>; else the checkout's PR
+    riff threads install-skill              Install the opencode skill (~/.config/opencode/skills/riff-threads)
+                                            that tells the session @opencode sends threads to how to handle them
 
 \x1b[1mUSAGE\x1b[0m
     riff usage [--json]                     How often each action ran, on its key and from Ctrl+p,
@@ -409,6 +422,14 @@ async function runScreen(
 async function main() {
   if (process.argv[2] === "goto") {
     process.exit(await runGotoCli(process.argv.slice(3)))
+  }
+
+  if (process.argv[2] === "open") {
+    process.exit(await runOpenCli(process.argv.slice(3)))
+  }
+
+  if (process.argv[2] === "threads") {
+    process.exit(await runThreadsCli(process.argv.slice(3)))
   }
 
   if (process.argv[2] === "usage") {

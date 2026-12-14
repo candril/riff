@@ -81,18 +81,32 @@ export function columnWidths(screenWidth: number, open: OpenColumns): ColumnWidt
   return { tree: treeWidth, threads: threadsWidth, chat: chatWidth, diff: screen - treeWidth - threadsWidth - chatWidth }
 }
 
+/**
+ * The thread column: the human panel, or the agent panel in its place
+ * (spec 121), which has no wide layout of its own.
+ */
+export function threadColumn(
+  overlay: Pick<AppState["inlineCommentOverlay"], "open" | "expanded">,
+  agentThreadsOpen: boolean | undefined
+): { open: boolean; expanded: boolean } {
+  if (overlay.open) return overlay
+  return { open: agentThreadsOpen === true, expanded: false }
+}
+
 /** columnWidths for the columns `state` has open. */
 export function columnWidthsOf(
   state: Pick<AppState, "showFilePanel" | "filePanelExpanded"> & {
     inlineCommentOverlay: Pick<AppState["inlineCommentOverlay"], "open" | "expanded">
     chatOpen: boolean
     chatExpanded: boolean
+    /** Whether the agent panel holds the thread column; read off its factory, absent outside a PR. */
+    agentThreadsOpen?: boolean
   },
   screenWidth: number
 ): ColumnWidths {
   return columnWidths(screenWidth, {
     tree: { visible: state.showFilePanel, expanded: state.filePanelExpanded },
-    threads: state.inlineCommentOverlay,
+    threads: threadColumn(state.inlineCommentOverlay, state.agentThreadsOpen),
     chat: { open: state.chatOpen, expanded: state.chatExpanded },
   })
 }

@@ -1,0 +1,240 @@
+/**
+ * The opencode transport against a running opencode server (2.4, the API in
+ * its own `/openapi.json`; the SDK on disk is older and differs).
+ */
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
+import type { CardoSession } from "./cardo"
+import type { OpencodeEvent, OpencodeTransport } from "./transport"
+import { createTracker, type MissedEnd, type ServerEvent, type SessionInfo } from "./transport-tracker"
+import { sseFrames } from "./transport-sse"
+
+export interface OpencodeService {
+  url: string
+  password: string
+}
+
+/** The local server opencode announces in its state dir, or null when it runs none. */
+export function readService(
+  path = join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local/state"), "opencode/service.json")
+): OpencodeService | null {
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as { url?: unknown; password?: unknown }
+    if (typeof parsed.url !== "string" || typeof parsed.password !== "string") return null
+    return { url: parsed.url, password: parsed.password }
+  } catch {
+    return null
+  }
+}
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+export function basicAuth(service: OpencodeService): string {
+  return "Basic " + Buffer.from(`opencode:${service.password}`).toString("base64")
+}
+
+export interface LinkedSessionOptions {
+  readService?: () => OpencodeService | null
+  fetch?: Fetch
+  probeTimeoutMs?: number
+}
+
+/**
+ * The transport to the session cardo linked, authenticated the way cardo is:
+ * the password is only in opencode's service.json, never in cardo's answer.
+ * The server is the one service.json names rather than `link.service`, since
+ * that is the server the password belongs to; cardo read its url from the
+ * same file. Before any stream opens, one read of the session proves the
+ * password and the session: a missing file, a refused or failed request, a
+ * 401 or a gone session all mean no opencode.
+ */
+export async function connectLinkedSession(
+  link: CardoSession,
+  options: LinkedSessionOptions = {}
+): Promise<OpencodeTransport | null> {
+  const service = (options.readService ?? readService)()
+  if (!service) return null
+  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
+  const base = service.url.replace(/\/$/, "")
+  try {
+    const response = await doFetch(`${base}/api/session/${encodeURIComponent(link.sessionID)}`, {
+      headers: { authorization: basicAuth(service) },
+      signal: AbortSignal.timeout(options.probeTimeoutMs ?? 2000),
+    })
+    if (!response.ok) return null
+    const info = (await response.json()) as { data?: { time?: { archived?: number | null } } }
+    if (!info.data || info.data.time?.archived) return null
+  } catch {
+    return null
+  }
+  return connectOpencode({ lead: link.sessionID, service, fetch: options.fetch })
+}
+
+export interface ServerTransportOptions {
+  lead: string
+  service: OpencodeService
+  fetch?: Fetch
+  /** First wait before reconnecting a dropped stream; doubles up to `maxRetryMs`. */
+  retryMs?: number
+  maxRetryMs?: number
+}
+
+export function connectOpencode(options: ServerTransportOptions): OpencodeTransport {
+  const { lead, service } = options
+  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
+  const auth = basicAuth(service)
+  const base = service.url.replace(/\/$/, "")
+  const tracker = createTracker(lead)
+  const listeners = new Set<(event: OpencodeEvent) => void>()
+  const abort = new AbortController()
+  let closed = false
+
+  function emit(events: OpencodeEvent[]) {
+    for (const event of events) for (const listener of [...listeners]) listener(event)
+  }
+
+  async function request(method: string, path: string, body?: unknown): Promise<Response> {
+    const headers: Record<string, string> = { authorization: auth }
+    if (body !== undefined) headers["content-type"] = "application/json"
+    return doFetch(base + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
+    })
+  }
+
+  async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await request(method, path, body)
+    if (!response.ok) {
+      throw new Error(`opencode ${method} ${path.split("?")[0]}: ${response.status} ${await response.text()}`)
+    }
+    return (await response.json()) as T
+  }
+
+  async function prompt(text: string, metadata?: Record<string, unknown>): Promise<string | null> {
+    // queue, not steer: a thread waits for the lead's current work rather
+    // than cutting into it.
+    const sent = await json<{ data?: { id?: string } }>("POST", `/api/session/${lead}/prompt`, {
+      text,
+      delivery: "queue",
+      ...(metadata ? { metadata } : {}),
+    })
+    return sent.data?.id ?? null
+  }
+
+  async function reconcile() {
+    const [listed, active] = await Promise.all([
+      json<{ data: SessionInfo[] }>("GET", `/api/session?parentID=${lead}&limit=200`),
+      json<{ data: Record<string, unknown> }>("GET", `/api/session/active`),
+    ])
+    const { events, missed } = tracker.reconcile(listed.data, new Set(Object.keys(active.data)))
+    emit(events)
+    for (const end of missed) emit(await finishMissed(end))
+  }
+
+  async function finishMissed(end: MissedEnd): Promise<OpencodeEvent[]> {
+    const [messages, diff] = await Promise.all([
+      json<{ data: { content?: { type: string; text?: string }[] }[] }>(
+        "GET",
+        `/api/session/${end.childId}/message?type=assistant&order=desc&limit=20`
+      ),
+      json<{ data: unknown[] }>("GET", `/api/session/${end.childId}/diff`).catch(() => ({ data: [] })),
+    ])
+    const withText = messages.data.find((m) => m.content?.some((c) => c.type === "text" && c.text))
+    const text = (withText?.content ?? [])
+      .filter((c) => c.type === "text" && c.text)
+      .map((c) => c.text)
+      .join("\n\n")
+      .trim()
+    return tracker.finishMissed(end.childId, end.outcome, text, diff.data.length)
+  }
+
+  function wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms)
+      abort.signal.addEventListener("abort", () => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
+  }
+
+  async function stream() {
+    const first = options.retryMs ?? 1000
+    const max = options.maxRetryMs ?? 30_000
+    let delay = first
+    while (!closed) {
+      try {
+        const response = await request("GET", "/api/event")
+        if (response.ok && response.body) {
+          for await (const frame of sseFrames(response.body)) {
+            const event = frame as ServerEvent
+            if (event.type === "server.connected") {
+              delay = first
+              // Events are not replayed after a drop: what happened meanwhile
+              // is read back from the session list.
+              reconcile().catch(() => {})
+              continue
+            }
+            emit(tracker.apply(event))
+          }
+        }
+      } catch {
+        // A dropped or refused stream is retried below.
+      }
+      if (closed) return
+      await wait(delay)
+      delay = Math.min(delay * 2, max)
+    }
+  }
+
+  void stream()
+
+  return {
+    async exists(sessionId) {
+      try {
+        const response = await request("GET", `/api/session/${sessionId}`)
+        if (!response.ok) return false
+        const info = (await response.json()) as { data?: { time?: { archived?: number | null } } }
+        return !info.data?.time?.archived
+      } catch {
+        return false
+      }
+    },
+
+    async send(threadId, text) {
+      const inboxId = await prompt(text, { riffThreadId: threadId })
+      emit(tracker.sent(threadId, inboxId))
+    },
+
+    async sendLead(text) {
+      await prompt(text)
+    },
+
+    follow(threadId) {
+      emit(tracker.follow(threadId))
+    },
+
+    async interrupt(threadId) {
+      const child = tracker.childOf(threadId)
+      if (!child) {
+        emit(tracker.drop(threadId))
+        return
+      }
+      await json("POST", `/api/session/${child}/interrupt`)
+    },
+
+    on(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+
+    close() {
+      closed = true
+      listeners.clear()
+      abort.abort()
+    },
+  }
+}

@@ -141,7 +141,8 @@ tenor ([ADR-003](docs/decisions/ADR-003-feature-state-factories.md)):
 `src/features/review-preview/pending-state.ts`,
 `src/features/rendered-markdown/state.ts`,
 `src/features/nested-diff/state.ts`,
-`src/features/open-pr/state.ts` and
+`src/features/open-pr/state.ts`,
+`src/features/agent-threads/state.ts` and
 `src/features/toast/state.ts` are the examples. The frame
 pass reads each factory's accessors into the `Frame` (all but the
 jumplist's, which nothing draws), so islands keep
@@ -432,6 +433,7 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Filter | Ctrl+f | Narrow whatever has focus |
 | Toggle File Panel | Ctrl+b | Show/hide file tree |
 | Expand File Panel | Ctrl+e | Toggle file panel full width |
+| Toggle Agent Threads | — | The PR's agent threads in the thread panel's place (spec 121); no key yet, palette only |
 | Help | g? | Show keyboard shortcuts |
 | Clear Local Comments | — | Delete every local (unpublished) comment for this review |
 | Quit | q | Exit riff |

@@ -38,6 +38,7 @@ import { zChordDeps } from "./z-chord-key-deps"
 import { Z_SEQUENCES } from "./z-chord-commands"
 import { registerGChordKeys } from "./g-chord-keys"
 import { gChordKeyDeps } from "./g-chord-key-deps"
+import { registerAgentThreadsKeys } from "../features/agent-threads/keys"
 import { G_SEQUENCES } from "./g-chord-commands"
 import { expireSequenceOpeners } from "./sequence-expiry"
 import { registerMarkChordKeys } from "./mark-chord-keys"
@@ -122,6 +123,18 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
   registerFeedKeys(riffKeymap, feedKeyDeps(ctx, chord))
   registerPrInfoPanelKeys(riffKeymap, prInfoPanelKeyDeps(ctx, links))
   registerThreadPanelKeys(riffKeymap, threadPanelKeyDeps(ctx, links))
+  if (ctx.agentThreads) {
+    registerAgentThreadsKeys(riffKeymap, {
+      getState: ctx.getState,
+      setState: ctx.setState,
+      render: ctx.render,
+      agentThreads: ctx.agentThreads,
+      chatOpen: ctx.chat.column.open,
+      composer: ctx.agentComposer,
+      dispatch: ctx.agentDispatch,
+      toast: ctx.toast,
+    })
+  }
   registerComposerKeys(riffKeymap, composerKeyDeps(ctx))
   registerChatKeys(riffKeymap, {
     getState: ctx.getState,

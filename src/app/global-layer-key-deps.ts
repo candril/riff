@@ -33,6 +33,7 @@ export function globalLayerKeyDeps(
     jumpList: ctx.jumpList,
     jumpApply: jumpApplyContext(ctx),
     chatColumn: ctx.chat.column,
+    agentThreadsOpen: () => ctx.agentThreads?.open() ?? false,
     goToBottom: () => folds.handleGoToBottom(ctx.foldsContext),
     openBranchPr: (view) => ctx.openBranchPr(view),
     feed: ctx.activityFeed,

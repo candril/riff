@@ -47,11 +47,11 @@ afterAll(async () => {
  * action spawns, copies or reaches GitHub. `run` stands in for the command
  * the keymap would run.
  */
-function recordingContext(run: (name: string, keys: string) => boolean = () => true) {
+function recordingContext(run: (name: string, keys: string | null) => boolean = () => true) {
   const files = parseDiff(DIFF)
   let state: AppState = createInitialState(files, buildFileTree(files), "local", "local changes")
   const handled: string[] = []
-  const commands: [string, string][] = []
+  const commands: [string, string | null][] = []
   const handlers = new Proxy({} as ActionHandlers, {
     get: (_target, name) => () => {
       handled.push(String(name))
@@ -103,7 +103,9 @@ test("every action the palette offers is handled, by a case of its own or by the
     })
     // The stub takes any key, but the real runner presses the strokes the
     // hint spells, and a hint that does not parse leaves it none to press.
-    if (spelledStrokes(actionKeys(action, commandKeys)!) === null) unspelled.push(action.id)
+    const keys = actionKeys(action, commandKeys)
+    // A command with no key yet runs bare, with no hint to spell.
+    if (keys !== null && spelledStrokes(keys) === null) unspelled.push(action.id)
   }
   expect(unhandled).toEqual([])
   expect(unspelled).toEqual([])

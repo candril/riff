@@ -81,6 +81,7 @@ function frameOf(
     composerText: "",
     composerPickers: { mention: null, emoji: null, symbol: null },
     codePeekId: null,
+    agentThreads: null,
     commandKeys: new Map(),
     actionFocus: { reactionTarget: null },
   }

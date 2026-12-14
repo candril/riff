@@ -368,6 +368,14 @@ export const actions: Action[] = [
     available: (state) => state.viewMode === "diff" && state.files.length > 0,
   },
   {
+    id: "toggle-agent-threads",
+    label: "Toggle Agent Threads",
+    description: "Show the PR's agent threads in the thread panel's place, or close them",
+    command: "agentThreads.toggle",
+    category: "view",
+    available: (state) => state.appMode === "pr",
+  },
+  {
     id: "toggle-rendered-markdown",
     label: "Toggle Rendered Markdown",
     description: "Show the markdown file at the cursor rendered in place of its diff, or its diff again",

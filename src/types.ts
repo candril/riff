@@ -72,8 +72,12 @@ export interface Comment {
    *  or from an editor — and GitHub cannot anchor one, so it never leaves
    *  the machine. Stored rather than worked out, because
    *  `publishableLocalComments` reads the comment and nothing else (spec
-   *  085). Absent means an ordinary review comment. */
-  kind?: "note"
+   *  085). Absent means an ordinary review comment.
+   *
+   *  An agent comment belongs to a thread with riff's agent or opencode
+   *  (spec 121): a conversation about the code, not review material, so it
+   *  never leaves the machine either. */
+  kind?: "note" | "agent"
   /** A hash of the anchored line as it read when the comment was written.
    *  Nothing outdates a note the way GitHub outdates a review comment, so
    *  this is what says the line moved (spec 083). */

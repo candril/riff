@@ -92,6 +92,7 @@ function frame(
     composerText: "",
     composerPickers,
     codePeekId: null,
+    agentThreads: null,
     commandKeys: new Map(),
     actionFocus: { reactionTarget: null },
   }

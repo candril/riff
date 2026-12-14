@@ -16,7 +16,7 @@ index 1111111..2222222 100644
 `
 
 /** The hint the palette shows for each action that names its command, as it showed it when each was a string of its own, or still is. */
-const SHOWN: Record<string, string> = {
+const SHOWN: Record<string, string | null> = {
   "find-files": "Ctrl+f",
   "find-comments": "gC",
   "find-marks": "Ctrl+k",
@@ -51,6 +51,7 @@ const SHOWN: Record<string, string> = {
   "collapse-all-folds": "zM",
   "submit-review": "gS",
   "sync-changes": "gs",
+  "toggle-agent-threads": null,
   "submit-comment": "S",
   "delete-comment": "d",
   "create-pr": "gP",
@@ -94,6 +95,9 @@ async function realCommandKeys() {
   return (await realKeys()).commandKeys
 }
 
+/** Actions whose command has no key yet (spec 121 leaves the agent panel unbound). */
+const UNBOUND = new Set(["toggle-agent-threads"])
+
 test("every command an action names is registered, and the action has a key to show and run it on", async () => {
   const { commandKeys, keymap } = await realKeys()
   const registered = new Set(keymap.getCommands({ visibility: "registered" }).map((command) => command.name))
@@ -101,6 +105,8 @@ test("every command an action names is registered, and the action has a key to s
   expect(named.length).toBeGreaterThan(0)
   for (const { id, command, shortcut } of named) {
     expect({ id, registered: registered.has(command!) }).toEqual({ id, registered: true })
+    // A command bound to no key yet runs from the palette alone, with no hint to show.
+    if (UNBOUND.has(id)) continue
     expect({ id, keys: commandKeys.get(command!) ?? shortcut }).toEqual({ id, keys: expect.any(String) })
   }
 })

@@ -30,9 +30,23 @@ export function isNote(comment: Comment): boolean {
   return comment.kind === "note"
 }
 
+/**
+ * True for a comment in an agent thread (spec 121), or a reply to one: the
+ * thread is a conversation with an agent, and nothing in it is published.
+ * The root decides, so a reply missing its own kind cannot slip out.
+ */
+export function isAgentComment(comment: Comment, all: Comment[]): boolean {
+  if (comment.kind === "agent") return true
+  if (!comment.inReplyTo) return false
+  return all.find((c) => c.id === comment.inReplyTo)?.kind === "agent"
+}
+
 /** Local comments still open — the ones a review, sync or Claude should see. */
 export function publishableLocalComments(all: Comment[]): Comment[] {
-  return all.filter((c) => c.status === "local" && !isNote(c) && !isLocallyResolved(c, all))
+  return all.filter(
+    (c) =>
+      c.status === "local" && !isNote(c) && !isAgentComment(c, all) && !isLocallyResolved(c, all),
+  )
 }
 
 /**
@@ -44,6 +58,7 @@ export function reviewCandidates(all: Comment[]): Comment[] {
     (c) =>
       (c.status === "local" || c.status === "pending") &&
       !c.inReplyTo &&
+      !isAgentComment(c, all) &&
       !isLocallyResolved(c, all),
   )
 }

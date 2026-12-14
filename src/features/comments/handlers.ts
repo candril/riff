@@ -18,7 +18,7 @@ import {
 import type { ConfirmState } from "../confirm/state"
 import { createComment } from "../../types"
 import { saveComment, deleteCommentFile, clearLocalComments } from "../../storage/comments"
-import { isLocallyResolved, publishableLocalComments } from "../../utils/publishable"
+import { isAgentComment, isLocallyResolved, publishableLocalComments } from "../../utils/publishable"
 import { openCommentEditor } from "../../utils/editor/spawn"
 import { parseEditorOutput } from "../../utils/editor/comment-template"
 import { diffHunkAt } from "../../utils/diff-hunk"
@@ -294,6 +294,12 @@ export async function handleSubmitSingleComment(
 
   if (isLocallyResolved(toSubmit, state.comments)) {
     ctx.toast.show("Thread is resolved locally — reopen it with x to post", "info")
+    ctx.render()
+    return
+  }
+
+  if (isAgentComment(toSubmit, state.comments)) {
+    ctx.toast.show("Agent threads stay local — they are never posted", "info")
     ctx.render()
     return
   }

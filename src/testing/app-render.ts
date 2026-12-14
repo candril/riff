@@ -65,6 +65,9 @@ import { createTreeHighlightSync } from "../app/tree-highlight"
 import { createAppShell } from "../app/shell"
 import { createDiffHighlights } from "../app/diff-highlights"
 import { createSplitDiff } from "../app/split-diff"
+import { createAgentThreadPanelIsland } from "../app/agent-thread-panel"
+import { createAgentThreadsState } from "../features/agent-threads/state"
+import { agentComposerActivity } from "../features/agent-threads/keys"
 import { createUnifiedDiff } from "../app/unified-diff"
 import type { adoptReloadedState } from "../features/refresh/handlers"
 import { trimFrame } from "./frame"
@@ -102,6 +105,7 @@ export async function mountApp(
   const renderedMarkdown = createRenderedMarkdownState()
   const nestedDiff = createNestedDiffState()
   const chatColumnState = createChatColumnState()
+  const agentThreads = createAgentThreadsState()
   const buildMapping = () => buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff)
   let mapping = buildMapping()
   const fileTreePanel = createFileTreeIsland(renderer, { width: 35 })
@@ -119,6 +123,7 @@ export async function mountApp(
     diffOptions,
     fileContent,
     chatColumn: chatColumnState,
+    agentThreads,
     getMapping: () => mapping,
     getVimState: () => vimState,
   }
@@ -153,6 +158,7 @@ export async function mountApp(
   const chrome = {
     statusBar: createStatusBarIsland(renderer),
     threadPanel: createThreadPanelIsland(renderer),
+    agentThreadPanel: createAgentThreadPanelIsland(renderer, { onActivity: agentComposerActivity(agentThreads, () => render()) }),
     chatColumn: createChatColumnIsland(renderer, chat, () => chatAtCandidates(state)),
     feed: createFeedIsland(renderer),
   }
@@ -160,6 +166,7 @@ export async function mountApp(
     ...frameIslandHosts(islands),
     tree: fileTreePanel.host,
     threadPanel: chrome.threadPanel.host,
+    agentThreadPanel: chrome.agentThreadPanel.host,
     chat: chrome.chatColumn.host,
     statusBar: chrome.statusBar.host,
   })
@@ -248,11 +255,13 @@ export async function mountApp(
     composerPickers,
     codePeek,
     chatColumn: chatColumnState,
+    agentThreads,
+    agentComposer: chrome.agentThreadPanel.composer,
     getCommandKeys: () => commandKeys,
     reactionTarget: () => reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null),
     updateFileTreePanel() {
       if (state.showFilePanel) {
-        fileTreePanel.setWidth(columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded() }, renderer.width).tree)
+        fileTreePanel.setWidth(columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() }, renderer.width).tree)
       }
       state = treeHighlight.sync(state, mapping.getLine(vimState.line)?.filename ?? null, (synced) =>
         fileTreePanel.update({
@@ -295,6 +304,9 @@ export async function mountApp(
     chat,
     /** Whether the chat column is open, which the frame pass reads and Ctrl-r writes as app.ts's do. */
     chatColumnState,
+    /** The PR's agent threads and their panel, which the frame pass, the diff and the keys read as app.ts's do. */
+    agentThreads,
+    agentThreadPanel: chrome.agentThreadPanel,
     /** The help overlay's state, which the frame pass reads as app.ts's does. */
     help,
     /** The confirm dialog's state, which the frame pass and the keys read as app.ts's do. */

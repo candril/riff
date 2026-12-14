@@ -111,6 +111,13 @@ import { createAppShell } from "./app/shell"
 import { diffColumnStatus, splitOn } from "./app/column-status"
 import { createStatusBarIsland } from "./app/status-bar"
 import { createThreadPanelIsland } from "./app/thread-panel"
+import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
+import { createAgentThreadsState } from "./features/agent-threads/state"
+import { agentComposerActivity } from "./features/agent-threads/keys"
+import { noDispatch } from "./features/agent-threads/compose"
+import { loadAgentThreads } from "./storage/agent-threads"
+import { watchAgentThreads, type StopWatching } from "./storage/agent-threads-watch"
+import { isPrSource } from "./storage/pr-store"
 import { createChatColumnIsland } from "./app/chat-column"
 import { chatAtCandidates } from "./features/chat/at-candidates"
 import { createReviewChat, diffCursorPosition } from "./app/review-chat"
@@ -245,6 +252,9 @@ export async function createApp(options: AppOptions = {}) {
   const nestedDiff = createNestedDiffState()
   const structuralDiff = createStructuralDiffState({ enabled: initialConfig.diff.structural, onLanded: () => render() })
   const chatColumnState = createChatColumnState()
+  // Agent threads are a PR's alone (spec 121); a local review never loads any.
+  // The loader reads `state.source` on each call, so a switch to another PR loads that PR's.
+  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadAgentThreads(state.source) : []))
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
@@ -257,7 +267,7 @@ export async function createApp(options: AppOptions = {}) {
   let cachedCurrentUser: string | null = null
   // The panel is drawn in the diff column, between whichever of the tree,
   // the thread panel and the chat are open.
-  const prInfoPanelWidth = () => columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded() }, renderer.width).diff
+  const prInfoPanelWidth = () => columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() }, renderer.width).diff
   // Persistent for PR sessions (spec 041); null in local mode.
   let prInfoPanel: PRInfoPanelClass | null =
     mode === "pr" && prInfo
@@ -377,6 +387,9 @@ export async function createApp(options: AppOptions = {}) {
     chatColumn.dispose()
     statusBar.dispose()
     stopFollowing()
+    clearInterval(agentSpinner)
+    stopWatchingAgentThreads?.()
+    agentThreadPanel.dispose()
     for (const island of Object.values(islands)) island.dispose()
     feedIsland.dispose()
     split.dispose()
@@ -498,7 +511,7 @@ export async function createApp(options: AppOptions = {}) {
     }
 
     if (state.showFilePanel) {
-      fileTreePanel.setWidth(columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded() }, renderer.width).tree)
+      fileTreePanel.setWidth(columnWidthsOf({ ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() }, renderer.width).tree)
     }
 
     state = treeHighlight.sync(state, cursorFile(), (synced) => {
@@ -523,6 +536,26 @@ export async function createApp(options: AppOptions = {}) {
 
   const statusBar = createStatusBarIsland(renderer)
   const threadPanel = createThreadPanelIsland(renderer)
+  const agentThreadPanel = createAgentThreadPanelIsland(renderer, { onActivity: agentComposerActivity(agentThreads, () => render()) })
+  // The working chip's spinner turns only while something shows it.
+  const agentSpinner = setInterval(() => {
+    if (agentThreads.open() && agentThreads.working()) render()
+  }, 100)
+  renderer.on("destroy", () => clearInterval(agentSpinner))
+  let stopWatchingAgentThreads: StopWatching | null = null
+  // The watcher only polls while the panel shows or a thread is queued or working: an idle PR costs no scans.
+  function followAgentThreads(): void {
+    stopWatchingAgentThreads?.()
+    stopWatchingAgentThreads = null
+    if (!isPrSource(state.source)) return
+    void agentThreads.load().then(() => render())
+    stopWatchingAgentThreads = watchAgentThreads(
+      state.source,
+      () => void agentThreads.load().then(() => render()),
+      { active: () => agentThreads.open() || agentThreads.threads().some((t) => t.state === "queued" || t.state === "working") }
+    )
+  }
+  renderer.on("destroy", () => stopWatchingAgentThreads?.())
   const help = createHelpState()
   const confirm = createConfirmState()
   const previewDeploys = createPreviewDeploys({
@@ -609,6 +642,13 @@ export async function createApp(options: AppOptions = {}) {
     chatColumn: chatColumnState,
     renderedMarkdown,
     nestedDiff,
+    agentThreads: {
+      reset() {
+        agentThreads.reset()
+        // Runs once the switch has set the next review's source, so this follows that PR's threads.
+        followAgentThreads()
+      },
+    },
   }
   const chat = createReviewChat({
     demo: options.demo === true,
@@ -688,6 +728,7 @@ export async function createApp(options: AppOptions = {}) {
     diffOptions,
     fileContent,
     chatColumn: chatColumnState,
+    agentThreads,
     getMapping: () => lineMapping,
     getVimState: () => vimState,
     onShownChanged: redrawDiff,
@@ -700,6 +741,7 @@ export async function createApp(options: AppOptions = {}) {
     diffOptions,
     fileContent,
     chatColumn: chatColumnState,
+    agentThreads,
     getMapping: () => lineMapping,
     getVimState: () => vimState,
   })
@@ -736,6 +778,7 @@ export async function createApp(options: AppOptions = {}) {
     ...frameIslandHosts(islands),
     tree: fileTreePanel.host,
     threadPanel: threadPanel.host,
+    agentThreadPanel: agentThreadPanel.host,
     chat: chatColumn.host,
     statusBar: statusBar.host,
   })
@@ -759,6 +802,7 @@ export async function createApp(options: AppOptions = {}) {
         )
       ),
       threadPanel,
+      agentThreadPanel,
       prInfoPanel: createPrInfoPanelFollower(() => prInfoPanel),
       chatColumn,
       statusBar,
@@ -812,6 +856,8 @@ export async function createApp(options: AppOptions = {}) {
     composerPickers,
     codePeek,
     chatColumn: chatColumnState,
+    agentThreads,
+    agentComposer: agentThreadPanel.composer,
     getCommandKeys: () => paletteKeys,
     reactionTarget,
     updateFileTreePanel,
@@ -822,6 +868,8 @@ export async function createApp(options: AppOptions = {}) {
   // it owns (e.g., annotation fetches — spec 043), and somewhere to send
   // what is typed into its filter box.
   if (prInfoPanel) wirePrInfoPanel(prInfoPanel)
+  // Loaded once the pass exists, which the render it ends in needs.
+  followAgentThreads()
 
   // ===== VIM HANDLERS =====
   // Only the motions walk split rows; everything else reads the cursor as a mapping line.
@@ -1487,6 +1535,10 @@ export async function createApp(options: AppOptions = {}) {
     marksContext,
     blame,
     chat: { state: chat, column: chatColumnState, input: chatColumn.input, atPicker: chatColumn.atPicker },
+    agentThreads,
+    agentComposer: agentThreadPanel.composer,
+    // riff's agent (S6) and the opencode invite (S9) are wired here once they land; until then a sent message is only stored.
+    agentDispatch: noDispatch,
     help,
     confirm,
     previewDeploys,

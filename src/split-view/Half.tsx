@@ -111,7 +111,7 @@ export function Half(props: {
     <box flexDirection="row" width={width()} height={1} flexShrink={0} overflow="hidden" backgroundColor={background()}>
       <Show when={line()}>
         <text wrapMode="none" flexShrink={0} fg={sign()?.color ?? theme.overlay0} bg={gutterBg()}>
-          {sign() ? "●" : " "}
+          {sign()?.glyph ?? " "}
         </text>
         <text wrapMode="none" flexShrink={0} fg={mark() ? colors.markLetter : theme.overlay0} bg={gutterBg()}>
           {mark() ?? " "}

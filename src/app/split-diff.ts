@@ -22,6 +22,8 @@ import { splitSelection } from "./split-selection"
 import type { DiffOptionsState } from "../features/diff-view/options-state"
 import type { FileContentState } from "../features/file-content/state"
 import type { ChatColumnState } from "../features/chat/column-state"
+import type { AgentThreadsState } from "../features/agent-threads/state"
+import { withAgentThreads } from "../features/agent-threads/adapter"
 
 export interface SplitDiffDeps {
   renderer: CliRenderer
@@ -31,6 +33,8 @@ export interface SplitDiffDeps {
   diffOptions: Pick<DiffOptionsState, "splitView">
   fileContent: Pick<FileContentState, "expanding">
   chatColumn: Pick<ChatColumnState, "open" | "expanded">
+  /** The PR's agent threads, signed in the diff beside its comments, and their panel, which takes the thread column (spec 121). */
+  agentThreads?: Pick<AgentThreadsState, "open" | "threads">
   getMapping: () => DiffLineMapping
   getVimState: () => VimCursorState
   /** The pane crossed 120 columns while split is requested; only a full render swaps the views. */
@@ -68,7 +72,10 @@ export function createSplitDiff(deps: SplitDiffDeps) {
   }
 
   const paneWidth = () =>
-    diffPaneWidthOf({ ...deps.getState(), chatOpen: deps.chatColumn.open(), chatExpanded: deps.chatColumn.expanded() }, deps.renderer.width)
+    diffPaneWidthOf(
+      { ...deps.getState(), chatOpen: deps.chatColumn.open(), chatExpanded: deps.chatColumn.expanded(), agentThreadsOpen: deps.agentThreads?.open() },
+      deps.renderer.width
+    )
 
   function shown(): boolean {
     const state = deps.getState()
@@ -128,7 +135,7 @@ export function createSplitDiff(deps: SplitDiffDeps) {
       files: state.files,
       lineSpans: deps.highlights.lineSpans,
       highlightVersion: deps.highlights.version(),
-      comments: state.comments,
+      comments: withAgentThreads(state.comments, deps.agentThreads?.threads() ?? []),
       thread: highlightedThread(state),
       marks,
       blameColumns,

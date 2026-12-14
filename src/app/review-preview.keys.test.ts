@@ -82,6 +82,7 @@ function keysOn(mounted: NonNullable<typeof app>, prOperations: Partial<PrOperat
     blamePeek: mounted.blamePeek,
     prCommentInput: mounted.prCommentInput,
     chat: { state: mounted.chat, column: mounted.chatColumnState, input: mounted.chatColumn.input, atPicker: mounted.chatColumn.atPicker },
+    agentThreads: mounted.agentThreads,
     prInfoFilter: mounted.prInfoFilter,
     getVimState: () => createCursorState(),
     getFlashState: () => createFlashState(),

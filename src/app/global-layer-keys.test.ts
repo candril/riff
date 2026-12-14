@@ -52,6 +52,7 @@ async function globalKeys(patch: Partial<AppState> = {}, chordPending = false) {
     jumpList: createJumpListState(),
     jumpApply: null as never,
     chatColumn: createChatColumnState(),
+    agentThreadsOpen: () => false,
     goToBottom: () => void calls.push("goToBottom"),
     openBranchPr: (view) => void calls.push(`openBranchPr:${view}`),
     feed: createFeedState(),

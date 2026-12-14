@@ -136,7 +136,8 @@ export interface AppState {
   treeFilterInput: boolean
   showFilePanel: boolean
   filePanelExpanded: boolean  // When true, file panel takes full width
-  focusedPanel: "tree" | "diff" | "comments" | "chat"
+  /** `agent-threads`: the agent panel (spec 121), whose open flag is its factory's; the frame pass moves focus off it once it closes. */
+  focusedPanel: "tree" | "diff" | "comments" | "agent-threads" | "chat"
 
   // Comment state - comments stored separately from session
   session: ReviewSession | null
@@ -532,16 +533,22 @@ export function toggleFilePanelExpanded(state: AppState): AppState {
   }
 }
 
-/** `Ctrl-l`: one panel right along tree → diff → comments → chat, skipping what is not open. */
-export function focusRight(state: AppState, chatOpen: boolean): AppState {
+/**
+ * `Ctrl-l`: one panel right along tree → diff → comments → chat, skipping
+ * what is not open. The agent panel stands where the comments panel does,
+ * and only one of them is ever open (spec 121).
+ */
+export function focusRight(state: AppState, chatOpen: boolean, agentThreadsOpen = false): AppState {
   switch (state.focusedPanel) {
     case "tree":
       // Leaving the tree drops its visual-line selection, so it does not linger as dormant state.
       return { ...state, focusedPanel: "diff", treeSelectionAnchor: null }
     case "diff":
       if (state.inlineCommentOverlay.open) return { ...state, focusedPanel: "comments" }
+      if (agentThreadsOpen) return { ...state, focusedPanel: "agent-threads" }
       return chatOpen ? { ...state, focusedPanel: "chat" } : state
     case "comments":
+    case "agent-threads":
       return chatOpen ? { ...state, focusedPanel: "chat" } : state
     case "chat":
       return state
@@ -549,11 +556,13 @@ export function focusRight(state: AppState, chatOpen: boolean): AppState {
 }
 
 /** `Ctrl-h`: one panel left along chat → comments → diff → tree, skipping what is not open. */
-export function focusLeft(state: AppState): AppState {
+export function focusLeft(state: AppState, agentThreadsOpen = false): AppState {
   switch (state.focusedPanel) {
     case "chat":
-      return { ...state, focusedPanel: state.inlineCommentOverlay.open ? "comments" : "diff" }
+      if (state.inlineCommentOverlay.open) return { ...state, focusedPanel: "comments" }
+      return { ...state, focusedPanel: agentThreadsOpen ? "agent-threads" : "diff" }
     case "comments":
+    case "agent-threads":
       return { ...state, focusedPanel: "diff" }
     case "diff":
       return state.showFilePanel ? { ...state, focusedPanel: "tree" } : state

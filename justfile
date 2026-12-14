@@ -82,9 +82,10 @@ shots *names:
 demo-gif:
     bash scripts/demo.sh
 
-# Regenerate the plugin's SKILL.md from src/cli/skill.ts (the source of truth)
+# Regenerate the plugin's SKILL.md files from src/cli/skill.ts and src/cli/opencode-skill.ts (the sources of truth)
 sync-skill:
     bun -e 'import { RIFF_COMMENTS_SKILL } from "./src/cli/skill.ts"; await Bun.write("plugins/riff/skills/riff-comments/SKILL.md", RIFF_COMMENTS_SKILL)'
+    bun -e 'import { RIFF_THREADS_SKILL } from "./src/cli/opencode-skill.ts"; await Bun.write("plugins/riff/skills/riff-threads/SKILL.md", RIFF_THREADS_SKILL)'
 
 # Build and install the binary to ~/.local/bin
 #

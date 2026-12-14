@@ -38,6 +38,8 @@ export interface ComposerSession {
   initialValue: string
   mode: "compose" | "edit"
   onActivity?: ComposerActivity
+  /** In place of the comment composer's, for a textarea that writes something else. */
+  placeholder?: string
 }
 
 export function createComposerSession(textarea: () => ComposerTextarea) {
@@ -59,7 +61,7 @@ export function createComposerSession(textarea: () => ComposerTextarea) {
       if (key === session.key) return
       key = session.key
       const ta = textarea()
-      ta.placeholder = session.mode === "edit" ? PLACEHOLDER_EDIT : PLACEHOLDER_COMPOSE
+      ta.placeholder = session.placeholder ?? (session.mode === "edit" ? PLACEHOLDER_EDIT : PLACEHOLDER_COMPOSE)
       ta.setText(session.initialValue)
       ta.focus()
     },

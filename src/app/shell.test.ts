@@ -56,6 +56,7 @@ function bareShell(
     header: box("header"),
     tree,
     threadPanel: threadPanel?.host ?? hidden("threadPanel"),
+    agentThreadPanel: hidden("agentThreadPanel"),
     chat: chat ?? hidden("chat"),
     searchPrompt: box("searchPrompt"),
     statusBar: box("statusBar"),
@@ -286,10 +287,10 @@ test("the hosts are stacked header first and the overlays in their fixed order, 
   const shell = bareShell(setup.renderer)
   expect(setup.renderer.root.getChildren()).toEqual([shell.root])
   const [header, content, ...rest] = shell.root.getChildren()
-  // The content box holds the row: the tree's slot, the view's, then the thread panel's host and the chat's, hidden until they open.
+  // The content box holds the row: the tree's slot, the view's, then the thread panel's host, the agent panel's and the chat's, hidden until they open.
   const row = content!.getChildren()[0]!.getChildren()
-  expect(row.map((child) => child.id).slice(2)).toEqual(["threadPanel", "chat"])
-  expect(row).toHaveLength(4)
+  expect(row.map((child) => child.id).slice(2)).toEqual(["threadPanel", "agentThreadPanel", "chat"])
+  expect(row).toHaveLength(5)
   expect([row[2]!.visible, row[3]!.visible]).toEqual([false, false])
   expect([header!.id, ...rest.map((child) => child.id)]).toEqual([
     "header",

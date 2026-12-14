@@ -23,6 +23,21 @@ import type { LinePeekSnapshot } from "../features/line-peek/state"
 import type { BlamePeekSnapshot } from "../features/blame/peek-state"
 import type { ActionFocus } from "../actions/types"
 import type { EmojiPickerState, MentionPickerState, SymbolPickerState } from "../features/inline-comment-overlay/composer-pickers-state"
+import type { AgentThread } from "../features/agent-threads/types"
+import type { AgentComposing } from "../features/agent-threads/state"
+
+/** The agent panel's state, read off its factory (spec 121). */
+export interface AgentThreadsSnapshot {
+  open: boolean
+  threads: readonly AgentThread[]
+  highlightedIndex: number
+  /** What its composer writes, null while closed; with what the textarea holds, which sizes it. */
+  composing?: AgentComposing | null
+  composerText?: string
+  /** Whether cardo named a session, which is what offers `@opencode`. */
+  linked?: boolean
+  mention?: MentionPickerState | null
+}
 
 /**
  * What one render pass reads, published as a whole so views can derive
@@ -107,6 +122,8 @@ export interface Frame {
   codePeekId: string | null
   /** Each keymap command's `keys`, the palette's hints; empty until the keys are built. */
   commandKeys: ReadonlyMap<string, string>
+  /** The PR's agent threads and their panel, read off their factory; null outside a PR (spec 121). */
+  agentThreads: AgentThreadsSnapshot | null
 }
 
 /** The pickers read off their factories, each null while it is closed. */

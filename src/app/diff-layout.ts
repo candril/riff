@@ -17,6 +17,7 @@ export function diffPaneWidthOf(
     inlineCommentOverlay: Pick<AppState["inlineCommentOverlay"], "open" | "expanded">
     chatOpen: boolean
     chatExpanded: boolean
+    agentThreadsOpen?: boolean
   },
   screenWidth: number
 ): number {
@@ -29,6 +30,7 @@ export function diffPaneWidthOf(
       inlineCommentOverlay: { open: panel.open && inDiff, expanded: panel.expanded },
       chatOpen: state.chatOpen && inDiff,
       chatExpanded: state.chatExpanded,
+      agentThreadsOpen: state.agentThreadsOpen === true && inDiff,
     },
     screenWidth
   ).diff

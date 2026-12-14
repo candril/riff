@@ -55,9 +55,18 @@ export function reviewToolset(
   return { definitions: [...reads.definitions, ...proposeToolDefinitions(proposer)], startAnswer: reads.startAnswer }
 }
 
-/** The agent for this review: Claude on the subscription, or a canned one for `--demo`, which promises no network. */
-export function reviewAgent(deps: ReviewChatDeps): Agent {
-  if (deps.demo) return demoAgent()
+/** What the review's agent is built from; an agent thread's agent needs no chat store. */
+export type ReviewAgentDeps = Pick<ReviewChatDeps, "demo" | "getState" | "target" | "headSha" | "proposer">
+
+export const DEMO_THREAD_REPLY =
+  "The demo runs without Claude: in a real review riff's agent answers here, with the thread and its line in view."
+
+/**
+ * The agent for this review: Claude on the subscription, or a canned one for `--demo`, which promises no network.
+ * `demoReply` is what the canned one says, so an agent thread's demo does not speak of the chat column.
+ */
+export function reviewAgent(deps: ReviewAgentDeps, demoReply?: string): Agent {
+  if (deps.demo) return demoAgent(demoReply)
   return createClaudeAgent({
     model: CHAT_MODEL,
     context: () => {

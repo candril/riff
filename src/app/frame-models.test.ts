@@ -92,6 +92,7 @@ function frame(
     composerText: "",
     composerPickers: { mention: null, emoji: null, symbol: null },
     codePeekId: null,
+    agentThreads: null,
     commandKeys: new Map(),
     actionFocus: { reactionTarget: null },
   }
@@ -123,6 +124,7 @@ describe("frameModels", () => {
       "prompt",
       "feed",
       "threadPanel",
+      "agentThreadPanel",
       "prInfoPanel",
       "chatColumn",
       "statusBar",

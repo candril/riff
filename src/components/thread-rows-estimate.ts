@@ -76,6 +76,14 @@ export function threadViewportRows(panelRows: number, composer: number | null): 
 }
 
 /** Where a thread is in its file: `:10`, or `:10-14` for a range. */
+/**
+ * A thread on no line: the PR's conversation (spec 119), or an agent thread
+ * about the PR as a whole (spec 121), whose empty file name lists it first.
+ */
+export function onNoLine(comment: Pick<Comment, "conversation" | "kind" | "filename">): boolean {
+  return comment.conversation !== undefined || (comment.kind === "agent" && comment.filename === "")
+}
+
 export function lineLabel(root: Comment): string {
   return root.startLine !== undefined && root.startLine < root.line ? `:${root.startLine}-${root.line}` : `:${root.line}`
 }
@@ -90,7 +98,7 @@ export function lineLabel(root: Comment): string {
 export function gutterWidths(comments: readonly Comment[]): Map<string, number> {
   const widths = new Map<string, number>()
   for (const comment of comments) {
-    if (comment.inReplyTo || comment.conversation) continue
+    if (comment.inReplyTo || onNoLine(comment)) continue
     const width = Bun.stringWidth(lineLabel(comment)) + GUTTER_GAP
     widths.set(comment.filename, Math.max(widths.get(comment.filename) ?? 0, width))
   }

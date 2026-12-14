@@ -26,7 +26,7 @@
 
 import { join, relative, resolve, isAbsolute, sep } from "node:path"
 import { readFile } from "node:fs/promises"
-import { createHash } from "node:crypto"
+import { hashLine } from "../utils/line-hash"
 import type { Comment } from "../types"
 import { createComment } from "../types"
 import {
@@ -287,15 +287,6 @@ async function readStdin(): Promise<string> {
   const chunks: Uint8Array[] = []
   for await (const chunk of process.stdin) chunks.push(chunk as Uint8Array)
   return Buffer.concat(chunks).toString("utf-8")
-}
-
-/**
- * What says the line moved: the anchored line as it read when the comment
- * was written, hashed. Trimmed first, so reindenting a block does not
- * invalidate every note in it (spec 083).
- */
-export function hashLine(text: string): string {
-  return createHash("sha256").update(text.trim()).digest("hex").slice(0, 16)
 }
 
 /**

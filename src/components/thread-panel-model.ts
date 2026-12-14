@@ -8,12 +8,14 @@ import { suggestionsInFileLanguage } from "../utils/suggestion-fence"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
 import { threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
-import { CARET_WIDTH, lineLabel, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
+import { CARET_WIDTH, lineLabel, onNoLine, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
 import { authorColour, isViewer } from "./author-colour"
 import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
+import type { AgentThreadStatus } from "../features/agent-threads/adapter"
+import type { AgentThreadState } from "../features/agent-threads/types"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -92,6 +94,16 @@ export interface ThreadPanelInput {
   openOnly: { hidden: number } | null
   /** Flash labels by comment id, while `s` is labelling the panel (spec 066). */
   flashLabels: ReadonlyMap<string, string>
+  /**
+   * Set on the agent panel (spec 121): each thread's subagent state and
+   * summary by root id, for the chip on the thread. Absent on the human
+   * panel, which never lists an agent thread.
+   */
+  agent?: {
+    statuses: ReadonlyMap<string, AgentThreadStatus>
+    /** The first line of the range a new agent thread is started on, where it spans several. */
+    startLine?: number
+  }
 }
 
 export interface ThreadPanelHeader {
@@ -143,6 +155,8 @@ export interface ThreadRowModel {
   /** `+2` for the replies the fold hides; null without any. */
   replies: string | null
   unseen: boolean
+  /** An agent thread's subagent state, after who started it; null on every other row. */
+  status: Segment[] | null
 }
 
 /**
@@ -229,7 +243,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   const leads = threadLeads(window.items.map(stackItem), grouped)
   const threads = window.items.map((item, i) => {
     const lead = leads[i]!
-    const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth) : null
+    const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth, input.agent !== undefined) : null
     const led = { file, gap: lead.gap, textWidth, gutter: gutters.get(stackItem(item).filename) ?? 0 }
     // While a thread is written in, the mark is on what is written, not on where the highlight was left.
     const highlightedId = writing ? undefined : highlighted?.id
@@ -240,7 +254,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
 
   return {
     header: {
-      label: input.scopeFilename ? basename(input.scopeFilename) : "all files",
+      label: input.scopeFilename ? basename(input.scopeFilename) : input.agent ? "agent threads" : "all files",
       filterText: input.filter ? input.filter : null,
       filterInput: input.filterInput,
       note: input.openOnly ? `open only · ${input.openOnly.hidden} hidden` : null,
@@ -262,9 +276,11 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     threadSizes: threads.map(threadRowCount),
     empty: comments.length === 0,
     // Hidden threads are still there; an empty panel that does not say so reads as a review without any.
-    emptyText: input.openOnly && input.openOnly.hidden > 0
-      ? "No open threads · H shows all"
-      : "No comments in this file yet.",
+    emptyText: input.agent
+      ? "No agent threads yet."
+      : input.openOnly && input.openOnly.hidden > 0
+        ? "No open threads · H shows all"
+        : "No comments in this file yet.",
     composer: isComposing
       ? {
           mode: mode === "edit" ? "edit" : "compose",
@@ -273,7 +289,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
         }
       : null,
     picker: isComposing ? fitPicker(threadPanelPicker(input), input.pickerRoom) : null,
-    hints: isComposing ? null : threadPanelHints(input, highlighted),
+    hints: isComposing ? null : input.agent ? agentPanelHints(input.focused) : threadPanelHints(input, highlighted),
   }
 }
 
@@ -296,10 +312,10 @@ export function threadRowCount(thread: ThreadModel): number {
   return (thread.file ? 1 : 0) + (thread.row ? 1 : 0) + thread.comments.length
 }
 
-function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLead, textWidth: number): FileHeaderModel {
+function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLead, textWidth: number, agent: boolean): FileHeaderModel {
   const ofFile = threads.filter((thread) => thread.filename === filename)
   // The conversation is on no file (spec 119), and its entries are not threads to resolve.
-  if (filename === "") {
+  if (filename === "" && !agent) {
     return { gap: lead.fileGap, dir: "", name: "PR conversation", counts: [{ text: String(ofFile.length), fg: COUNT_FG }] }
   }
   const resolved = ofFile.filter((thread) => thread.resolved).length
@@ -309,7 +325,8 @@ function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLe
     ...(open > 0 && resolved > 0 ? [{ text: " · ", fg: theme.overlay0 }] : []),
     ...(resolved > 0 ? [{ text: `${resolved} ✓`, fg: DONE_FG }] : []),
   ]
-  const name = basename(filename)
+  // An agent thread on no file is about the PR as a whole (spec 121).
+  const name = filename === "" ? "PR" : basename(filename)
   return {
     gap: lead.fileGap,
     dir: fitDir(filename.slice(0, filename.length - name.length), textWidth - Bun.stringWidth(name) - Bun.stringWidth(textOf(counts)) - 2),
@@ -398,6 +415,7 @@ function shelfModel(
       authorFg: theme.overlay0,
       preview: null,
       replies: null,
+      status: null,
       unseen: shelf.threads.some((thread) => thread.comments.some((comment) => input.unseenIds.has(comment.id))),
     },
     comments: [],
@@ -415,7 +433,8 @@ function threadModel(
   const written = writing !== null && writing.rootId === root.id
   const replying = written && writing.replying
   const dim = writing !== null && !written
-  const gutter = (root.conversation ? "" : lineLabel(root)).padEnd(lead.gutter)
+  const gutter = (onNoLine(root) ? "" : lineLabel(root)).padEnd(lead.gutter)
+  const status = agentStatusOf(root, input)
   if (!collapsed) {
     return {
       key: root.id,
@@ -432,6 +451,7 @@ function threadModel(
           caret: replying ? i === 0 : undefined,
           dim,
           thread,
+          status: i === 0 ? status : null,
         })
       ),
     }
@@ -441,11 +461,13 @@ function threadModel(
   const author = authorName(root, input.viewer)
   const replies = thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
-  // The row's cells around the preview: the caret, the gutter, who, and at the right edge how many and the unseen mark.
+  const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...statusChip(status, input.now)] : null
+  // The row's cells around the preview: the caret, the gutter, who and the subagent's state, and at the right edge how many and the unseen mark.
   const taken =
     CARET_WIDTH +
     lead.gutter +
     Bun.stringWidth(author) +
+    (statusSegments ? Bun.stringWidth(textOf(statusSegments)) : 0) +
     2 +
     (replies ? 1 + Bun.stringWidth(replies) : 0) +
     (unseen ? 2 : 0)
@@ -466,9 +488,45 @@ function threadModel(
       preview: fitText(previewOf(root), lead.textWidth - taken),
       replies,
       unseen,
+      status: statusSegments,
     },
     comments: [],
   }
+}
+
+function agentStatusOf(root: Comment, input: ThreadPanelInput): AgentThreadStatus | null {
+  return input.agent?.statuses.get(root.id) ?? null
+}
+
+/** The braille spinner a working subagent turns, one frame per tenth of a second of the pass's clock. */
+export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const
+
+function spinnerFrame(now: number): string {
+  return SPINNER_FRAMES[Math.floor(now / 100) % SPINNER_FRAMES.length]!
+}
+
+/** Queued waits as pending does, in yellow; working turns in sapphire; done is green, failed red. */
+const STATUS_FG: Record<Exclude<AgentThreadState, "idle">, string> = {
+  queued: theme.yellow,
+  working: theme.sapphire,
+  done: DONE_FG,
+  failed: theme.red,
+}
+
+/**
+ * An agent thread's subagent state as a chip (spec 121), with what it
+ * touched after it once it says: `✓ done · edited 3 files`.
+ */
+export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
+  if (status.state === "idle") return []
+  const sign = status.state === "working" ? spinnerFrame(now) : status.state === "queued" ? "◷" : status.state === "done" ? "✓" : "✗"
+  const chip: Segment[] = [{ text: `${sign} ${status.state}`, fg: STATUS_FG[status.state] }]
+  return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
+}
+
+/** The agent panel's keys: walking the threads and leaving it. Composing in one comes later. */
+function agentPanelHints(focused: boolean): Hint[] {
+  return focused ? [["j/k", "nav"], ["Ctrl-h", "diff"], ["q", "close"]] : [["Ctrl-l", "focus"]]
 }
 
 /** Who wrote a comment, as the panel says it: the login bare, and `you` for one written here. */
@@ -483,16 +541,17 @@ function authorName(comment: Comment, viewer: string | null): string {
  * resolved or outdated (said once, on the thread's first comment), that
  * GitHub does not have it yet, that it is edited or being edited.
  */
-function notesOn(comment: Comment, thread: Thread, editing: boolean): Segment[] {
+function notesOn(comment: Comment, thread: Thread, editing: boolean, status: Segment[] | null): Segment[] {
   const first = comment.id === thread.comments[0]!.id
   const quiet = theme.overlay1
   const notes: Segment[][] = [
+    status ?? [],
     comment.conversation?.kind === "review" ? [{ text: conversationLabel(comment.conversation), fg: REVIEW_FG[comment.conversation.state] }] : [],
     first && thread.resolved ? [{ text: "✓", fg: DONE_FG }, { text: " resolved", fg: quiet }] : [],
     // Outdated asks for care, as a file changed since it was viewed does, in the same peach.
     first && thread.outdated ? [{ text: "⊘ outdated", fg: theme.peach }] : [],
-    // Not on GitHub yet: pending, in the colour riff says pending in.
-    comment.status === "synced" ? [] : [{ text: `◌ ${comment.status}`, fg: theme.yellow }],
+    // Not on GitHub yet: pending, in the colour riff says pending in. An agent thread never goes there.
+    comment.status === "synced" || comment.kind === "agent" ? [] : [{ text: `◌ ${comment.status}`, fg: theme.yellow }],
     comment.localEdit !== undefined ? [{ text: "edited", fg: quiet }] : [],
     editing ? [{ text: "editing", fg: quiet }] : [],
   ]
@@ -521,6 +580,8 @@ function commentModel(
     caret: boolean | undefined
     dim: boolean
     thread: Thread
+    /** The subagent's state, on an agent thread's first comment. */
+    status: AgentThreadStatus | null
   }
 ): ThreadCommentModel {
   const label = input.flashLabels.get(comment.id)
@@ -536,7 +597,7 @@ function commentModel(
     gutter: row.gutter,
     author: authorName(comment, input.viewer),
     authorFg: authorColour(comment.author, input.viewer),
-    notes: notesOn(comment, row.thread, comment.id === input.editingId),
+    notes: notesOn(comment, row.thread, comment.id === input.editingId, row.status && statusChip(row.status, input.now)),
     time: formatTimeAgo(comment.createdAt, input.now),
     unseen: input.unseenIds.has(comment.id),
     highlighted: row.highlighted,
@@ -564,6 +625,11 @@ function composerLabel(input: ThreadPanelInput, highlighted: Comment | undefined
   const onALineWithAThread =
     highlighted !== undefined && highlighted.line === line && highlighted.filename === composeFilename
   if (mode === "edit") return plain("Editing comment")
+  if (input.agent && !replyTarget) {
+    if (!composeFilename) return plain("New agent thread on the PR")
+    const start = input.agent.startLine
+    return plain(`New agent thread @ ${composeFile}:${start !== undefined && start < line ? `${start}-${line}` : line}`)
+  }
   // A note says so before anything is typed. Finding out at publish time
   // that a comment can never be published is finding out too late.
   if (note) return plain(`Note @ ${composeFile}:${line} — local only, never published`)

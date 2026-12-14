@@ -1,0 +1,224 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "fs/promises"
+import { tmpdir } from "os"
+import { join } from "path"
+import { createThread, loadAgentThreads } from "../storage/agent-threads"
+import type { AgentThreadAnchor } from "../features/agent-threads/types"
+import { hashLine } from "../utils/line-hash"
+import { parseAnchor, prSource, runThreadsCli, type ThreadsDeps } from "./threads"
+
+const roots: string[] = []
+
+afterAll(async () => {
+  for (const root of roots) await rm(root, { recursive: true, force: true })
+})
+
+async function withHome<T>(run: () => Promise<T>): Promise<T> {
+  const home = process.env.HOME
+  const root = await mkdtemp(join(tmpdir(), "riff-threads-cli-"))
+  roots.push(root)
+  process.env.HOME = root
+  try {
+    return await run()
+  } finally {
+    process.env.HOME = home
+  }
+}
+
+const SOURCE = "gh:owner/repo#7"
+const NOW = "2026-12-14T12:00:00.000Z"
+const anchor: AgentThreadAnchor = { filename: "src/a.ts", line: 12, side: "RIGHT" }
+
+function cli(overrides: Partial<ThreadsDeps> = {}) {
+  const out: string[] = []
+  const error: string[] = []
+  const deps: Partial<ThreadsDeps> = {
+    currentPr: async () => SOURCE,
+    now: () => NOW,
+    readSource: async (filename) => (filename === "src/c.ts" ? "one\ntwo\nthree\n  four\nfive\n\tsix  \n" : null),
+    out: (line) => out.push(line),
+    error: (line) => error.push(line),
+    ...overrides,
+  }
+  return { out, error, run: (...argv: string[]) => runThreadsCli(argv, deps) }
+}
+
+async function seed() {
+  await createThread(SOURCE, {
+    id: "3f9c2a1e-0000-4000-8000-000000000001",
+    anchor,
+    message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "@opencode why\nis this nested?" },
+  })
+  await createThread(SOURCE, {
+    id: "77aa0000-0000-4000-8000-000000000002",
+    anchor: { filename: "src/b.ts", line: 5, startLine: 3, side: "RIGHT" },
+    message: { author: "you", at: "2026-12-14T11:00:00.000Z", body: "rename this" },
+  })
+}
+
+describe("prSource", () => {
+  test("a link, owner/repo#N and gh:owner/repo#N all name the PR's store", () => {
+    expect(prSource("https://github.com/owner/repo/pull/7/files#r1")).toBe(SOURCE)
+    expect(prSource("owner/repo#7")).toBe(SOURCE)
+    expect(prSource("gh:owner/repo#7")).toBe(SOURCE)
+    expect(prSource("owner/repo")).toBeNull()
+    expect(prSource("owner/repo#0")).toBeNull()
+  })
+})
+
+describe("parseAnchor", () => {
+  test("a line, a range, the PR, and anything else", () => {
+    expect(parseAnchor("./src/a.ts:12")).toEqual(anchor)
+    expect(parseAnchor("src/a.ts:10-12")).toEqual({ ...anchor, startLine: 10 })
+    expect(parseAnchor("pr")).toBeNull()
+    expect(parseAnchor("src/a.ts")).toBeUndefined()
+    expect(parseAnchor("src/a.ts:0")).toBeUndefined()
+    expect(parseAnchor("src/a.ts:12-10")).toBeUndefined()
+  })
+})
+
+describe("riff threads list", () => {
+  test("one line per thread: short id, anchor, state, last message", async () => {
+    await withHome(async () => {
+      await seed()
+      const { out, run } = cli()
+      expect(await run("list")).toBe(0)
+      expect(out).toEqual([
+        "3f9c2a1e  src/a.ts:12  [idle]  you: @opencode why",
+        "77aa0000  src/b.ts:3-5  [idle]  you: rename this",
+      ])
+    })
+  })
+
+  test("--json carries the full id and the last message whole", async () => {
+    await withHome(async () => {
+      await seed()
+      const { out, run } = cli()
+      expect(await run("list", "--json")).toBe(0)
+      const listed = JSON.parse(out.join("\n"))
+      expect(listed[0]).toEqual({
+        id: "3f9c2a1e-0000-4000-8000-000000000001",
+        anchor,
+        state: "idle",
+        resolved: false,
+        summary: null,
+        lastMessage: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "@opencode why\nis this nested?" },
+      })
+    })
+  })
+
+  test("--pr picks the store; without it the checkout's PR does", async () => {
+    await withHome(async () => {
+      await seed()
+      const other = cli({ currentPr: async () => "gh:owner/repo#8" })
+      expect(await other.run("list")).toBe(0)
+      expect(other.out).toEqual(["No agent threads on gh:owner/repo#8"])
+
+      const flagged = cli({ currentPr: async () => "gh:owner/repo#8" })
+      expect(await flagged.run("list", "--pr", "https://github.com/owner/repo/pull/7")).toBe(0)
+      expect(flagged.out).toHaveLength(2)
+    })
+  })
+
+  test("no PR for the branch and no --pr says so", async () => {
+    const { error, run } = cli({
+      currentPr: async () => {
+        throw new Error("no PR associated with 'main'")
+      },
+    })
+    expect(await run("list")).toBe(1)
+    expect(error[0]).toContain("pass --pr")
+  })
+})
+
+describe("riff threads reply", () => {
+  test("appends the text as opencode, found by id prefix", async () => {
+    await withHome(async () => {
+      await seed()
+      const { out, run } = cli()
+      expect(await run("reply", "3f9c", "Because", "of the guard.")).toBe(0)
+      expect(out).toEqual(["Replied on 3f9c2a1e"])
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.messages.at(-1)).toEqual({ author: "opencode", at: NOW, body: "Because of the guard." })
+    })
+  })
+
+  test("an unknown id, an ambiguous one, and no text are errors", async () => {
+    await withHome(async () => {
+      await seed()
+      const { error, run } = cli()
+      expect(await run("reply", "nope", "hi")).toBe(1)
+      expect(await run("reply", "", "hi")).toBe(2)
+      expect(await run("reply", "3f9c")).toBe(2)
+      await createThread(SOURCE, { id: "3f9cffff-0000-4000-8000-000000000003", anchor })
+      expect(await run("reply", "3f9c", "hi")).toBe(1)
+      expect(error.join("\n")).toContain("3f9c names 2 threads")
+    })
+  })
+})
+
+describe("riff threads resolve", () => {
+  test("marks the thread resolved and leaves the others", async () => {
+    await withHome(async () => {
+      await seed()
+      const { out, run } = cli()
+      expect(await run("resolve", "77aa0000")).toBe(0)
+      expect(out).toEqual(["Resolved 77aa0000"])
+      const threads = await loadAgentThreads(SOURCE)
+      expect(threads.map((t) => t.resolved)).toEqual([false, true])
+      expect(threads[1]!.messages).toHaveLength(1)
+    })
+  })
+})
+
+describe("riff threads new", () => {
+  test("starts a thread on the line with the text as opencode and prints its id", async () => {
+    await withHome(async () => {
+      const { out, run } = cli()
+      expect(await run("new", "src/c.ts:4-6", "This leaks", "--pr", "owner/repo#7")).toBe(0)
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(out).toEqual([thread!.id])
+      expect(thread!.anchor).toEqual({
+        filename: "src/c.ts",
+        line: 6,
+        startLine: 4,
+        side: "RIGHT",
+        anchorHash: hashLine("six"),
+      })
+      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "This leaks" }])
+    })
+  })
+
+  test("pr starts a thread on the PR as a whole", async () => {
+    await withHome(async () => {
+      const { out, run } = cli()
+      expect(await run("new", "pr", "Ready", "for", "review")).toBe(0)
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(out).toEqual([thread!.id])
+      expect(thread!.anchor).toBeNull()
+      expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "Ready for review" }])
+      const listed = cli()
+      await listed.run("list")
+      expect(listed.out).toEqual([`${thread!.id.slice(0, 8)}  pr  [idle]  opencode: Ready for review`])
+    })
+  })
+
+  test("a bad anchor, a file it cannot read and a line past its end are usage errors", async () => {
+    await withHome(async () => {
+      const { error, run } = cli()
+      expect(await run("new", "src/c.ts", "x")).toBe(2)
+      expect(await run("new", "src/missing.ts:1", "x")).toBe(2)
+      expect(await run("new", "src/c.ts:9", "x")).toBe(2)
+      expect(error).toContain("riff threads new: cannot read src/missing.ts")
+      expect(error).toContain("riff threads new: src/c.ts has 7 lines, not 9")
+      expect(await loadAgentThreads(SOURCE)).toEqual([])
+    })
+  })
+})
+
+test("an unknown command and a dangling --pr are usage errors", async () => {
+  const { run } = cli()
+  expect(await run("frobnicate")).toBe(2)
+  expect(await run("list", "--pr")).toBe(2)
+  expect(await run("list", "--pr", "nonsense")).toBe(2)
+})

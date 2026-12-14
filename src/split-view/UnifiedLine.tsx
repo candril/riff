@@ -179,7 +179,7 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
               visible={env.inWindow(row())}
             >
               <text wrapMode="none" flexShrink={0} fg={sign()?.color ?? theme.overlay0} bg={colors().gutter}>
-                {!continuation && sign() ? "●" : " "}
+                {(!continuation && sign()?.glyph) || " "}
               </text>
               <text wrapMode="none" flexShrink={0} fg={mark() ? themeColors.markLetter : theme.overlay0} bg={colors().gutter}>
                 {(!continuation && mark()) || " "}

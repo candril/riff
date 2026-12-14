@@ -18,6 +18,8 @@ import type { DiffViewport } from "./diff-viewport"
 import type { ChatState } from "../features/chat/state"
 import type { ChatAtPicker } from "../features/chat/at-picker"
 import type { ChatColumnState } from "../features/chat/column-state"
+import type { AgentThreadsState } from "../features/agent-threads/state"
+import type { AgentThreadDispatch } from "../features/agent-threads/compose"
 import type { HelpState } from "../features/help/state"
 import type { ConfirmState } from "../features/confirm/state"
 import type { PreviewDeploys } from "../features/preview-deploys"
@@ -146,6 +148,12 @@ export interface AppKeyContext {
   blame: BlameDeps
   /** The chat column's conversation, whether the column is open, and its input (spec 102). */
   chat: { state: ChatState; column: ChatColumnState; input: () => TextareaRenderable | null; atPicker: ChatAtPicker }
+  /** The PR's agent threads and their panel (spec 121); absent where nothing mounts the panel. */
+  agentThreads?: AgentThreadsState
+  /** The agent panel's own textarea, which its composer keys read (spec 121). */
+  agentComposer?: ComposerHandle
+  /** Who answers a message sent in an agent thread; nobody where it is absent. */
+  agentDispatch?: AgentThreadDispatch
   /** The help overlay's state, the same instance the frame pass reads. */
   help: HelpState
   /** The confirm dialog's state, the same instance the frame pass reads. */

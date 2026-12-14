@@ -7,7 +7,7 @@ import { paletteMode } from "../features/action-menu"
 import { actionMenuModel } from "../components/action-menu-model"
 import { pickerModels } from "./picker-models"
 import { overlayModels } from "./overlay-models"
-import { chatColumnFrameModel, feedFrameModel, prInfoPanelFrameModel, threadPanelFrameInput } from "./panel-frame-models"
+import { agentThreadPanelFrameInput, chatColumnFrameModel, feedFrameModel, prInfoPanelFrameModel, threadPanelFrameInput } from "./panel-frame-models"
 import { statusBarFrameModel } from "./chrome-frame-models"
 import { composerModel } from "./composer-model"
 import { openPromptModel } from "./open-prompt"
@@ -29,6 +29,7 @@ export function frameModels(frame: Frame) {
     prompt: openPromptModel(state, searchState, frame),
     feed: feedFrameModel(frame),
     threadPanel: threadPanelFrameInput(frame),
+    agentThreadPanel: agentThreadPanelFrameInput(frame),
     prInfoPanel: prInfoPanelFrameModel(frame),
     chatColumn: chatColumnFrameModel(frame),
     statusBar: statusBarFrameModel(frame),
@@ -79,6 +80,7 @@ export const FRAME_ISLANDS = [
   "prompt",
   "feed",
   "threadPanel",
+  "agentThreadPanel",
   "prInfoPanel",
   "chatColumn",
   "statusBar",
@@ -105,7 +107,7 @@ export const FRAME_ISLANDS = [
 // which would leave that island never drawn.
 const everyIslandFollowed: [Exclude<FrameIslandId, (typeof FRAME_ISLANDS)[number]>] extends [never] ? true : never = true
 
-const selfShown = ["composer", "prompt", "feed", "threadPanel", "prInfoPanel", "chatColumn", "statusBar", "header"] as const satisfies readonly FrameIslandId[]
+const selfShown = ["composer", "prompt", "feed", "threadPanel", "agentThreadPanel", "prInfoPanel", "chatColumn", "statusBar", "header"] as const satisfies readonly FrameIslandId[]
 export type SelfShownId = (typeof selfShown)[number]
 
 /**

@@ -1,0 +1,221 @@
+import { randomBytes, randomUUID } from "crypto"
+import { mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises"
+import { join } from "path"
+import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/types"
+import {
+  applyThreadPatch,
+  parseFrontmatterBlock,
+  parseMessage,
+  parseThreadMeta,
+  serializeFrontmatter,
+  serializeMessage,
+  type Frontmatter,
+  type StoredAgentThread,
+  type ThreadPatch,
+} from "./agent-threads-md"
+import { prStoreDir } from "./pr-store"
+
+export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
+
+/*
+ * Layout, per PR:
+ *   agent-threads/<thread-id>/thread.md                       frontmatter only, rewritten whole
+ *   agent-threads/<thread-id>/<time>-<author>-<rand>.md       one per message, written once
+ *
+ * A message is never rewritten, so riff, the opencode bridge and a hand edit
+ * can each add one without reading the others: no lock, nothing to merge.
+ * `thread.md` is rewritten by riff's dispatcher and by `riff threads`, each
+ * under `.thread.md.lock` (patchThread).
+ */
+
+const THREAD_FILE = "thread.md"
+
+export const agentThreadsDir = (source: string) => join(prStoreDir(source), "agent-threads")
+const threadDir = (source: string, id: string) => join(agentThreadsDir(source), id)
+
+const suffix = () => randomBytes(4).toString("hex")
+
+/**
+ * What riff itself last wrote at each path, as `mtimeMs:size`, so the watcher
+ * can tell its own writes from another process's. Process-wide: every watcher
+ * in this process shares it.
+ */
+const ownWrites = new Map<string, string>()
+
+export const fileSignature = (stats: { mtimeMs: number; size: number }) => `${stats.mtimeMs}:${stats.size}`
+
+/** True when the file at `path` is exactly as riff last wrote it. */
+export const isOwnWrite = (path: string, signature: string) => ownWrites.get(path) === signature
+
+/**
+ * Written beside the target and renamed over it, so a reader never sees half a file.
+ * The signature is taken from the temp file and recorded before the rename
+ * (which keeps mtime and size), so a watcher that scans right after the
+ * rename already knows the file is riff's own.
+ */
+async function writeAtomic(path: string, content: string): Promise<void> {
+  const dir = path.slice(0, path.lastIndexOf("/"))
+  const tmp = join(dir, `.${path.slice(dir.length + 1)}.${suffix()}.tmp`)
+  await writeFile(tmp, content)
+  ownWrites.set(path, fileSignature(await stat(tmp)))
+  await rename(tmp, path)
+}
+
+/**
+ * Compact ISO time, fixed width so names sort by time; the random tail keeps
+ * two writers in the same millisecond apart.
+ */
+export function messageFileName(message: AgentMessage): string {
+  const time = new Date(message.at).toISOString().replace(/[-:]/g, "")
+  return `${time}-${message.author}-${suffix()}.md`
+}
+
+const byTime = (a: { at: string; file: string }, b: { at: string; file: string }) =>
+  Date.parse(a.at) - Date.parse(b.at) || a.file.localeCompare(b.file)
+
+async function loadThread(source: string, id: string): Promise<StoredAgentThread | null> {
+  const dir = threadDir(source, id)
+  let content: string
+  let entries: string[]
+  try {
+    content = await readFile(join(dir, THREAD_FILE), "utf8")
+    entries = await readdir(dir)
+  } catch {
+    return null
+  }
+  const meta = parseThreadMeta(id, content)
+  if (!meta) return null
+  const messages = await Promise.all(
+    entries
+      .filter((file) => file !== THREAD_FILE && file.endsWith(".md") && !file.startsWith("."))
+      .map(async (file) => {
+        const message = await readFile(join(dir, file), "utf8").then(parseMessage, () => null)
+        return message ? { ...message, file } : null
+      })
+  )
+  return {
+    ...meta,
+    messages: messages
+      .filter((m): m is AgentMessage & { file: string } => m !== null)
+      .sort(byTime)
+      .map(({ author, at, body }) => ({ author, at, body })),
+  }
+}
+
+/** Every thread of the PR, oldest first. A thread or message that cannot be read is left out, never thrown. */
+export async function loadAgentThreads(source: string): Promise<StoredAgentThread[]> {
+  let ids: string[]
+  try {
+    ids = (await readdir(agentThreadsDir(source), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+      .map((entry) => entry.name)
+  } catch {
+    return []
+  }
+  const threads = await Promise.all(ids.map((id) => loadThread(source, id)))
+  return threads
+    .filter((t): t is StoredAgentThread => t !== null)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+}
+
+export async function loadAgentThread(source: string, id: string): Promise<StoredAgentThread | null> {
+  return loadThread(source, id)
+}
+
+export interface NewAgentThread {
+  /** Left out or null for a thread on the PR as a whole. */
+  anchor?: AgentThreadAnchor | null
+  /** The message that starts it, written in the same call. */
+  message?: AgentMessage
+  id?: string
+  createdAt?: string
+}
+
+export async function createThread(source: string, input: NewAgentThread): Promise<StoredAgentThread> {
+  const id = input.id ?? randomUUID()
+  const createdAt = input.createdAt ?? input.message?.at ?? new Date().toISOString()
+  const anchor = input.anchor ?? null
+  const dir = threadDir(source, id)
+  await mkdir(dir, { recursive: true })
+  const meta = applyThreadPatch(new Map(), { anchor, createdAt, resolved: false, state: "idle" })
+  await writeAtomic(join(dir, THREAD_FILE), serializeFrontmatter(meta))
+  if (input.message) await appendMessage(source, id, input.message)
+  return {
+    id,
+    anchor,
+    createdAt,
+    resolved: false,
+    state: "idle",
+    summary: null,
+    messages: input.message ? [input.message] : [],
+  }
+}
+
+/** Adds one message file; returns its name. Safe to call from several processes at once. */
+export async function appendMessage(source: string, threadId: string, message: AgentMessage): Promise<string> {
+  const dir = threadDir(source, threadId)
+  const name = messageFileName(message)
+  await writeAtomic(join(dir, name), serializeMessage(message))
+  return name
+}
+
+const LOCK_FILE = ".thread.md.lock"
+const LOCK_RETRY_MS = 10
+const LOCK_WAIT_MS = 5000
+/** Longer than any read-modify-write of one small file takes; a lock this old was left by a process that died holding it. */
+const LOCK_STALE_MS = 10_000
+
+/**
+ * Runs `work` holding the thread's lock: a file only one process can create.
+ * riff's dispatcher and `riff threads resolve` both rewrite `thread.md`, and
+ * without it the slower of two read-modify-writes would put back what the
+ * other changed. The lock is a dotfile without `.md`, so neither the loader
+ * nor the watcher sees it.
+ */
+async function withThreadLock<T>(dir: string, work: () => Promise<T>): Promise<T> {
+  const lock = join(dir, LOCK_FILE)
+  const deadline = Date.now() + LOCK_WAIT_MS
+  for (;;) {
+    const handle = await open(lock, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error
+      return null
+    })
+    if (handle) {
+      await handle.close()
+      break
+    }
+    const held = await stat(lock).catch(() => null)
+    if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) await unlink(lock).catch(() => {})
+    else if (Date.now() > deadline) throw new Error(`agent thread ${dir}: thread.md stayed locked`)
+    else await Bun.sleep(LOCK_RETRY_MS)
+  }
+  try {
+    return await work()
+  } finally {
+    await unlink(lock).catch(() => {})
+  }
+}
+
+/**
+ * Rewrites `thread.md` with `patch` over it. Fields the patch does not name,
+ * known or not, stay as they were. `null` for summary, childId or session id
+ * removes it. Safe to call from several processes at once.
+ */
+export async function patchThread(source: string, threadId: string, patch: ThreadPatch): Promise<void> {
+  const dir = threadDir(source, threadId)
+  const path = join(dir, THREAD_FILE)
+  await withThreadLock(dir, async () => {
+    const parsed = parseFrontmatterBlock(await readFile(path, "utf8"))
+    if (!parsed) throw new Error(`agent thread ${threadId}: thread.md is not readable`)
+    const meta: Frontmatter = applyThreadPatch(parsed.meta, patch)
+    await writeAtomic(path, serializeFrontmatter(meta, parsed.body || undefined))
+  })
+}
+
+export async function setThreadState(
+  source: string,
+  threadId: string,
+  state: StoredAgentThread["state"]
+): Promise<void> {
+  await patchThread(source, threadId, { state })
+}

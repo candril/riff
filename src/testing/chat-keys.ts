@@ -75,6 +75,8 @@ function wireKeys(
     readReviewSummary: mounted.islands.reviewPreview.summaryValue,
     composer: render.threadPanel.composer,
     chat: { state: mounted.chat, column: mounted.chatColumnState, input: mounted.chatColumn.input, atPicker: mounted.chatColumn.atPicker },
+    agentThreads: mounted.agentThreads,
+    agentComposer: mounted.agentThreadPanel.composer,
     help: mounted.help,
     confirm: mounted.confirm,
     syncPreview: mounted.syncPreview,

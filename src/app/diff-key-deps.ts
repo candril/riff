@@ -5,6 +5,7 @@ import type { DiffKeyDeps } from "../features/diff-view/keys"
 import * as commentsFeature from "../features/comments"
 import * as fileNavigation from "../features/file-navigation"
 import { closeSidePanel } from "./close-side-panel"
+import { startAgentThreadFromDiff } from "../features/agent-threads/start"
 
 /** `state` and `searchState` are snapshots, so build this for every key rather than keep one. */
 export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpen): DiffViewInputContext {
@@ -27,7 +28,10 @@ export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpe
     handleToggleViewed: (advanceToNext: boolean) =>
       fileNavigation.handleToggleViewed(advanceToNext, ctx.fileNavContext),
     handleSubmitSingleComment: () => commentsFeature.handleSubmitSingleComment(ctx.commentsContext),
-    handleOpenInlineOverlay: overlay.openCommentsOverlay,
+    // `c` writes in whichever thread panel is open: the agent panel's threads are started here too.
+    handleOpenInlineOverlay: (mode) =>
+      (mode === "compose" && ctx.agentThreads !== undefined && startAgentThreadFromDiff({ ...ctx, agentThreads: ctx.agentThreads })) ||
+      overlay.openCommentsOverlay(mode),
     handleOpenPanelView: overlay.openCommentsPanelForCursor,
   }
 }

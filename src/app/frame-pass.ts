@@ -50,6 +50,7 @@ import type { ComposerHandle } from "./island-composer"
 import type { ComposerPickersState } from "../features/inline-comment-overlay/composer-pickers-state"
 import type { CodePeekState } from "../features/inline-comment-overlay/code-peek-state"
 import type { ChatColumnState } from "../features/chat/column-state"
+import type { AgentThreadsState } from "../features/agent-threads/state"
 
 export interface FramePassContext {
   // Mutable state accessors
@@ -98,6 +99,10 @@ export interface FramePassContext {
   composerPickers: Pick<ComposerPickersState, "mention" | "emoji" | "symbol">
   codePeek: Pick<CodePeekState, "id" | "close">
   chatColumn: Pick<ChatColumnState, "open" | "expanded">
+  /** The PR's agent threads and their panel (spec 121); absent outside a PR. */
+  agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "mention">
+  /** The agent panel's textarea, read while its composer is open. */
+  agentComposer?: Pick<ComposerHandle, "value">
   /** The keymap's command `keys` (command-keys.ts); the keys are built after the pass. */
   getCommandKeys: () => ReadonlyMap<string, string>
   /** What React… acts on: whatever has focus now (reactionTargetOf). */
@@ -121,6 +126,13 @@ export function createFramePass(ctx: FramePassContext): () => void {
   return function render() {
     // The blame peek blames a line of the diff; kept across a switch it would come back over a line it no longer names.
     if (ctx.getState().viewMode !== "diff") ctx.blamePeek.close()
+    // The two thread panels share a column. Opening the agent panel closes
+    // the human one where it opens; the human one has many ways to open,
+    // so the agent panel gives way to it here, and the keys go with it.
+    if (ctx.agentThreads?.open() && ctx.getState().inlineCommentOverlay.open) ctx.agentThreads.hide()
+    if (ctx.getState().focusedPanel === "agent-threads" && !ctx.agentThreads?.open()) {
+      ctx.setState((s) => ({ ...s, focusedPanel: s.inlineCommentOverlay.open ? "comments" : "diff" }))
+    }
     const state = ctx.getState()
     // The code peek draws a comment the thread panel shows. Once the panel
     // is closed or the comment has left it, by a resolve under open-only, a
@@ -233,6 +245,17 @@ export function createFramePass(ctx: FramePassContext): () => void {
       composerPickers: { mention: ctx.composerPickers.mention(), emoji: ctx.composerPickers.emoji(), symbol: ctx.composerPickers.symbol() },
       codePeekId: ctx.codePeek.id(),
       commandKeys: ctx.getCommandKeys(),
+      agentThreads: ctx.agentThreads
+        ? {
+            open: ctx.agentThreads.open(),
+            threads: ctx.agentThreads.threads(),
+            highlightedIndex: ctx.agentThreads.highlightedIndex(),
+            composing: ctx.agentThreads.composing(),
+            composerText: ctx.agentThreads.composing() && ctx.agentComposer && !ctx.renderer.isDestroyed ? ctx.agentComposer.value() : "",
+            linked: ctx.agentThreads.linkedSession() !== null,
+            mention: ctx.agentThreads.mention(),
+          }
+        : null,
     }
 
     // The composer and the prompts focus their fields as publish's first

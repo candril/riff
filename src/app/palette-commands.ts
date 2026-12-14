@@ -16,8 +16,10 @@ import { spelledStrokes } from "./spelled-keys"
 export function paletteCommandRunner(
   keymap: Keymap<Renderable, KeyEvent>,
   recording: Pick<JumpRecording, "retake"> | null,
-): (name: string, keys: string) => boolean {
+): (name: string, keys: string | null) => boolean {
   return (name, keys) => {
+    // A command with no key yet has no stroke to press, and nothing for the jumplist to judge.
+    if (keys === null) return keymap.runCommand(name).ok
     const strokes = spelledStrokes(keys)
     if (!strokes) return false
     recording?.retake(strokes[0]!)

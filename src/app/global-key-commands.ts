@@ -204,8 +204,9 @@ export function globalKeyCommands(deps: GlobalLayerKeyDeps): Record<string, Glob
         // Terminals deliver bare Ctrl-h as backspace, so this key is both
         // things at once — and walking back to the tree has to come first,
         // or returning to look at what the filter left would drop it.
-        if (focusLeft(state) !== state) {
-          show(focusLeft)
+        const left = (s: AppState) => focusLeft(s, deps.agentThreadsOpen())
+        if (left(state) !== state) {
+          show(left)
           return
         }
         // Nowhere left to move: a tree filter is the next thing backspace
@@ -223,7 +224,7 @@ export function globalKeyCommands(deps: GlobalLayerKeyDeps): Record<string, Glob
       run: (key) => {
         if (!key.ctrl) return false
         // Ctrl-l moves focus one panel right: tree → diff → comments → chat.
-        show((s) => focusRight(s, deps.chatColumn.open()))
+        show((s) => focusRight(s, deps.chatColumn.open(), deps.agentThreadsOpen()))
         setTimeout(() => {
           deps.render()
         }, 0)

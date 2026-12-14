@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Comment } from "../types"
-import { isLocallyResolved, publishableLocalComments, isNote } from "./publishable"
+import { isAgentComment, isLocallyResolved, publishableLocalComments, isNote, reviewCandidates } from "./publishable"
+import { gatherSyncItems } from "../components/sync-items"
 
 function comment(overrides: Partial<Comment>): Comment {
   return {
@@ -61,5 +62,38 @@ describe("notes never leave the machine", () => {
     const note = comment({ id: "note", kind: "note" })
     const reply = comment({ id: "reply", kind: "note", inReplyTo: "note" })
     expect(publishableLocalComments([note, reply])).toEqual([])
+  })
+})
+
+describe("agent threads never leave the machine", () => {
+  const agentRoot = comment({ id: "agent", kind: "agent" })
+  const agentReply = comment({ id: "agent-reply", kind: "agent", inReplyTo: "agent" })
+  const unmarkedReply = comment({ id: "unmarked", inReplyTo: "agent" })
+  const pendingAgent = comment({ id: "agent-pending", kind: "agent", status: "pending" })
+  const review = comment({ id: "review" })
+  const all = [agentRoot, agentReply, unmarkedReply, pendingAgent, review]
+
+  test("an agent comment, or any reply to one, is an agent comment", () => {
+    expect(isAgentComment(agentRoot, all)).toBe(true)
+    expect(isAgentComment(agentReply, all)).toBe(true)
+    expect(isAgentComment(unmarkedReply, all)).toBe(true)
+    expect(isAgentComment(review, all)).toBe(false)
+  })
+
+  test("publishableLocalComments refuses the whole agent thread", () => {
+    expect(publishableLocalComments(all).map((c) => c.id)).toEqual(["review"])
+  })
+
+  test("reviewCandidates refuses agent roots, local or pending", () => {
+    expect(reviewCandidates(all).map((c) => c.id)).toEqual(["review"])
+  })
+
+  test("the sync preview lists nothing from an agent thread", () => {
+    expect(gatherSyncItems(all).map((item) => item.comment.id)).toEqual(["review"])
+  })
+
+  test("a note stays a note", () => {
+    expect(isNote(comment({ kind: "note" }))).toBe(true)
+    expect(isNote(agentRoot)).toBe(false)
   })
 })
