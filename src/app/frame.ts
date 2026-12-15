@@ -26,6 +26,7 @@ import type { ActionFocus } from "../actions/types"
 import type { EmojiPickerState, MentionPickerState, SymbolPickerState } from "../features/inline-comment-overlay/composer-pickers-state"
 import type { AgentThread } from "../features/agent-threads/types"
 import type { AgentComposing } from "../features/agent-threads/state"
+import type { EditsSnapshot } from "../features/edits/state"
 
 /** The agent panel's state, read off its factory (spec 121). */
 export interface AgentThreadsSnapshot {
@@ -139,6 +140,8 @@ export interface Frame {
   commandKeys: ReadonlyMap<string, string>
   /** The PR's agent threads and their panel, read off their factory; null outside a PR (spec 121). */
   agentThreads: AgentThreadsSnapshot | null
+  /** The review's edits made from riff and their counts, read off their factory (spec 122); absent where nothing loads them. */
+  edits?: EditsSnapshot | null
 }
 
 /** The pickers read off their factories, each null while it is closed. */

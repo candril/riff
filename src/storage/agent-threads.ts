@@ -62,7 +62,7 @@ export const isOwnWrite = (path: string, signature: string) => ownWrites.get(pat
  * (which keeps mtime and size), so a watcher that scans right after the
  * rename already knows the file is riff's own.
  */
-async function writeAtomic(path: string, content: string): Promise<void> {
+export async function writeAtomic(path: string, content: string): Promise<void> {
   const dir = path.slice(0, path.lastIndexOf("/"))
   const tmp = join(dir, `.${path.slice(dir.length + 1)}.${suffix()}.tmp`)
   await writeFile(tmp, content)

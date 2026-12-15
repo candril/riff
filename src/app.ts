@@ -115,6 +115,8 @@ import { createStatusBarIsland } from "./app/status-bar"
 import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
+import { createEditsState } from "./features/edits/state"
+import { loadEdits } from "./storage/edits"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
@@ -264,6 +266,11 @@ export async function createApp(options: AppOptions = {}) {
   // Agent threads are a PR's alone (spec 121); a local review never loads any.
   // The loader reads `state.source` on each call, so a switch to another PR loads that PR's.
   const agentThreads = createAgentThreadsState(() => (hasReviewStore(state.source) ? loadPrAgentThreads(state.source) : []), fileContent.contents)
+  // Edits share the review's store with agent threads (spec 122); the head is read late, as it moves on refresh.
+  const edits = createEditsState(
+    () => (hasReviewStore(state.source) ? loadEdits(state.source) : []),
+    () => (state.appMode === "pr" ? currentHeadSha ?? null : null)
+  )
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
@@ -577,6 +584,7 @@ export async function createApp(options: AppOptions = {}) {
     stopWatchingAgentThreads = null
     if (!hasReviewStore(state.source)) return
     void agentThreads.load().then(() => render())
+    void edits.load().then(() => render())
     void restoreAgentOpenOnly(agentThreads, state.source, () => state.source).then(() => render())
     stopWatchingAgentThreads = watchAgentThreads(
       state.source,
@@ -677,6 +685,7 @@ export async function createApp(options: AppOptions = {}) {
         sessionPicker.cancel()
         agentDispatch.close()
         agentThreads.reset()
+        edits.reset()
         // Runs once the switch has set the next review's source, so this follows that PR's threads.
         followAgentThreads()
         void agentDispatch.relink().then(() => render())
@@ -891,6 +900,7 @@ export async function createApp(options: AppOptions = {}) {
     codePeek,
     chatColumn: chatColumnState,
     agentThreads,
+    edits,
     agentComposer: agentThreadPanel.composer,
     getCommandKeys: () => paletteKeys,
     reactionTarget,
@@ -1642,6 +1652,7 @@ export async function createApp(options: AppOptions = {}) {
     blame,
     chat: { state: chat, column: chatColumnState, input: chatColumn.input, atPicker: chatColumn.atPicker },
     agentThreads,
+    edits,
     agentComposer: agentThreadPanel.composer,
     agentPanelScroll: agentThreadPanel.scrollBy,
     agentDispatch: agentDispatch.dispatch,

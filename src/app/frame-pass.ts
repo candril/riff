@@ -53,6 +53,7 @@ import type { ComposerPickersState } from "../features/inline-comment-overlay/co
 import type { CodePeekState } from "../features/inline-comment-overlay/code-peek-state"
 import type { ChatColumnState } from "../features/chat/column-state"
 import type { AgentThreadsState } from "../features/agent-threads/state"
+import type { EditsState } from "../features/edits/state"
 
 export interface FramePassContext {
   // Mutable state accessors
@@ -105,6 +106,8 @@ export interface FramePassContext {
   chatColumn: Pick<ChatColumnState, "open" | "expanded">
   /** The PR's agent threads and their panel (spec 121); absent outside a PR. */
   agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "slash" | "streaming" | "openShelves" | "toggledThreads" | "openOnly" | "filter" | "filterInput">
+  /** The review's edits made from riff (spec 122); absent where nothing loads them. */
+  edits?: Pick<EditsState, "snapshot">
   /** The agent panel's textarea, read while its composer is open. */
   agentComposer?: Pick<ComposerHandle, "value">
   /** The keymap's command `keys` (command-keys.ts); the keys are built after the pass. */
@@ -270,6 +273,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
       codePeekId: ctx.codePeek.id(),
       commandKeys: ctx.getCommandKeys(),
       agentThreads,
+      edits: ctx.edits?.snapshot() ?? null,
     }
 
     // The composer and the prompts focus their fields as publish's first

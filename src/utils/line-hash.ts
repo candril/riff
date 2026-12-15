@@ -8,3 +8,8 @@ import { createHash } from "node:crypto"
 export function hashLine(text: string): string {
   return createHash("sha256").update(text.trim()).digest("hex").slice(0, 16)
 }
+
+/** A block of lines hashed as one, each trimmed as `hashLine` trims, so a reindent keeps the hash. */
+export function hashLines(lines: readonly string[]): string {
+  return createHash("sha256").update(lines.map((line) => line.trim()).join("\n")).digest("hex").slice(0, 16)
+}

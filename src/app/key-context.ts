@@ -19,6 +19,7 @@ import type { ChatState } from "../features/chat/state"
 import type { ChatAtPicker } from "../features/chat/at-picker"
 import type { ChatColumnState } from "../features/chat/column-state"
 import type { AgentThreadsState } from "../features/agent-threads/state"
+import type { EditsState } from "../features/edits/state"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
 import type { SaveAgentOpenOnly } from "../features/agent-threads/panel-filters"
 import type { HelpState } from "../features/help/state"
@@ -152,6 +153,8 @@ export interface AppKeyContext {
   chat: { state: ChatState; column: ChatColumnState; input: () => TextareaRenderable | null; atPicker: ChatAtPicker }
   /** The PR's agent threads and their panel (spec 121); absent where nothing mounts the panel. */
   agentThreads?: AgentThreadsState
+  /** The review's edits made from riff (spec 122); absent where nothing loads them. */
+  edits?: EditsState
   /** The agent panel's own textarea, which its composer keys read (spec 121). */
   agentComposer?: ComposerHandle
   /** Scrolls the agent panel a row within the highlighted message, while it runs past that edge. */
