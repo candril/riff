@@ -38,7 +38,7 @@ afterEach(async () => {
 async function driftedApp() {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
-  mounted.show({ appMode: "pr", selectedFileIndex: 0 })
+  mounted.show({ appMode: "pr", source: "gh:owner/repo#7", selectedFileIndex: 0 })
   mounted.agentThreads.set(THREADS)
   mounted.fileContent.set("src/greet.ts", HEAD.join("\n"), null)
   const keys = keysOn(mounted, { getCommentScope: mounted.ctx.split.commentScope })

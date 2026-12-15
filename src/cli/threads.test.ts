@@ -6,6 +6,7 @@ import { appendMessage, createThread, loadAgentThreads, toggleReaction } from ".
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 import { hashLine } from "../utils/line-hash"
 import { parseAnchor, prSource, runThreadsCli, type ThreadsDeps } from "./threads"
+import { clearReviewKeys, setReviewKey } from "../storage/review-key"
 
 const roots: string[] = []
 
@@ -34,6 +35,7 @@ function cli(overrides: Partial<ThreadsDeps> = {}) {
   const error: string[] = []
   const deps: Partial<ThreadsDeps> = {
     currentPr: async () => SOURCE,
+    keySource: async () => null,
     now: () => NOW,
     readSource: async (filename) => (filename === "src/c.ts" ? "one\ntwo\nthree\n  four\nfive\n\tsix  \n" : null),
     readBase: async () => null,
@@ -312,4 +314,23 @@ test("an unknown command and a dangling --pr are usage errors", async () => {
   expect(await run("frobnicate")).toBe(2)
   expect(await run("list", "--pr")).toBe(2)
   expect(await run("list", "--pr", "nonsense")).toBe(2)
+})
+
+describe("--pr owner/repo@bookmark", () => {
+  test("names the local changes' store, which the PR on that bookmark shares", async () => {
+    await withHome(async () => {
+      try {
+        setReviewKey(SOURCE, { owner: "owner", repo: "repo", name: "feat/greet" })
+        await seed()
+        const { out, error, run } = cli({ currentPr: async () => Promise.reject(new Error("not asked")) })
+        expect(await run("list", "--pr", "owner/repo@feat/greet")).toBe(0)
+        expect(error).toEqual([])
+        expect(out.join("\n")).toContain("rename this")
+        expect(await run("new", "pr", "from the checkout", "--pr", "owner/repo@feat/greet")).toBe(0)
+        expect((await loadAgentThreads(SOURCE)).map((t) => t.messages[0]!.body)).toContain("from the checkout")
+      } finally {
+        clearReviewKeys()
+      }
+    })
+  })
 })

@@ -7,6 +7,7 @@
 import { closeInlineCommentOverlay, type AppState } from "../../state"
 import { appendMessage, createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../../storage/agent-threads"
 import { takePrChat, type SavedChat } from "../../storage/chat"
+import { hasReviewStore } from "../../storage/pr-store"
 import { agentThreadStopOf } from "./adapter"
 import type { AgentThreadsKeyDeps } from "./keys"
 import { INTERRUPTED_MARK } from "./riff-answer"
@@ -20,9 +21,17 @@ export function prThreadOf(threads: readonly AgentThread[]): AgentThread | null 
   return candidates.reduce((first, thread) => (stop(thread) < stop(first) ? thread : first))
 }
 
-/** Ctrl-r takes the agent panel's way only where there are agent threads: a PR. */
+/**
+ * Agent threads live in a review's own store: a PR's, or the local changes'
+ * once they are keyed by their bookmark (or change id).
+ */
+export function hasAgentThreads(state: Pick<AppState, "appMode" | "source">): boolean {
+  return state.appMode === "pr" || hasReviewStore(state.source)
+}
+
+/** Ctrl-r takes the agent panel's way only where there are agent threads. */
 export function chatKeyOpensPrThread(state: AppState): boolean {
-  return state.appMode === "pr"
+  return hasAgentThreads(state)
 }
 
 /** The chat's entries as thread messages, a second apart and ending when the chat was last written, so they sort as they were said. */

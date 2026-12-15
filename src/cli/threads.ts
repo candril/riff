@@ -10,9 +10,11 @@
  *   riff threads new <file:line|file:start-end|pr> <text> [--pr <pr>]
  *   riff threads install-skill
  *
- * `<pr>` is a GitHub PR link, `owner/repo#N` or `gh:owner/repo#N`; without
- * it, the PR of the checkout's branch. `<id>` is the full id or any prefix
- * only one thread starts with.
+ * `<pr>` is a GitHub PR link, `owner/repo#N` or `gh:owner/repo#N`, filed
+ * under the PR's head branch as riff files it; without it, the review of the
+ * checkout's bookmark, which is the same store as its PR's, or else the PR of
+ * the checkout's branch. `<id>` is the full id or any prefix only one thread
+ * starts with.
  */
 
 import { readFile } from "fs/promises"
@@ -24,9 +26,10 @@ import { hashLine } from "../utils/line-hash"
 import { anchorDrift } from "../features/agent-threads/drift"
 import { installOpencodeSkill } from "./opencode-skill"
 import { REACTION_META } from "../types"
+import { setReviewKey } from "../storage/review-key"
 
 export const THREADS_USAGE = [
-  "usage: riff threads list [--json] [--pr <pr>]",
+  "usage: riff threads list [--json] [--pr <pr|owner/repo@bookmark>]",
   "       riff threads show <id> [--json] [--pr <pr>]",
   "       riff threads reply <id> <text> [--pr <pr>]",
   "       riff threads resolve <id> [--pr <pr>]",
@@ -35,8 +38,10 @@ export const THREADS_USAGE = [
 ].join("\n")
 
 export interface ThreadsDeps {
-  /** The storage source of the checkout's PR, `gh:owner/repo#N`; throws when the branch has none. */
+  /** The storage source of the checkout's review, its key registered; throws when riff can name none. */
   currentPr: () => Promise<string>
+  /** Files a `--pr` source under its head branch, as riff does. */
+  keySource: (source: string) => Promise<unknown>
   install: () => string
   /** The file at `filename`, relative to the repo root, as the checkout has it; null when it cannot be read. */
   readSource: (filename: string) => Promise<string | null>
@@ -49,10 +54,16 @@ export interface ThreadsDeps {
 
 const liveDeps: ThreadsDeps = {
   currentPr: async () => {
+    const { keyLocalReview, liveKeyContext } = await import("../storage/review-key-resolve")
+    if (await keyLocalReview(LOCAL_SOURCE, liveKeyContext())) return LOCAL_SOURCE
     const { resolveCurrentPr } = await import("../providers/current-pr")
     const { getCurrentRepo } = await import("../providers/github/exec")
     const [number, { owner, repo }] = await Promise.all([resolveCurrentPr(), getCurrentRepo()])
     return `gh:${owner}/${repo}#${number}`
+  },
+  keySource: async (source) => {
+    const { keyPrSource, liveKeyContext } = await import("../storage/review-key-resolve")
+    return keyPrSource(source, liveKeyContext())
   },
   install: () => installOpencodeSkill(),
   readSource: async (filename) => {
@@ -73,6 +84,7 @@ const liveDeps: ThreadsDeps = {
 }
 
 const SHORT_ID = 8
+const LOCAL_SOURCE = "local"
 
 /** `gh:owner/repo#N` for a PR link, `owner/repo#N` or `gh:owner/repo#N`; null for anything else. */
 export function prSource(spec: string): string | null {
@@ -82,6 +94,18 @@ export function prSource(spec: string): string | null {
   if (!match) return null
   const number = Number(match[3])
   return Number.isSafeInteger(number) && number > 0 ? `gh:${match[1]}/${match[2]}#${number}` : null
+}
+
+/**
+ * `owner/repo@bookmark`, the name riff's prompt gives local changes, as a
+ * source keyed by that bookmark; null for anything else.
+ */
+export function bookmarkSource(spec: string): string | null {
+  const match = spec.trim().match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)@(\S+)$/)
+  if (!match) return null
+  const source = `review:${match[1]}/${match[2]}@${match[3]}`
+  setReviewKey(source, { owner: match[1]!, repo: match[2]!, name: match[3]! })
+  return source
 }
 
 /** `pr` → null (the PR as a whole); `src/a.ts:12` or `src/a.ts:10-12` → its anchor on the new side; undefined when unreadable. */
@@ -281,10 +305,13 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
   }
 
   let source: string
-  if (parsed.pr !== undefined) {
+  const keyed = parsed.pr !== undefined ? bookmarkSource(parsed.pr) : null
+  if (keyed) source = keyed
+  else if (parsed.pr !== undefined) {
     const fromFlag = prSource(parsed.pr)
-    if (!fromFlag) return usage(`not a PR link or owner/repo#N: ${parsed.pr}`)
+    if (!fromFlag) return usage(`not a PR link, owner/repo#N or owner/repo@bookmark: ${parsed.pr}`)
     source = fromFlag
+    await deps.keySource(source).catch(() => {})
   } else {
     try {
       source = await deps.currentPr()

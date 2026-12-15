@@ -6,6 +6,7 @@ import type { VimCursorState } from "../../vim-diff/types"
 import { blockAnchor } from "../comments/block-anchor"
 import { agentAnchorOf } from "./compose"
 import type { AgentThreadsState } from "./state"
+import { hasAgentThreads } from "./pr-thread"
 
 export interface StartFromDiffDeps {
   getState: () => AppState
@@ -22,11 +23,11 @@ export interface StartFromDiffDeps {
  * `A` in the diff, beside `c` and `C` that start a comment: a new agent
  * thread on the cursor's line or the selection, anchored as the comment
  * composer anchors a comment, in the agent panel, which opens for it in
- * the human panel's place. False off a PR or off a line, where `A` does
- * nothing.
+ * the human panel's place. False off a review with agent threads or off a
+ * line, where `A` does nothing.
  */
 export function startAgentThreadFromDiff(deps: StartFromDiffDeps): boolean {
-  if (deps.getState().appMode !== "pr") return false
+  if (!hasAgentThreads(deps.getState())) return false
   const block = blockAnchor(deps.getLineMapping(), deps.getCommentScope())
   if (!block) return false
   const vimState = deps.getVimState()

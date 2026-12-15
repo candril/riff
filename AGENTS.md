@@ -228,6 +228,33 @@ There is no repo-local config file — configuration is only
 The directory name is the source with its punctuation flattened:
 `gh:owner/repo#123` → `gh-owner-repo-123`.
 
+A review riff can key by its line of work keeps what belongs to that work
+in one place outside any checkout, so a PR and the local changes on its
+bookmark share it whichever opens first ([spec 121](specs/121-agent-threads.md),
+`src/storage/review-key.ts`, `src/storage/review-key-resolve.ts`). A PR is
+keyed by its head branch; local changes by the bookmark on `@` or its
+nearest ancestor in `trunk()..@` (one on origin counts), the git branch, or
+`change-<id>` (the change id of `roots(trunk()..@)`) until a bookmark
+appears. A fork's PR and a checkout off GitHub are not keyed and keep the
+layout above.
+
+```
+~/.riff/<owner>-<repo>/
+├── prs.json                   # which bookmark each PR is on; bookmarks gh was asked about
+└── <bookmark>/                # URI-encoded, so feat/x stays one directory
+    ├── comments/<uuid>.md
+    ├── agent-threads/<id>/    # spec 121
+    ├── chat.json
+    ├── opencode.json
+    ├── marks.json
+    └── panels.json
+```
+
+Viewed state, the visit and the info panel stay per PR in the checkout's
+`.riff/`. What riff stored under `gh-owner-repo-N` or the workspace's
+pooled `local` store moves into the key once; local mode finds a legacy
+PR through `prs.json`, else one `gh pr list --head <bookmark>` per bookmark.
+
 `~/.riff/usage.json` is global, never per repo: how often each keymap command
 and palette action ran, which `riff usage` reports least used first
 ([spec 117](specs/117-usage-counts.md)).

@@ -5,6 +5,7 @@ import type { VimCursorState } from "../vim-diff/types"
 import { detectPermalinkScope } from "../features/permalink"
 import { publishableLocalComments } from "../utils/publishable"
 import { isVisualMode } from "../vim-diff/cursor-state"
+import { hasAgentThreads } from "../features/agent-threads/pr-thread"
 import type { MergeMethod } from "../providers/github/types"
 
 /** One palette action per method, in the order GitHub's merge button lists them. */
@@ -370,10 +371,10 @@ export const actions: Action[] = [
   {
     id: "toggle-agent-threads",
     label: "Toggle Agent Threads",
-    description: "Show the PR's agent threads in the thread panel's place, or close them",
+    description: "Show the review's agent threads in the thread panel's place, or close them",
     command: "agentThreads.toggle",
     category: "view",
-    available: (state) => state.appMode === "pr",
+    available: (state) => hasAgentThreads(state),
   },
   {
     id: "toggle-rendered-markdown",

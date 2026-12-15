@@ -1,11 +1,11 @@
 import { dirname, join } from "path"
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "fs"
 import { mkdir } from "fs/promises"
-import { isPrSource, prStoreDir } from "./pr-store"
+import { hasReviewStore, isPrSource, reviewStoreDir } from "./pr-store"
 import { localStorageDir, sourceToDir } from "./resolve"
 
 const CHAT_FILE = "chat.json"
-/** Where a PR's chat goes once it is an agent thread (spec 121). */
+/** Where a review's chat goes once it is an agent thread (spec 121). */
 const TAKEN_CHAT_FILE = "chat.migrated.json"
 
 /**
@@ -31,14 +31,15 @@ function reviewDir(source: string): string {
 }
 
 /**
- * A PR's conversation lives in the PR's own store, found from any checkout.
- * Comments anchor to a file and line, so every local review shares one store;
+ * A review with a store of its own (a PR, or local changes keyed by their
+ * bookmark) keeps its conversation there, found from any checkout. Otherwise
+ * comments anchor to a file and line, so every local review shares one store;
  * a conversation is about one diff, so each local target keeps its own. The
  * uncommitted changes keep the plain name their file already has. A revset
  * such as `main..@` is no safe file name, hence the hash.
  */
 function chatPath(source: string): string {
-  if (isPrSource(source)) return join(prStoreDir(source), CHAT_FILE)
+  if (hasReviewStore(source)) return join(reviewStoreDir(source), CHAT_FILE)
   if (source === "local") return join(reviewDir(source), CHAT_FILE)
   const id = new Bun.CryptoHasher("sha256").update(source).digest("hex").slice(0, 12)
   return join(reviewDir(source), `chat-${id}.json`)
@@ -113,14 +114,14 @@ async function readChat(path: string): Promise<SavedChat | null> {
 }
 
 /**
- * A PR's chat, taken out of the way for good: the file is renamed before it
+ * A review's chat, taken out of the way for good: the file is renamed before it
  * is read, so of two riffs on the same PR only one gets it, and no launch
  * after gets it again. The renamed file stays as the record. Null when
  * there is none, or when it cannot be read.
  */
 export async function takePrChat(source: string): Promise<{ chat: SavedChat; at: Date } | null> {
-  if (!isPrSource(source)) return null
-  adoptLegacyPrChat(source)
+  if (!hasReviewStore(source)) return null
+  if (isPrSource(source)) adoptLegacyPrChat(source)
   const path = chatPath(source)
   const taken = join(dirname(path), TAKEN_CHAT_FILE)
   try {

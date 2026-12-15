@@ -1,9 +1,10 @@
 /**
  * Who answers in the agent threads (spec 121), as app.ts wires it: riff's
- * agent for a message that invites no one, the PR's opencode session for
- * one that invites it while a session is linked, and while none is, one
- * riff starts for it once the reader says yes. The answerer and the
- * transport belong to one PR, so a switch to another review starts over.
+ * agent for a message that invites no one, the review's opencode session
+ * for one that invites it while a session is linked, and while none is, one
+ * riff starts for it once the reader says yes: for a PR in a workspace at
+ * its head, for local changes in the checkout itself. The answerer and the
+ * transport belong to one review, so a switch to another starts over.
  */
 
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
@@ -27,6 +28,8 @@ export interface AgentDispatchDeps {
   source: () => string
   /** The PR's url, or null for a review that is no PR. */
   prUrl: () => string | null
+  /** A local review's checkout, whose opencode session it links; null for a PR or a review without agent threads. */
+  directory?: () => Promise<string | null>
   files: () => readonly DiffFile[]
   /** A thread file riff wrote changed; the watcher skips riff's own writes. Settles once the threads are loaded again. */
   reload: () => void | Promise<void>
@@ -35,7 +38,7 @@ export interface AgentDispatchDeps {
   /** The session pushed. */
   afterPush: () => void
   /** The session lookup and connection, for tests and the smoke test. */
-  link?: Pick<OpencodeLinkDeps, "lookup" | "connect" | "save">
+  link?: Pick<OpencodeLinkDeps, "lookup" | "lookupDirectory" | "connect" | "save">
   /** Starting a session for `/opencode` while none is linked; without it riff's agent answers such a message. */
   start?: AgentStartDeps
   /** Where a failed start is written; the thread files by default. */
@@ -45,6 +48,8 @@ export interface AgentDispatchDeps {
 export interface AgentStartDeps {
   /** The PR the review is on, or null off one. */
   pr: () => PrHead | null
+  /** Off a PR: the checkout a session starts in, and what to call it; null where none may start. */
+  local?: () => Promise<LocalHead | null>
   /** The confirmation dialog, settled by the reader's y or n. */
   confirm: (title: string, message: string, details: string) => Promise<boolean>
   toast: (message: string, type: ToastType) => void
@@ -52,6 +57,11 @@ export interface AgentStartDeps {
   starter?: Omit<SessionStarterDeps, "progress">
   /** tmux, for the window the session opens in; riff's own pane's window by default. */
   window?: SessionWindowDeps
+}
+
+export interface LocalHead {
+  directory: string
+  title: string
 }
 
 export interface SessionWindowDeps {
@@ -136,9 +146,42 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     return failure ? `no tmux window (${failure}); open it with: ${argv.map(shellQuote).join(" ")}` : "opened beside riff"
   }
 
+  async function startLocal(start: AgentStartDeps, local: LocalHead, thread: StoredAgentThread) {
+    const yes = await start.confirm(
+      "Start opencode",
+      `Start an opencode session in ${local.directory}?`,
+      "In this checkout, with this message as its first prompt; n hands it to riff's agent."
+    )
+    if (!yes) return toRiff(thread)
+    const source = deps.source()
+    deps.agentThreads.upsert({ ...thread, state: "queued", summary: "starting a session" })
+    deps.render()
+    const fail = async (reason: string) => {
+      const summary = `could not start a session: ${reason}`
+      deps.agentThreads.upsert({ ...thread, state: "failed", summary })
+      deps.render()
+      await store.patchThread(source, thread.id, { state: "failed", summary }).catch(() => {})
+      await deps.reload()
+    }
+    const create = (start.starter ?? liveStarterDeps).createSession
+    const session = await create(local.directory, local.title).then(
+      (created) => ({ created }),
+      (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) })
+    )
+    if ("error" in session) return fail(`starting the session failed: ${session.error}`)
+    if (!(await link.adopt(source, session.created))) return fail("the session started but its server cannot be reached")
+    await createOpencodeInviter({ transport: link.transport, source, saved: deps.reload, store }).invite(thread)
+    const shown = await showSession(start.window ?? liveWindow, { kind: "started", session: session.created, directory: local.directory, reused: true })
+    start.toast(`opencode session started in ${local.directory}; ${shown}`, "success")
+  }
+
   async function startOpencode(start: AgentStartDeps, thread: StoredAgentThread) {
     const pr = start.pr()
-    if (deps.demo || !pr) return toRiff(thread)
+    if (deps.demo) return toRiff(thread)
+    if (!pr) {
+      const local = await start.local?.()
+      return local ? startLocal(start, local, thread) : toRiff(thread)
+    }
     const yes = await start.confirm(
       "Start opencode",
       `Start an opencode session for #${pr.number}?`,
@@ -183,9 +226,12 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
   return {
     dispatch,
     /** On load and refresh, never on a timer. `--demo` promises no network, so it never links. */
-    relink(): Promise<void> {
-      if (deps.demo) return Promise.resolve()
-      return link.relink(deps.source(), deps.prUrl())
+    async relink(): Promise<void> {
+      if (deps.demo) return
+      const source = deps.source()
+      const url = deps.prUrl()
+      const directory = url ? null : await deps.directory?.().catch(() => null)
+      return link.relink(source, url ?? (directory ? { directory } : null))
     },
     /** On quit, and before another review, whose threads have answerers and a session of their own. */
     close() {

@@ -1,17 +1,24 @@
 /**
- * The PR's opencode session (spec 121), looked up on load and on refresh,
- * never on a timer: cardo names it, a read of it through opencode's server
- * proves it is there, and only then does riff offer and deliver `/opencode`.
+ * The review's opencode session (spec 121), looked up on load and on
+ * refresh, never on a timer: for a PR cardo names it, for local changes it is
+ * the latest session opencode has in the checkout's directory. A read of it
+ * through opencode's server proves it is there, and only then does riff offer
+ * and deliver `/opencode`.
  */
 
 import { sessionFor, type CardoSession } from "../../providers/opencode/cardo"
-import { connectLinkedSession } from "../../providers/opencode/transport-server"
+import { connectLinkedSession, directorySession } from "../../providers/opencode/transport-server"
 import type { OpencodeTransport } from "../../providers/opencode/transport"
 import { saveOpencodeLink } from "../../storage/opencode-link"
 import type { AgentThread } from "./types"
 
+/** Where the session is looked for: a PR's url, which cardo answers for, or a checkout's directory. */
+export type LinkTarget = string | { directory: string }
+
 export interface OpencodeLinkDeps {
   lookup?: (prUrl: string) => Promise<CardoSession | null>
+  /** The session opencode works on in `directory`, for a local review. */
+  lookupDirectory?: (directory: string) => Promise<CardoSession | null>
   connect?: (session: CardoSession) => Promise<OpencodeTransport | null>
   save?: (source: string, session: CardoSession) => Promise<unknown>
   /** Gates the `/opencode` completion and route. */
@@ -25,7 +32,9 @@ export interface OpencodeLinkDeps {
 export type OpencodeLink = ReturnType<typeof createOpencodeLink>
 
 export function createOpencodeLink(deps: OpencodeLinkDeps) {
-  const lookup = deps.lookup ?? ((prUrl: string) => sessionFor(prUrl))
+  const lookupPr = deps.lookup ?? ((prUrl: string) => sessionFor(prUrl))
+  const lookupDirectory = deps.lookupDirectory ?? ((directory: string) => directorySession(directory))
+  const lookup = (target: LinkTarget) => (typeof target === "string" ? lookupPr(target) : lookupDirectory(target.directory))
   const connect = deps.connect ?? ((session: CardoSession) => connectLinkedSession(session))
   const save = deps.save ?? saveOpencodeLink
   // `started`: riff started it for `source`, so cardo may not name it yet.
@@ -50,13 +59,13 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
 
   return {
     transport: () => current?.transport ?? null,
-    /** Looks the session up for the PR at `prUrl`, or unlinks for no PR. */
-    async relink(source: string, prUrl: string | null): Promise<void> {
+    /** Looks the session up for the PR at a url or the checkout at a directory, or unlinks for neither. */
+    async relink(source: string, target: LinkTarget | null): Promise<void> {
       const asked = ++generation
-      const session = prUrl ? await lookup(prUrl).catch(() => null) : null
+      const session = target ? await lookup(target).catch(() => null) : null
       if (asked !== generation) return
       // cardo links a session once its scan has read it; until then the one riff started stands while it lives.
-      if (!session && prUrl && current?.started && current.source === source) {
+      if (!session && target && current?.started && current.source === source) {
         const live = await current.transport.exists(current.sessionID).catch(() => false)
         if (asked !== generation) return
         if (live) return

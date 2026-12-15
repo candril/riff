@@ -11,6 +11,7 @@ import { createFakeTransport, type FakeTransport } from "../providers/opencode/f
 import { loadAgentThread, loadAgentThreads } from "../storage/agent-threads"
 import { TWO_FILES } from "../testing/diffs"
 import { parseDiff } from "../utils/diff-parser"
+import { clearReviewKeys, setReviewKey } from "../storage/review-key"
 import { createAgentDispatch } from "./agent-dispatch"
 
 const SOURCE = "gh:owner/repo#7"
@@ -35,6 +36,7 @@ beforeEach(async () => {
   process.env.HOME = root
 })
 afterEach(() => {
+  clearReviewKeys()
   process.env.HOME = home
 })
 afterAll(async () => {
@@ -58,11 +60,15 @@ interface Options {
   existing?: string[]
   tmux?: boolean
   linkedBefore?: boolean
+  /** Local changes keyed by their bookmark, in this checkout: no PR. */
+  local?: string
 }
 
 /** Every outside effect the start has, logged in the order it happened; nothing real runs. */
 function setup(options: Options = {}) {
-  const agentThreads = createAgentThreadsState(() => loadAgentThreads(SOURCE))
+  const source = options.local ? "local" : SOURCE
+  if (options.local) setReviewKey("local", { owner: "owner", repo: "repo", name: "feat/greet" })
+  const agentThreads = createAgentThreadsState(() => loadAgentThreads(source))
   const riff = fakeAgent()
   const log: string[] = []
   const transports: FakeTransport[] = []
@@ -73,8 +79,8 @@ function setup(options: Options = {}) {
     demo: false,
     agent: () => riff.agent,
     agentThreads,
-    source: () => SOURCE,
-    prUrl: () => PR.url,
+    source: () => source,
+    prUrl: () => (options.local ? null : PR.url),
     files: () => parseDiff(TWO_FILES),
     reload: () => agentThreads.load(),
     render: () => {
@@ -93,7 +99,8 @@ function setup(options: Options = {}) {
       save: async () => {},
     },
     start: {
-      pr: () => PR,
+      pr: () => (options.local ? null : PR),
+      local: async () => (options.local ? { directory: options.local, title: "owner/repo@feat/greet" } : null),
       confirm: async (_title, message) => {
         questions.push(message)
         return options.yes ?? true
@@ -121,7 +128,7 @@ function setup(options: Options = {}) {
       },
     },
   })
-  const send = (text: string) => sendAgentMessage({ source: SOURCE, agentThreads, dispatch: app.dispatch }, { kind: "new", anchor }, text)
+  const send = (text: string) => sendAgentMessage({ source, agentThreads, dispatch: app.dispatch }, { kind: "new", anchor }, text)
   return { app, agentThreads, riff, log, transports, toasts, questions, pending, send }
 }
 
@@ -204,4 +211,24 @@ test("outside tmux the toast says how to open the session", async () => {
   await send("/opencode fix it")
   expect(log.some((line) => line.startsWith("tmux"))).toBe(false)
   expect(toasts).toEqual([`opencode session started for #7; open it with: opencode --session ses_new ${WORKSPACE}`])
+})
+
+test("local changes: yes starts a session in the checkout itself, no workspace, linked and handed the thread", async () => {
+  const checkout = "/src/repo-feat"
+  const { agentThreads, riff, log, transports, toasts, questions, send } = setup({ local: checkout })
+  const thread = (await send("/opencode fix the greeting"))!
+
+  expect(questions).toEqual([`Start an opencode session in ${checkout}?`])
+  expect(log).toEqual([`session ${checkout}`, "link ses_new", `tmux new-window -b -t @3 -c ${checkout} opencode --session ses_new ${checkout}`])
+  expect(agentThreads.linkedSession()).toBe("ses_new")
+  expect(transports[0]!.sent[0]!.prompt).toStartWith(`riff thread ${thread.id} · owner/repo@feat/greet · src/greet.ts:2\n`)
+  expect(riff.asked).toHaveLength(0)
+  expect(toasts).toEqual([`opencode session started in ${checkout}; opened beside riff`])
+})
+
+test("local changes: no hands the message to riff's agent and starts nothing", async () => {
+  const { riff, log, send } = setup({ local: "/src/repo-feat", yes: false })
+  await send("/opencode fix it")
+  expect(log).toEqual([])
+  expect(riff.asked).toHaveLength(1)
 })

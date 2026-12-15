@@ -53,7 +53,7 @@ async function overviewApp() {
       startList: (surface: string) => void flashes.push(surface),
     } as unknown as AppKeyContext["flashHandler"],
   })
-  mounted.show({ appMode: "pr", prInfo: info, viewMode: "state", focusedPanel: "diff" })
+  mounted.show({ appMode: "pr", source: "gh:owner/repo#7", prInfo: info, viewMode: "state", focusedPanel: "diff" })
   await mounted.frame()
   return { mounted, flashes }
 }

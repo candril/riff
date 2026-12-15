@@ -39,7 +39,7 @@ import { DiffLineMapping as DiffLineMappingClass } from "../vim-diff/line-mappin
 import { loadConfig, type Config } from "../config"
 import { IgnoreMatcher } from "../utils/ignore"
 import { loadChat, type SavedChat } from "../storage/chat"
-import { isPrSource } from "../storage/pr-store"
+import { hasReviewStore } from "../storage/pr-store"
 import { buildFilesDiff, type FilesTarget } from "../providers/files"
 import { chatKeyOf } from "./chat-key"
 import { commentsInView } from "../utils/notes"
@@ -125,8 +125,8 @@ export async function initializeAppState(options: InitOptions): Promise<{
       loadMarks(source),
       loadPanelFilters(source),
       loadInfoSections(source),
-      // A PR's chat is its agent thread on the PR now (spec 121), which takes the history over from the file.
-      isPrSource(source) ? null : loadChat(chatKey),
+      // A review with a store of its own has its chat as an agent thread on the whole review (spec 121), which takes the history over from the file.
+      hasReviewStore(source) ? null : loadChat(chatKey),
     ])
   const visit = mode === "pr" ? await loadVisit(source) : null
 

@@ -1,18 +1,32 @@
-import { homedir } from "os"
 import { join } from "path"
 import { sourceToDir } from "./resolve"
+import { reviewKeyDir, reviewKeyOf, riffHome } from "./review-key"
 
 export const isPrSource = (source: string): boolean => source.startsWith("gh:")
 
 /**
- * A PR's own store: `~/.riff/<dir>`, whatever directory riff runs from and
- * whatever `storage.*` says. A PR is the same one from any checkout, or none,
- * so what belongs to it alone (its conversation, its agent threads) has to be
- * found from anywhere. HOME is read on each call, ahead of Bun's `homedir()`,
- * which caches it at startup. `home` stands in for it, so a test can keep
- * its files apart without touching the environment other tests read.
+ * Whether the review has a store of its own, found from any checkout: a
+ * keyed review (a bookmark, PR or local) or a PR riff could not key. Agent
+ * threads, and the chat as one of them, live only there.
  */
-export function prStoreDir(source: string, home?: string): string {
+export const hasReviewStore = (source: string): boolean => reviewKeyOf(source) !== null || isPrSource(source)
+
+/** Where a PR's own files sat before reviews were keyed by bookmark: `~/.riff/gh-owner-repo-N`. */
+export function legacyPrStoreDir(source: string, home?: string): string {
   if (!isPrSource(source)) throw new Error(`not a PR source: ${source}`)
-  return join(home ?? (process.env.HOME || homedir()), ".riff", sourceToDir(source))
+  return join(riffHome(home), sourceToDir(source))
+}
+
+/**
+ * A review's own store, whatever directory riff runs from and whatever
+ * `storage.*` says: `~/.riff/<owner>-<repo>/<bookmark>` once the review is
+ * keyed, so the PR and the local changes on its bookmark share it, and the
+ * PR's own `~/.riff/gh-owner-repo-N` for one riff could not key (a fork's).
+ * `home` stands in for HOME, so a test can keep its files apart without
+ * touching the environment other tests read.
+ */
+export function reviewStoreDir(source: string, home?: string): string {
+  const key = reviewKeyOf(source)
+  if (key) return reviewKeyDir(key, home)
+  return legacyPrStoreDir(source, home)
 }

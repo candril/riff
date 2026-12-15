@@ -1,6 +1,6 @@
 # Repo-Local Comment Storage
 
-**Status**: Done — comments live in `.riff/comments/<source>/`, and the global fallback is `~/.riff`
+**Status**: Done — comments live in `.riff/comments/<source>/`, and the global fallback is `~/.riff`; a review riff can key by its bookmark keeps them in `~/.riff/<owner>-<repo>/<bookmark>/comments/` instead (spec 121)
 
 **Not built**: path aliases, remembering a confirmed path in the config, a generated `.gitignore`, storage stats, a `gc` command
 
@@ -9,6 +9,8 @@
 Store comments in the local repository directory instead of a global location. This ensures comments are always associated with the correct codebase, similar to how `gh-dash` stores review data per-repository. Comments live alongside the code they reference, making them portable and git-trackable.
 
 Additionally, allow users to configure repository mappings in their config file to help riff find local clones when reviewing remote PRs.
+
+A review riff can key by its line of work (a PR by its head branch, local changes in a GitHub repo by their bookmark, git branch or change id) keeps its comments, chat, marks and panel filters in `~/.riff/<owner>-<repo>/<bookmark>/` instead, so a PR and the local changes on its bookmark share them from any checkout ([spec 121](121-agent-threads.md), Storage). What this spec stored for such a review moves there once. Viewed state, the visit and the info panel stay in the checkout's `.riff/` as described here, and so does everything for a review riff cannot key: a fork's PR, a checkout outside a repo or off GitHub.
 
 ## Out of Scope
 

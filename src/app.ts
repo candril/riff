@@ -119,7 +119,9 @@ import { anchorFilesToRead } from "./features/agent-threads/drift"
 import { agentComposerActivity } from "./features/agent-threads/keys"
 import { loadPrAgentThreads } from "./features/agent-threads/pr-thread"
 import { watchAgentThreads, type StopWatching } from "./storage/agent-threads-watch"
-import { isPrSource } from "./storage/pr-store"
+import { hasReviewStore } from "./storage/pr-store"
+import { describeKey, reviewKeyOf } from "./storage/review-key"
+import { localReviewDirectory } from "./app/local-review-directory"
 import { createChatColumnIsland } from "./app/chat-column"
 import { chatAtCandidates } from "./features/chat/at-candidates"
 import { createReviewChat, diffCursorPosition, DEMO_THREAD_REPLY, reviewAgent } from "./app/review-chat"
@@ -259,7 +261,7 @@ export async function createApp(options: AppOptions = {}) {
   const chatColumnState = createChatColumnState()
   // Agent threads are a PR's alone (spec 121); a local review never loads any.
   // The loader reads `state.source` on each call, so a switch to another PR loads that PR's.
-  const agentThreads = createAgentThreadsState(() => (isPrSource(state.source) ? loadPrAgentThreads(state.source) : []), fileContent.contents)
+  const agentThreads = createAgentThreadsState(() => (hasReviewStore(state.source) ? loadPrAgentThreads(state.source) : []), fileContent.contents)
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
   // Tree filter the current mapping was built against, so a filter change can
@@ -554,7 +556,7 @@ export async function createApp(options: AppOptions = {}) {
   function followAgentThreads(): void {
     stopWatchingAgentThreads?.()
     stopWatchingAgentThreads = null
-    if (!isPrSource(state.source)) return
+    if (!hasReviewStore(state.source)) return
     void agentThreads.load().then(() => render())
     void restoreAgentOpenOnly(agentThreads, state.source, () => state.source).then(() => render())
     stopWatchingAgentThreads = watchAgentThreads(
@@ -1035,6 +1037,10 @@ export async function createApp(options: AppOptions = {}) {
 
   const refreshContext: refresh.RefreshContext = {
     sources: refresh.liveRefreshSources,
+    onRekeyed: () => {
+      followAgentThreads()
+      void agentDispatch.relink().then(() => render())
+    },
     getState: () => state,
     setState: (fn) => { state = fn(state) },
     toast,
@@ -1247,6 +1253,7 @@ export async function createApp(options: AppOptions = {}) {
     agentThreads,
     source: () => state.source,
     prUrl: () => state.prInfo?.url ?? null,
+    directory: () => localReviewDirectory(state),
     files: () => state.files,
     reload: reloadAgentThreads,
     render: () => render(),
@@ -1261,6 +1268,11 @@ export async function createApp(options: AppOptions = {}) {
         if (!pr || state.appMode !== "pr") return null
         const fork = pr.headRepoOwner && pr.headRepoOwner.toLowerCase() !== pr.owner.toLowerCase() ? `${pr.headRepoOwner}/${pr.headRepoName ?? pr.repo}` : null
         return { owner: pr.owner, repo: pr.repo, number: pr.number, url: pr.url, title: pr.title, headRef: pr.headRef, fork }
+      },
+      local: async () => {
+        const directory = await localReviewDirectory(state)
+        const key = reviewKeyOf(state.source)
+        return directory && key ? { directory, title: describeKey(key) } : null
       },
       confirm: (title, message, details) =>
         new Promise<boolean>((resolve) => {
@@ -1804,7 +1816,9 @@ export async function createApp(options: AppOptions = {}) {
       state = { ...state, branchPr }
       render()
 
-      // And the review on it, if riff has already fetched one (spec 094).
+      // And the review on it, if riff has already fetched one (spec 094). A
+      // review keyed by its bookmark already read it: the PR files there too.
+      if (reviewKeyOf(state.source)) return
       const review = await loadBranchPrReview(branchPr)
       const anchored = commentsWithRows(review, state.files, state.fileMode)
       if (anchored.length === 0) return

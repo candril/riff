@@ -71,6 +71,38 @@ export async function connectLinkedSession(
   return connectOpencode({ lead: link.sessionID, service, fetch: options.fetch })
 }
 
+interface ListedSession {
+  id?: string
+  parentID?: string | null
+  time?: { archived?: number | null; updated?: number }
+  location?: { directory?: string }
+}
+
+/**
+ * The top-level session opencode last worked on in `directory`, as cardo
+ * picks the session of a checkout whose bookmark has a PR: the latest one
+ * there, not archived. Null without a server, or with no such session.
+ */
+export async function directorySession(directory: string, options: LinkedSessionOptions = {}): Promise<CardoSession | null> {
+  const service = (options.readService ?? readService)()
+  if (!service) return null
+  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
+  const base = service.url.replace(/\/$/, "")
+  const query = `limit=1&order=desc&parentID=null&archived=false&directory=${encodeURIComponent(directory)}`
+  try {
+    const response = await doFetch(`${base}/api/session?${query}`, {
+      headers: { authorization: basicAuth(service) },
+      signal: AbortSignal.timeout(options.probeTimeoutMs ?? 2000),
+    })
+    if (!response.ok) return null
+    const listed = ((await response.json()) as { data?: ListedSession[] }).data ?? []
+    const found = listed.find((s) => s.id && !s.parentID && !s.time?.archived && s.location?.directory === directory)
+    return found ? { sessionID: found.id!, directory, service: service.url } : null
+  } catch {
+    return null
+  }
+}
+
 export interface CreateSessionOptions {
   readService?: () => OpencodeService | null
   fetch?: Fetch

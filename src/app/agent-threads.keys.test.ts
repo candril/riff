@@ -57,7 +57,7 @@ const handlers = new Proxy({} as ActionHandlers, {
 async function agentApp() {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
-  mounted.show({ appMode: "pr", comments: [HUMAN], selectedFileIndex: 0 })
+  mounted.show({ appMode: "pr", source: "gh:owner/repo#7", comments: [HUMAN], selectedFileIndex: 0 })
   mounted.agentThreads.set(THREADS)
   let keys: ReturnType<typeof keysOn> | null = null
   keys = keysOn(mounted, {
@@ -106,10 +106,14 @@ test("the palette's Toggle Agent Threads opens the panel focused, the PR's own t
   expect(mounted.agentThreads.open()).toBe(true)
   expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
   expect(drawn).toContain("agent threads")
-  expect(drawn).toContain("✓ done · edited 1 file")
-  expect(drawn).toMatch(/opencode {2}\S queued/)
+  // The PR's thread has the latest message: it alone opens, the others folded to a row that still says where opencode is.
   expect(drawn).toContain("opencode  ✗ failed")
-  expect(drawn.indexOf("about the whole PR")).toBeLessThan(drawn.indexOf("first agent ask"))
+  expect(drawn).toMatch(/:2 +fixed it +2 msgs +✓ done/)
+  expect(drawn).toMatch(/:4 +second agent ask +1 msg +\S opencode queued/)
+  expect(drawn).not.toContain("first agent ask")
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a2"]))
+  expect(mounted.agentThreads.highlightedIndex()).toBe(0)
+  expect(drawn.indexOf("about the whole PR")).toBeLessThan(drawn.indexOf("fixed it"))
 
   mounted.setup.mockInput.pressKey("q")
   await mounted.frame()
@@ -123,6 +127,10 @@ const cursorContent = (mounted: NonNullable<typeof app>) => mounted.ctx.getLineM
 test("j and k walk the agent threads' rows, opencode's pending ones among them, held at the ends, the diff's cursor along", async () => {
   const { mounted, keys } = await agentApp()
   await toggleFromPalette(mounted)
+  // The panel opens on the PR's thread alone; these two unfolded, every row is drawn.
+  mounted.agentThreads.toggleFold("a1")
+  mounted.agentThreads.toggleFold("a2")
+  mounted.agentThreads.highlight(0)
   const line = mounted.ctx.getVimState().line
   const press = (key: string) => mounted.setup.mockInput.pressKey(key)
   press("j")
@@ -170,7 +178,8 @@ test("j scrolls a highlighted answer taller than the panel down to its last line
 
   drawn = await press("j")
   expect(mounted.agentThreads.highlightedIndex()).toBe(2)
-  expect(drawn).toContain("first agent ask")
+  // Folded: the panel opened on the tall thread, the latest.
+  expect(drawn).toMatch(/:2 +fixed it +2 msgs/)
 
   // Back up into it from below, it shows its tail, and k walks it up to its first line.
   drawn = await press("k")
@@ -193,12 +202,12 @@ test("Ctrl-t opens the human panel in the agent panel's place, and toggling the 
   const human = await mounted.frame()
   expect(mounted.ctx.getState().inlineCommentOverlay.open).toBe(true)
   expect(human).toContain("a human question")
-  expect(human).not.toContain("first agent ask")
+  expect(human).not.toContain("about the whole PR")
 
   const agent = await toggleFromPalette(mounted)
   expect(mounted.ctx.getState().inlineCommentOverlay.open).toBe(false)
   expect(mounted.agentThreads.open()).toBe(true)
-  expect(agent).toContain("first agent ask")
+  expect(agent).toContain("about the whole PR")
   expect(agent).not.toContain("a human question")
   // The agent threads never joined the review's comments: the human panel and sync see only the human one.
   expect(mounted.ctx.getState().comments.map((c) => c.id)).toEqual(["h1"])
@@ -206,7 +215,7 @@ test("Ctrl-t opens the human panel in the agent panel's place, and toggling the 
 
 test("outside a PR the toggle opens nothing", async () => {
   const { mounted, keys } = await agentApp()
-  mounted.show({ appMode: "local" })
+  mounted.show({ appMode: "local", source: "test" })
   expect(keys.keymap.runCommand("agentThreads.toggle").ok).toBe(true)
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
@@ -220,14 +229,50 @@ test("Ctrl-r opens the panel on the thread at the diff's cursor, and Ctrl-r insi
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(true)
   expect(mounted.ctx.getState().focusedPanel).toBe("agent-threads")
-  // The PR's thread and the one on line 2 come first, two rows each.
-  expect(mounted.agentThreads.highlightedIndex()).toBe(4)
+  // The PR's thread and the one on line 2 come first, folded to a row each: only the thread asked for opens.
+  expect(mounted.agentThreads.highlightedIndex()).toBe(2)
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a3"]))
   expect(mounted.agentThreads.composing()).toBeNull()
 
   mounted.setup.mockInput.pressKey("r", { ctrl: true })
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+})
+
+test("a thread unfolded by hand stays open through redraws and a reload, and a folded one stays folded as a message arrives", async () => {
+  const { mounted } = await agentApp()
+  await toggleFromPalette(mounted)
+  const press = (key: string) => mounted.setup.mockInput.pressKey(key)
+  // On a1's folded row, the next thread's.
+  press("J")
+  press("z")
+  press("a")
+  let drawn = await mounted.frame()
+  expect(drawn).toContain("first agent ask")
+
+  // What the watcher does as opencode answers a2: every thread read afresh.
+  const answered = agentThread("a2", {
+    anchor: at(4),
+    state: "done",
+    messages: [
+      { author: "you", at: "2026-12-14T11:01:00Z", body: "second agent ask" },
+      { author: "opencode", at: "2026-12-14T11:03:00Z", body: "four is fine" },
+    ],
+  })
+  mounted.agentThreads.set(THREADS.map((t) => (t.id === "a2" ? answered : { ...t, messages: [...t.messages] })))
+  mounted.render()
+  drawn = await mounted.frame()
+  expect(drawn).toContain("first agent ask")
+  expect(drawn).toContain("about the whole PR")
+  expect(drawn).toMatch(/:4 +four is fine +2 msgs +✓ done/)
+
+  // Closed and opened again, the panel opens afresh on one thread: a1, at whose line J left the diff's cursor.
+  press("q")
+  drawn = await toggleFromPalette(mounted)
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a2", "a3"]))
+  expect(drawn).toContain("first agent ask")
+  expect(drawn).not.toContain("opencode  ✗ failed")
 })
 
 test("Ctrl-e widens the agent panel as it widens the human one, and narrows it again", async () => {

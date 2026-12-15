@@ -56,8 +56,9 @@ thread, and start one on a line itself.
   than to pick one.
 - **Forks.** A session is only started for a PR whose branch is on
   origin.
-- **Local reviews.** Agent threads are for PRs; a local diff has the
-  comment queue of spec 049.
+- **Local reviews riff cannot key.** Local changes off GitHub, outside a
+  repo, or on no bookmark and no change riff can name keep the chat
+  column and the comment queue of spec 049.
 
 ## Capabilities
 
@@ -90,8 +91,9 @@ thread, and start one on a line itself.
   (`chat.json` in the
   PR's store) becomes this thread on the first load, its session resumed
   by riff's agent, and the file is renamed `chat.migrated.json` so it is
-  taken once. A local review has no agent threads and keeps the chat
-  column.
+  taken once. Local changes keyed by their bookmark (see Storage) have
+  agent threads as a PR has, the thread on the review in the chat's
+  place, and their chat history becomes that thread the same way.
 - **The human panel's keys.** The agent panel answers the human panel's
   keys the same way: `j`/`k` (and Ctrl-j/k, the arrows) walk the rows and
   bring the diff's cursor to the highlighted thread's line, `J`/`K`,
@@ -111,8 +113,13 @@ thread, and start one on a line itself.
   panel follows the diff's cursor as it moves: the direction is panel to
   diff. A folded thread's one row shows its anchor (`:3`, `:2-4` or
   `PR`), the first line of its latest message, the number of messages and
-  its state. Resolved threads start folded and open ones unfolded, and
-  `za` flips that per thread, kept across reloads.
+  its state. Unlike the human panel, the agent panel opens on one thread:
+  the one at the diff cursor (Ctrl-r), else the open thread with the
+  latest message, unfolded and highlighted; every other thread starts
+  folded. A thread started with `A` or `n` opens alone the same way. A
+  folded thread that gets a message stays folded, its row's state saying
+  the agent is working or has answered. `za` flips a thread's fold, kept
+  across redraws and reloads until the panel opens again.
 - **`/opencode` in the composer.** A message whose first or last word is
   `/opencode` or `/oc` goes to the PR's opencode session; anywhere else
   in a message it is text. A `/` typed as the message's first character
@@ -138,6 +145,13 @@ thread, and start one on a line itself.
   in memory only; a step that fails fails the thread with its reason. On
   `n`, riff's agent answers the message as typed. With no clone found a
   toast says so, and riff's agent answers. A fork's PR fails the start.
+- **opencode in local mode.** For keyed local changes the session is the
+  latest one opencode has in the checkout's directory (the repo root, or
+  the workspace a `name@` source names), asked of the live server with
+  `GET /api/session?directory=…`, on load and refresh. Without one,
+  `/opencode` asks "Start an opencode session in <dir>?" and on `y`
+  starts it in that checkout itself: no fetch and no workspace. It is
+  linked, handed the thread and opened in a tmux window as a PR's is.
 - **riff's agent answers by default.** A message without `/opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
   is a reply in the thread, drawn as it streams in and replaced by the
@@ -148,7 +162,8 @@ thread, and start one on a line itself.
   reader's own fold of the thread is dropped, so it takes its new default.
 - **Inviting opencode.** `/opencode` starting a message sends that thread to
   the PR's opencode session as a terse prompt: one header line,
-  `riff thread <id> · owner/repo#N · <anchor>` (`path:line`,
+  `riff thread <id> · owner/repo#N · <anchor>` (`owner/repo@bookmark`
+  for local changes; `path:line`,
   `path:start-end`, or `whole PR`), then `you: …` and `riff: …` lines,
   the leading `/opencode` or `/oc` taken out.
   The first invite carries the whole thread; a later one only what came
@@ -258,19 +273,46 @@ until the lead goes idle, then failed.
 
 ### Storage
 
-Per PR, outside any checkout: `~/.riff/gh-owner-repo-N/`. The `.riff/`
+Per line of work, outside any checkout: `~/.riff/<owner>-<repo>/<bookmark>/`
+(`src/storage/review-key.ts`). A PR is keyed by its head branch, local
+changes by the bookmark on `@` or its nearest ancestor in `trunk()..@`
+(a bookmark on origin counts, so a workspace made at a PR's head keys
+right), or the git branch. So `riff <pr-url>` and `riff` in a workspace
+on that bookmark read and write the same agent threads, comments and
+chat, whichever opened first. Without a bookmark the work is keyed
+`change-<id>` by the change id of `roots(trunk()..@)` and moved under
+the bookmark once one appears, also while riff runs (`gr`). The `.riff/`
 of the checkout riff runs in (`src/storage/resolve.ts`) is the wrong
-place for this, because a riff started from another directory finds
-another store:
+place for this, because a PR opened from the main clone and its local
+changes in a workspace find different ones.
+
+What riff stored before reviews were keyed moves into the key once
+(`src/storage/review-key-resolve.ts`): a PR's `~/.riff/gh-owner-repo-N/`
+and `<.riff>/comments/gh-owner-repo-N/` when the PR is opened, and when
+local mode opens first, the PR found in `~/.riff/<owner>-<repo>/prs.json`
+or asked of `gh pr list --head <bookmark>` once per bookmark. A fork's
+PR is not keyed and keeps `~/.riff/gh-owner-repo-N/`. The workspace's
+pooled `local` store (spec 049) moves into the key as well. Viewed
+state, the visit and the info panel's sections stay per PR (or per
+workspace) in the checkout's `.riff/`: they are about GitHub's view of
+the PR, not the line of work. A bookmark holding `/` is URI-encoded into
+one directory. `riff threads`
+takes `--pr owner/repo@bookmark` for local changes, and without `--pr`
+the checkout's bookmark first, then its PR.
 
 ```
-~/.riff/gh-owner-repo-N/
-├── agent-threads/
-│   └── <thread-id>/
-│       ├── thread.md                  # anchor, state, sessions; frontmatter
-│       ├── reactions.md               # the reviewer's reactions by message file
-│       └── <time>-<author>-<id>.md    # one file per message
-└── opencode.json                      # the last session cardo named, for offline display
+~/.riff/<owner>-<repo>/
+├── prs.json                           # which bookmark each PR is on, which bookmarks gh was asked about
+└── <bookmark>/
+    ├── comments/                      # spec 004's comment files
+    ├── chat.json                      # spec 102's chat, until it becomes the review's thread
+    ├── marks.json, panels.json
+    ├── agent-threads/
+    │   └── <thread-id>/
+    │       ├── thread.md              # anchor, state, sessions; frontmatter
+    │       ├── reactions.md           # the reviewer's reactions by message file
+    │       └── <time>-<author>-<id>.md  # one file per message
+    └── opencode.json                  # the last session linked, for offline display
 ```
 
 One file per message means riff and `riff threads` from opencode never

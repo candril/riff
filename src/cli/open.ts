@@ -17,6 +17,9 @@
 import { parsePrLink } from "../features/deep-link/parse"
 import { sendLink, socketPath, type SendOutcome } from "../features/deep-link/socket"
 import { diffAnchor } from "../features/permalink/url"
+import { githubRepo, jjOriginUrl, nearestBookmark, runCommand, type ExecResult } from "../providers/review-head"
+
+export { githubRepo, runCommand, type ExecResult }
 
 export const OPEN_USAGE = "usage: riff open [<github-pr-url> [file[:line]]]"
 
@@ -33,11 +36,6 @@ export interface OpenDeps {
   exec: (argv: string[], cwd: string) => Promise<ExecResult>
   out: (line: string) => void
   error: (line: string) => void
-}
-
-export interface ExecResult {
-  code: number
-  stdout: string
 }
 
 const liveDeps: OpenDeps = {
@@ -128,8 +126,6 @@ async function openPr(url: string, fileLine: string | undefined, deps: OpenDeps)
 
 type Exec = OpenDeps["exec"]
 
-const BOOKMARK_LINE = 'commit_id ++ "\\t" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "\\t" ++ remote_bookmarks.map(|b| b.name() ++ "@" ++ b.remote()).join(",") ++ "\\n"'
-
 /**
  * The open PR `riff open` shows for `cwd`, or null when the local changes are
  * the review: not a repo, no bookmark or branch, anything not on origin, or no
@@ -142,34 +138,20 @@ export async function pushedPrUrl(cwd: string, exec: Exec): Promise<string | nul
 }
 
 async function jjPushedPr(cwd: string, exec: Exec): Promise<string | null> {
-  const nearest = await exec(
-    ["jj", "log", "--color=never", "--no-graph", "-r", "heads((trunk()..@) & bookmarks())", "-T", BOOKMARK_LINE],
-    cwd
-  )
-  const lines = nearest.stdout.split("\n").filter(Boolean)
-  // Two bookmarked heads mean @ merges two lines of work; no single PR is all of it.
-  if (nearest.code !== 0 || lines.length !== 1) return null
-  const [commit, locals = "", remotes = ""] = lines[0]!.split("\t")
-  const onOrigin = new Set(remotes.split(",").filter(Boolean))
-  const bookmark = locals
-    .split(",")
-    .filter(Boolean)
-    .find((name) => onOrigin.has(`${name}@origin`))
-  if (!commit || !bookmark) return null
+  const nearest = await nearestBookmark(cwd, exec)
+  if (!nearest) return null
+  const onOrigin = new Set(nearest.remotes)
+  const bookmark = nearest.locals.find((name) => onOrigin.has(`${name}@origin`))
+  if (!bookmark) return null
 
   // Empty changes above the bookmark (a fresh `jj new`) add nothing the PR lacks.
   const above = await exec(
-    ["jj", "log", "--color=never", "--no-graph", "-r", `${commit}..@ ~ empty()`, "-T", 'commit_id ++ "\\n"'],
+    ["jj", "log", "--color=never", "--no-graph", "-r", `${nearest.commit}..@ ~ empty()`, "-T", 'commit_id ++ "\\n"'],
     cwd
   )
   if (above.code !== 0 || above.stdout.trim() !== "") return null
 
-  const remotesList = await exec(["jj", "git", "remote", "list"], cwd)
-  const originUrl = remotesList.stdout
-    .split("\n")
-    .map((line) => line.trim().split(/\s+/))
-    .find(([name]) => name === "origin")?.[1]
-  return openPrFor(bookmark, originUrl, cwd, exec)
+  return openPrFor(bookmark, await jjOriginUrl(cwd, exec), cwd, exec)
 }
 
 async function gitPushedPr(cwd: string, exec: Exec): Promise<string | null> {
@@ -209,22 +191,6 @@ async function openPrFor(head: string, remoteUrl: string | undefined, cwd: strin
     return prs[0]?.url ?? null
   } catch {
     return null
-  }
-}
-
-/** `git@github.com:o/r.git`, `https://github.com/o/r` → `o/r`; null for any other host. */
-export function githubRepo(remoteUrl: string): string | null {
-  const match = remoteUrl.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/)
-  return match ? `${match[1]}/${match[2]}` : null
-}
-
-export async function runCommand(argv: string[], cwd: string): Promise<ExecResult> {
-  try {
-    const proc = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" })
-    const [code, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()])
-    return { code, stdout }
-  } catch {
-    return { code: 127, stdout: "" }
   }
 }
 

@@ -3,6 +3,7 @@ import { mkdir, readdir, rename, unlink } from "fs/promises"
 import { existsSync } from "fs"
 import type { Comment } from "../types"
 import { LOCAL_DIR, getStorageDir, sourceToDir } from "./resolve"
+import { reviewKeyDir, reviewKeyOf } from "./review-key"
 import { parseComment, parseFrontmatter, toMarkdown } from "./comments-md"
 
 const COMMENTS_DIR = "comments"
@@ -49,11 +50,17 @@ async function mergeLegacyLocalComments(baseDir: string): Promise<void> {
   }
 }
 
-async function ensureStorageDir(source: string): Promise<string> {
+/**
+ * The folder a review's comment files live in: `comments/` in its keyed
+ * store, shared by the PR and the local changes on its bookmark; otherwise
+ * `<storage>/comments/<source>` as resolved for the checkout.
+ */
+export async function commentsDir(source: string): Promise<string> {
+  const key = reviewKeyOf(source)
+  if (key) return join(reviewKeyDir(key), COMMENTS_DIR)
   const baseDir = await getStorageDir(source)
-  const fullPath = join(baseDir, COMMENTS_DIR, sourceToDir(source))
-  await mkdir(fullPath, { recursive: true })
-  return baseDir
+  if (sourceToDir(source) === LOCAL_DIR) await mergeLegacyLocalComments(baseDir)
+  return join(baseDir, COMMENTS_DIR, sourceToDir(source))
 }
 
 /** A GitHub id like "gh-12345678" names its file whole; a UUID by its first eight characters. */
@@ -65,9 +72,7 @@ function shortId(id: string): string {
 }
 
 export async function loadComments(source: string): Promise<Comment[]> {
-  const baseDir = await getStorageDir(source)
-  if (sourceToDir(source) === LOCAL_DIR) await mergeLegacyLocalComments(baseDir)
-  const commentsPath = join(baseDir, COMMENTS_DIR, sourceToDir(source))
+  const commentsPath = await commentsDir(source)
 
   try {
     const files = await readdir(commentsPath)
@@ -97,18 +102,13 @@ export async function loadComments(source: string): Promise<Comment[]> {
 }
 
 export async function saveComment(comment: Comment, source: string): Promise<void> {
-  const baseDir = await ensureStorageDir(source)
-
-  const filename = `${shortId(comment.id)}.md`
-  const filepath = join(baseDir, COMMENTS_DIR, sourceToDir(source), filename)
-
-  await Bun.write(filepath, toMarkdown(comment))
+  const dir = await commentsDir(source)
+  await mkdir(dir, { recursive: true })
+  await Bun.write(join(dir, `${shortId(comment.id)}.md`), toMarkdown(comment))
 }
 
 export async function deleteCommentFile(commentId: string, source: string): Promise<void> {
-  const baseDir = await getStorageDir(source)
-  const filename = `${shortId(commentId)}.md`
-  const filepath = join(baseDir, COMMENTS_DIR, sourceToDir(source), filename)
+  const filepath = join(await commentsDir(source), `${shortId(commentId)}.md`)
 
   try {
     await unlink(filepath)
@@ -122,8 +122,7 @@ export async function deleteCommentFile(commentId: string, source: string): Prom
  * delete a comment once it has acted on it (spec 049).
  */
 export async function commentFilePath(commentId: string, source: string): Promise<string> {
-  const baseDir = await getStorageDir(source)
-  return resolve(join(baseDir, COMMENTS_DIR, sourceToDir(source), `${shortId(commentId)}.md`))
+  return resolve(join(await commentsDir(source), `${shortId(commentId)}.md`))
 }
 
 /**

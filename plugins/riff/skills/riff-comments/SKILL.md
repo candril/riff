@@ -1,11 +1,13 @@
 ---
 name: riff-comments
-description: Work through the local code-review comments riff keeps in .riff/ — list them with the riff CLI, act on each one in the code, then resolve or remove it. Use when the user mentions riff comments, review comments, review notes, or asks to address, fix, apply or work through a local review.
+description: Work through the local code-review comments riff keeps (in .riff/, or ~/.riff/<owner>-<repo>/<bookmark>/) — list them with the riff CLI, act on each one in the code, then resolve or remove it. Use when the user mentions riff comments, review comments, review notes, or asks to address, fix, apply or work through a local review.
 ---
 
 # Working through riff's local comments
 
-riff stores review comments as markdown files under `.riff/comments/`. A
+riff stores review comments as markdown files: in a GitHub repo under
+`~/.riff/<owner>-<repo>/<bookmark>/comments/`, shared by the local changes
+on a bookmark and its PR, otherwise under `.riff/comments/`. A
 comment is local until published; the user wants the local ones acted on,
 then retired.
 
@@ -44,8 +46,8 @@ A `code` of `null` means the anchor can't be shown from the working copy
 If the user reviewed something other than the working copy, pass the same
 target: `riff comments --json HEAD~3`, `riff comments --json 123`.
 
-`.riff/` is a whole repository's worth of comments. When the user points at
-one corner of it, narrow rather than filtering by hand:
+The comments are a whole line of work, or a whole repository off GitHub.
+When the user points at one corner of them, narrow rather than filtering by hand:
 
 ```sh
 riff comments --json --path src/api

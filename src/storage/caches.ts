@@ -6,6 +6,7 @@ import type { VisitWatermark } from "../utils/visit"
 import type { Mark } from "../features/marks/types"
 import { isMarkLetter } from "../features/marks/store"
 import { localStorageDir, sourceToDir } from "./resolve"
+import { reviewKeyDir, reviewKeyOf } from "./review-key"
 
 const VIEWED_FILE = "viewed.json"
 const VISIT_FILE = "visit.json"
@@ -115,8 +116,23 @@ export function saveVisitSync(source: string, visit: VisitWatermark): void {
   }
 }
 
+/**
+ * The checkout's folder for the review: viewed state and the visit stay
+ * here, per PR (GitHub's viewed state and the PR's timeline are the PR's,
+ * not the bookmark's) or per workspace.
+ */
+function checkoutDir(source: string): string {
+  return join(localStorageDir(), sourceToDir(source))
+}
+
+/** Where the reader's marks and panel filters live: the keyed store when there is one, shared by the PR and its bookmark. */
+function sharedDir(source: string): string {
+  const key = reviewKeyOf(source)
+  return key ? reviewKeyDir(key) : checkoutDir(source)
+}
+
 function getMarksFilePath(source: string): string {
-  return join(localStorageDir(), sourceToDir(source), MARKS_FILE)
+  return join(sharedDir(source), MARKS_FILE)
 }
 
 /**
@@ -164,7 +180,7 @@ function toMark(entry: unknown): Mark | null {
 }
 
 export async function saveMarks(source: string, marks: readonly Mark[]): Promise<void> {
-  await mkdir(join(localStorageDir(), sourceToDir(source)), { recursive: true })
+  await mkdir(sharedDir(source), { recursive: true })
   await Bun.write(getMarksFilePath(source), JSON.stringify(marks, null, 2))
 }
 
@@ -177,7 +193,7 @@ export interface PanelFilters {
 }
 
 function getPanelsFilePath(source: string): string {
-  return join(localStorageDir(), sourceToDir(source), PANELS_FILE)
+  return join(sharedDir(source), PANELS_FILE)
 }
 
 /** Never throws: a missing or mangled file shows everything, which is never wrong, only wider. */
@@ -198,7 +214,7 @@ export async function loadPanelFilters(source: string): Promise<PanelFilters> {
 }
 
 export async function savePanelFilters(source: string, filters: PanelFilters): Promise<void> {
-  await mkdir(join(localStorageDir(), sourceToDir(source)), { recursive: true })
+  await mkdir(sharedDir(source), { recursive: true })
   await Bun.write(getPanelsFilePath(source), JSON.stringify(filters, null, 2))
 }
 

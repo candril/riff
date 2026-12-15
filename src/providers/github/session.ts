@@ -1,5 +1,6 @@
 import { $ } from "bun"
 import { saveComment, loadComments, deleteCommentFile } from "../../storage/comments"
+import { keyPrReview, liveKeyContext } from "../../storage/review-key-resolve"
 import { saveSession } from "../../storage/session"
 import { getCurrentRepo, safeGhCommand } from "./exec"
 import { getPrDiff } from "./diff"
@@ -397,6 +398,13 @@ export async function loadPrSession(
 
   // Build source identifier for this PR
   const prSource = `gh:${resolvedOwner}/${resolvedRepo}#${prNumber}`
+  // Filed under its head branch before a comment file is read or written, so
+  // the PR and the local changes on that bookmark share one store.
+  await keyPrReview(
+    prSource,
+    { owner: resolvedOwner!, repo: resolvedRepo!, number: prNumber, headRef: prInfo.headRef, headRepoOwner: prInfo.headRepoOwner },
+    liveKeyContext()
+  )
   
   // Load existing local comments first
   const existingComments = await loadComments(prSource)

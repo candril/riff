@@ -8,7 +8,7 @@ import { keysOn } from "../testing/chat-keys"
 import { send } from "../testing/composer-keys"
 import { agentThread } from "../testing/agent-threads"
 import { loadAgentThreads, type StoredAgentThread } from "../storage/agent-threads"
-import { prStoreDir } from "../storage/pr-store"
+import { reviewStoreDir } from "../storage/pr-store"
 import { loadPrAgentThreads } from "../features/agent-threads/pr-thread"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
 import type { AgentThread } from "../features/agent-threads/types"
@@ -142,7 +142,7 @@ test("a resolved thread on the PR is not reopened: n starts a fresh one", async 
 })
 
 test("the PR's chat history shows as its thread on the PR, once, and riff's agent resumes the chat's session", async () => {
-  const dir = prStoreDir(SOURCE)
+  const dir = reviewStoreDir(SOURCE)
   await mkdir(dir, { recursive: true })
   await writeFile(
     join(dir, "chat.json"),
@@ -298,7 +298,7 @@ test("riff's answer is drawn under its thread as it streams, and the stored mess
   agentDispatch.close()
 })
 
-test("in a local review Ctrl-r still opens the chat column: there are no agent threads there", async () => {
+test("in a local review riff could not key Ctrl-r still opens the chat column: there are no agent threads there", async () => {
   const { mounted, ctrlR } = await review("local")
   ctrlR()
   await mounted.frame()

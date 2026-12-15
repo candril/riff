@@ -12,6 +12,7 @@ import type { ThreadStore } from "./riff-answer"
 import { withoutCommand } from "./route"
 import type { AgentMessage, AgentThreadAnchor } from "./types"
 import { REACTION_META, type ReactionContent } from "../../types"
+import { describeKey, reviewKeyOf } from "../../storage/review-key"
 
 const fileStore: ThreadStore = { appendMessage, patchThread }
 
@@ -33,7 +34,14 @@ export function unseenByOpencode(messages: readonly AgentMessage[]): readonly Ag
   return messages.slice(messages.findLastIndex((m) => m.author === "opencode") + 1)
 }
 
-const header = (thread: StoredAgentThread, source: string) => `riff thread ${thread.id} · ${source.replace(/^gh:/, "")} · ${invitePlace(thread.anchor)}`
+/** `owner/repo#7` for a PR, `owner/repo@bookmark` for local changes riff keyed by their bookmark. */
+export function reviewLabel(source: string): string {
+  if (source.startsWith("gh:")) return source.slice("gh:".length)
+  const key = reviewKeyOf(source)
+  return key ? describeKey(key) : source
+}
+
+const header = (thread: StoredAgentThread, source: string) => `riff thread ${thread.id} · ${reviewLabel(source)} · ${invitePlace(thread.anchor)}`
 
 /**
  * What the lead session is sent for `thread`, whose last message is the

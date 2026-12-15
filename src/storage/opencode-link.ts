@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "fs/promises"
 import { join } from "path"
 import type { CardoSession } from "../providers/opencode/cardo"
-import { prStoreDir } from "./pr-store"
+import { reviewStoreDir } from "./pr-store"
 
 /**
  * The session cardo last named for a PR, kept for showing offline which
@@ -13,7 +13,7 @@ export interface OpencodeLink extends CardoSession {
   seenAt: string
 }
 
-const linkPath = (source: string) => join(prStoreDir(source), "opencode.json")
+const linkPath = (source: string) => join(reviewStoreDir(source), "opencode.json")
 
 export async function saveOpencodeLink(source: string, session: CardoSession, now = new Date()): Promise<OpencodeLink> {
   const link: OpencodeLink = {
@@ -22,7 +22,7 @@ export async function saveOpencodeLink(source: string, session: CardoSession, no
     service: session.service,
     seenAt: now.toISOString(),
   }
-  await mkdir(prStoreDir(source), { recursive: true })
+  await mkdir(reviewStoreDir(source), { recursive: true })
   await writeFile(linkPath(source), JSON.stringify(link, null, 2))
   return link
 }

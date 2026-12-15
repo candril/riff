@@ -40,6 +40,7 @@ import { gutterWidths } from "../../components/thread-rows-estimate"
 import type { Comment } from "../../types"
 import { noDispatch, setAgentThreadResolved, sendAgentMessage, type AgentThreadDispatch } from "./compose"
 import type { AgentThreadsState } from "./state"
+import { hasAgentThreads } from "./pr-thread"
 import { saveAgentOpenOnly, type SaveAgentOpenOnly } from "./panel-filters"
 
 export interface AgentThreadsKeyDeps {
@@ -93,21 +94,24 @@ function passesThrough(key: KeyEvent, filtering: boolean): boolean {
 
 /**
  * The agent panel in the thread column, focused, on the thread at the diff
- * cursor drawn open, as Ctrl-t opens the human panel. Agent threads are a
- * PR's alone.
+ * cursor drawn open, as Ctrl-t opens the human panel; opening, it folds
+ * every other thread (`openFocused`). Agent threads are a PR's, or the local changes' once keyed by their bookmark.
  */
 export function openAgentThreads(deps: AgentThreadsKeyDeps): void {
   const { agentThreads } = deps
-  if (deps.getState().appMode !== "pr") return
+  if (!hasAgentThreads(deps.getState())) return
   // One thread panel at a time: they share a column.
   deps.setState((s) => {
     const closed = s.inlineCommentOverlay.open ? closeInlineCommentOverlay(s) : s
     return { ...closed, focusedPanel: "agent-threads" }
   })
+  const opening = !agentThreads.open()
   agentThreads.show()
   const line = deps.cursorLine?.()
   const thread = line ? agentThreadOnLine(agentThreads.threads(), line) : null
-  if (thread) agentThreads.openOn(thread.id)
+  // Already open, from the diff: the reader's folds stay as they left them.
+  if (opening) agentThreads.openFocused(thread?.id ?? null)
+  else if (thread) agentThreads.openOn(thread.id)
   deps.render()
 }
 

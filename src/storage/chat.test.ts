@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readdir, writeFile, rm } from "fs/promises"
 import { existsSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
-import { prStoreDir } from "./pr-store"
+import { reviewStoreDir } from "./pr-store"
 import { clearChat, loadChat, saveChat, saveChatSync, type SavedChat } from "./chat"
 
 const roots: string[] = []
@@ -211,7 +211,7 @@ describe("which file holds a review's conversation", () => {
       await mkdir(join(elsewhere, ".git"), { recursive: true })
       process.chdir(elsewhere)
       expect(await loadChat("gh:owner/repo#2")).toEqual(saved)
-      expect(prStoreDir("gh:owner/repo#2")).toBe(join(root, "home", ".riff", "gh-owner-repo-2"))
+      expect(reviewStoreDir("gh:owner/repo#2")).toBe(join(root, "home", ".riff", "gh-owner-repo-2"))
     })
   })
 

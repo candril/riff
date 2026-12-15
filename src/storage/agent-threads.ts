@@ -17,7 +17,7 @@ import {
   type ThreadPatch,
   type ThreadReactions,
 } from "./agent-threads-md"
-import { prStoreDir } from "./pr-store"
+import { reviewStoreDir } from "./pr-store"
 import type { ReactionContent } from "../types"
 
 export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
@@ -39,7 +39,7 @@ export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
 const THREAD_FILE = "thread.md"
 const REACTIONS_FILE = "reactions.md"
 
-export const agentThreadsDir = (source: string, home?: string) => join(prStoreDir(source, home), "agent-threads")
+export const agentThreadsDir = (source: string, home?: string) => join(reviewStoreDir(source, home), "agent-threads")
 const threadDir = (source: string, id: string, home?: string) => join(agentThreadsDir(source, home), id)
 
 const suffix = () => randomBytes(4).toString("hex")

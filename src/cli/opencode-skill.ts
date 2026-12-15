@@ -37,13 +37,15 @@ riff: It reads better than concatenation.
 you: switch the farewell too
 \`\`\`
 
-- The header line is the thread id, the PR, and where the thread sits:
+- The header line is the thread id, the review (\`owner/repo#N\` for a
+  PR, \`owner/repo@bookmark\` for local changes), and where the thread sits:
   \`path:line\`, \`path:start-end\`, or \`whole PR\`. \`(old)\` after it means
   the base's line numbers, a removed line. Read the file at the PR's head
   for the code around it.
 - A session riff started for the PR gets the PR's url on the line under
   the header of its first prompt. It runs in a jj workspace at the PR's
-  head, made for it beside the reader's clone.
+  head, made for it beside the reader's clone. One riff started for local
+  changes runs in that checkout itself.
 - Then who said what: \`you:\` is the reviewer, \`riff:\` is riff's own
   agent, which reads the diff and answers questions. The first prompt for
   a thread carries all of it; a later one only what was said since your
@@ -117,7 +119,8 @@ riff threads new <file:line> "<text>"   # start a thread on a line
 \`\`\`
 
 Everything written here shows in riff as from opencode. Each takes
-\`--pr <url|owner/repo#N>\`; without it, the PR of the checkout's branch. An
+\`--pr <url|owner/repo#N|owner/repo@bookmark>\`, the last as the header names
+local changes; without it, the checkout's bookmark, else its branch's PR. An
 \`<id>\` may be shortened to any prefix only one thread starts with. Use
 \`new\` to raise something on a line the reviewer should see; a subagent's
 final message already lands in its thread, so it needs no \`reply\`.

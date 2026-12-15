@@ -5,6 +5,7 @@
  * reader's position across it (spec 063).
  */
 
+import { reviewKeyOf } from "../../storage/review-key"
 import type { AppState } from "../../state"
 import type { VimCursorState } from "../../vim-diff/types"
 import type { DiffLineMapping } from "../../vim-diff/line-mapping"
@@ -70,6 +71,8 @@ import { reloadRenderedFiles } from "../rendered-markdown/reload"
 
 export interface RefreshContext {
   sources: RefreshSources
+  /** The local review was filed under a new key (its bookmark appeared): what follows its store follows the new one. */
+  onRekeyed?: () => void
   // State access
   getState: () => AppState
   setState: (updater: (s: AppState) => AppState) => void
@@ -231,6 +234,7 @@ export async function handleRefresh(ctx: RefreshContext): Promise<void> {
       )
     } else {
       // Local mode - reload diff, commits, and branch info
+      if (await ctx.sources.rekey?.(state.source).catch(() => false)) ctx.onRekeyed?.()
       const { branchPr } = state
       const [newDiff, newDescription, newBranchInfo, newCommits, newComments, branchReview] = await Promise.all([
         ctx.sources.getLocalDiff(ctx.target),
@@ -238,7 +242,8 @@ export async function handleRefresh(ctx: RefreshContext): Promise<void> {
         ctx.sources.getBranchInfo(ctx.target),
         ctx.sources.getLocalCommits(ctx.target),
         ctx.sources.loadComments(state.source),
-        branchPr ? ctx.sources.loadBranchPrReview(branchPr) : Promise.resolve([]),
+        // Keyed by its bookmark, the store already holds the PR's review.
+        branchPr && !reviewKeyOf(state.source) ? ctx.sources.loadBranchPrReview(branchPr) : Promise.resolve([]),
       ])
 
       const newFiles = sortFiles(parseDiff(newDiff))

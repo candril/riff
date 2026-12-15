@@ -7,6 +7,8 @@ import { getCurrentRepo } from "./providers/github/exec"
 import { resolveCurrentPr } from "./providers/current-pr"
 import { createDemoRepo } from "./providers/demo"
 import { findRepoRoot, resolveStorageWithConfirmation } from "./storage/resolve"
+import { keyLocalReview, keyPrSource, liveKeyContext, sourceDirectory } from "./storage/review-key-resolve"
+import { runCommand } from "./providers/review-head"
 import { runCommentsCli } from "./cli/comments"
 import { runGotoCli } from "./cli/goto"
 import { runOpenCli } from "./cli/open"
@@ -270,6 +272,11 @@ const HELP_TEXT = `
     - \x1b[36m<repo>/.riff/\x1b[0m           When inside a git/jj repository
     - \x1b[36m~/.riff/\x1b[0m                Global fallback for non-repo contexts
 
+    - \x1b[36m~/.riff/<owner>-<repo>/<bookmark>/\x1b[0m
+                              Comments, agent threads and chat of a GitHub
+                              review, shared by a PR and the local changes
+                              on its bookmark
+
     For remote PRs, riff uses configured repo mappings or auto-detects
     local clones via the storage.basePath config option.
 
@@ -358,6 +365,7 @@ async function resolveSourceForCli(target: string | undefined): Promise<string> 
     // own — its notes belong in the same store `riff` writes to (spec 084).
     const source = parsed.type === "files" ? "local" : parsed.target ?? "local"
     await confirmStorageLocation(source)
+    await keyLocalSource(source)
     return source
   }
   const prNumber = parsed.prNumber ?? (await resolveCurrentPr())
@@ -365,7 +373,14 @@ async function resolveSourceForCli(target: string | undefined): Promise<string> 
     parsed.owner && parsed.repo ? { owner: parsed.owner, repo: parsed.repo } : await getCurrentRepo()
   const source = `gh:${owner}/${repo}#${prNumber}`
   await confirmStorageLocation(source)
+  await keyPrSource(source, liveKeyContext())
   return source
+}
+
+/** Files a local review under the bookmark it is on, so it shares its store with the bookmark's PR. */
+async function keyLocalSource(source: string): Promise<void> {
+  const cwd = await sourceDirectory(source, process.cwd(), runCommand)
+  await keyLocalReview(source, liveKeyContext(cwd))
 }
 
 async function readLocalChanges(): Promise<"some" | "none" | "unreadable"> {
@@ -514,6 +529,7 @@ async function main() {
       })
     } else if (args.type === "files") {
       await confirmStorageLocation("local")
+      if (!args.demo) await keyLocalSource("local")
 
       await createApp({
         mode: "local",
@@ -525,6 +541,7 @@ async function main() {
       // Local diff mode - confirm storage for local source
       const source = args.target ?? "local"
       await confirmStorageLocation(source)
+      if (!args.demo) await keyLocalSource(source)
 
       await createApp({
         mode: "local",
