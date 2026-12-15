@@ -1,5 +1,5 @@
 import { Index, Show, createMemo } from "solid-js"
-import { ADDITION_BG, DELETION_BG, cursorLineBg } from "../diff-rows/line-colors"
+import { ADDITION_BG, DELETION_BG, GHOST_BG, cursorLineBg } from "../diff-rows/line-colors"
 import type { Side } from "../diff-rows/rows"
 import { buildSegments, type Segment } from "../diff-rows/segments"
 import { colors, theme } from "../theme"
@@ -14,8 +14,12 @@ import { charSelectionOn, inLineSelection } from "./overlays"
 
 const tintOf = (line: DiffLine | undefined) => {
   const type = tintType(line)
-  return type === "addition" ? ADDITION_BG : type === "deletion" ? DELETION_BG : undefined
+  return type === "addition" ? ADDITION_BG : type === "deletion" ? DELETION_BG : type === "ghost" ? GHOST_BG : undefined
 }
+
+/** A ghost row's text is dimmed: it is not in the file yet (spec 122). */
+export const baseFgOf = (line: DiffLine): string =>
+  line.type === "ghost" || isInnerChrome(line) ? theme.overlay1 : theme.text
 
 function lineNumber(line: DiffLine, side: Side): string {
   // A source line drawn as several rows is numbered once, as a wrapped line is.
@@ -100,7 +104,7 @@ export function Half(props: {
       words: env.words().get(props.index),
       wordSide: wordType(shown) === "deletion" ? "removed" : "added",
       wordStyle: shown.structural ? "fg" : "bg",
-      baseFg: isInnerChrome(shown) ? theme.overlay1 : theme.text,
+      baseFg: baseFgOf(shown),
       rowBg: background() ?? theme.base,
       search: { matches: env.searchHits().get(props.index) ?? [] },
       selection: charSelection(),

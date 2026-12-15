@@ -41,6 +41,7 @@ export function sideOf(lines: readonly DiffLine[], index: number): TextSide | un
       return "old"
     case "context":
     case "addition":
+    case "ghost":
       return "new"
     case "no-newline":
       // It describes the line above it, so it stays in that line's half.
@@ -86,7 +87,8 @@ export class LineSpans {
     const line = lines[index]
     const side = sideOf(lines, index)
     if (!line || !side) return undefined
-    if (line.type === "no-newline") return NO_SPANS
+    // A ghost row is drawn dimmed: it is not code yet (spec 122).
+    if (line.type === "no-newline" || line.type === "ghost") return NO_SPANS
     if (line.renderedCode) return this.codeSpans(line.renderedCode, line.renderedSpans ?? NO_SPANS)
     if (line.renderedSpans) return line.renderedSpans
     if (line.inner) return this.nestedSpans(lines, index)

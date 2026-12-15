@@ -76,6 +76,8 @@ function wireKeys(
     composer: render.threadPanel.composer,
     chat: { state: mounted.chat, column: mounted.chatColumnState, input: mounted.chatColumn.input, atPicker: mounted.chatColumn.atPicker },
     agentThreads: mounted.agentThreads,
+    edits: mounted.edits,
+    deleteEdit: mounted.deleteEdit,
     agentComposer: mounted.agentThreadPanel.composer,
     agentPanelScroll: mounted.agentThreadPanel.scrollBy,
     help: mounted.help,

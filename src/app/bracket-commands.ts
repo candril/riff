@@ -10,6 +10,7 @@ import type { BlamePeekState } from "../features/blame/peek-state"
 import * as fileNavigation from "../features/file-navigation"
 import * as threadMotion from "../features/thread-motion"
 import * as marks from "../features/marks"
+import { stepToEdit, type EditKeysContext } from "../features/edits/keys"
 
 export interface BracketDeps {
   getState: () => AppState
@@ -24,6 +25,8 @@ export interface BracketDeps {
   linePeek: Pick<LinePeekState, "open">
   /** Whether the blame peek is up, under which no bracket motion acts. */
   blamePeek: Pick<BlamePeekState, "open">
+  /** The edits `]e` / `[e` walk (spec 122), read when the key comes; null where nothing loads edits. */
+  editKeys?: () => EditKeysContext | null
 }
 
 // Both spellings of a shifted letter are accepted because terminals differ
@@ -46,6 +49,8 @@ export const BRACKET_SEQUENCES = {
   "[m": "prevMark",
   "]c": "nextHunk",
   "[c": "prevHunk",
+  "]e": "nextEdit",
+  "[e": "prevEdit",
 } as const
 
 export type BracketCommand = (typeof BRACKET_SEQUENCES)[keyof typeof BRACKET_SEQUENCES]
@@ -92,6 +97,10 @@ export function bracketCommands(deps: BracketDeps): Record<BracketCommand, () =>
     marks.stepToMark(dir, deps.marksContext)
     return true
   }
+  const edit = (dir: 1 | -1) => () => {
+    const context = deps.editKeys?.() ?? null
+    return context !== null && stepToEdit(dir, context)
+  }
   const hunk = (dir: "next" | "prev") => () => {
     deps.vimHandler.moveToHunk(dir)
     deps.render()
@@ -127,5 +136,7 @@ export function bracketCommands(deps: BracketDeps): Record<BracketCommand, () =>
     prevMark: mark(-1),
     nextHunk: hunk("next"),
     prevHunk: hunk("prev"),
+    nextEdit: edit(1),
+    prevEdit: edit(-1),
   }
 }

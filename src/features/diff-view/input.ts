@@ -50,6 +50,8 @@ export interface DiffViewInputContext {
   handleOpenInlineOverlay: (mode: "view" | "compose") => boolean
   /** `A`: a new agent thread on the cursor's line or the selection (spec 121); false where none can start. */
   handleStartAgentThread?: () => boolean
+  /** `X`: drop the edit at the cursor after a confirm (spec 122); false on a row no edit touches. */
+  handleDropEdit?: () => boolean
   /** Open the panel in view mode with no specific anchor — used when the
    *  cursor is off a commentable line so the user still sees the file's
    *  existing threads. */
@@ -115,6 +117,13 @@ export function handleInput(
     if (!ctx.handleOpenInlineOverlay("view")) {
       ctx.handleExpandDivider()
     }
+    return true
+  }
+
+  // `X` drops the edit at the cursor (spec 122); `x` below is viewed.
+  if ((key.name === "X" || (key.name === "x" && key.shift)) && !key.ctrl) {
+    if (!ctx.handleDropEdit?.()) return false
+    key.preventDefault()
     return true
   }
 

@@ -3,6 +3,7 @@ import type { CommentSign } from "../diff-rows/signs"
 import type { Side } from "../diff-rows/rows"
 import type { ThreadAnchor } from "../diff-rows/thread-lines"
 import type { Mark } from "../features/marks/types"
+import type { Edit } from "../features/edits/types"
 import type { VisualRows } from "../diff-rows/visual-rows"
 import type { Comment, FileReviewStatus } from "../types"
 import type { DiffFile } from "../utils/diff-parser"
@@ -23,6 +24,8 @@ export interface UnifiedDiffViewProps {
   highlightVersion: number
   comments: readonly Comment[]
   marks: readonly Mark[]
+  /** The edits the diff draws (spec 122): their signs and, pending, their ghost rows; none when left out. */
+  edits?: readonly Edit[]
   /** The thread the comments panel has highlighted, whose lines the gutter lights; none when left out. */
   thread?: ThreadAnchor | null
   /** Files whose blame column is on (spec 103); none when left out. */

@@ -116,7 +116,7 @@ import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
 import { createEditsState } from "./features/edits/state"
-import { editFiles, loadEdits } from "./storage/edits"
+import { deleteEdit, editFiles, loadEdits } from "./storage/edits"
 import { liveKeepEditsDeps } from "./features/edits/ge"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
@@ -273,7 +273,7 @@ export async function createApp(options: AppOptions = {}) {
     () => (state.appMode === "pr" ? currentHeadSha ?? null : null)
   )
   const commitDiffs = createCommitDiffsState()
-  let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
+  let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits)
   // Tree filter the current mapping was built against, so a filter change can
   // be spotted from the panel update every filter path already goes through.
   let mappedTreeFilter: string = initialState.treeFilter
@@ -392,7 +392,7 @@ export async function createApp(options: AppOptions = {}) {
 
   function createLineMapping() {
     requestFileModeContent()
-    lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff)
+    lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits)
     mappedTreeFilter = state.treeFilter
     // Refresh search matches for the new line mapping
     // This ensures search results are updated when switching files
@@ -585,7 +585,11 @@ export async function createApp(options: AppOptions = {}) {
     stopWatchingAgentThreads = null
     if (!hasReviewStore(state.source)) return
     void agentThreads.load().then(() => render())
-    void edits.load().then(() => render())
+    // Ghost rows are rows of the mapping, so edits that land rebuild it (spec 122).
+    void edits.load().then(() => {
+      createLineMapping()
+      render()
+    })
     void restoreAgentOpenOnly(agentThreads, state.source, () => state.source).then(() => render())
     stopWatchingAgentThreads = watchAgentThreads(
       state.source,
@@ -1397,7 +1401,7 @@ export async function createApp(options: AppOptions = {}) {
     setVimState: (s) => { vimState = s },
     setSearchState: (s) => { searchState = s },
     setHeadSha: (sha) => { currentHeadSha = sha },
-    rebuildLineMapping: () => { lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff) },
+    rebuildLineMapping: () => { lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits) },
     forgetBaseLookups: () => baseLookups.state.forget(),
     render,
     toast,
@@ -1670,6 +1674,7 @@ export async function createApp(options: AppOptions = {}) {
     chat: { state: chat, column: chatColumnState, input: chatColumn.input, atPicker: chatColumn.atPicker },
     agentThreads,
     edits,
+    deleteEdit: (id: string) => deleteEdit(state.source, id),
     agentComposer: agentThreadPanel.composer,
     agentPanelScroll: agentThreadPanel.scrollBy,
     agentDispatch: agentDispatch.dispatch,

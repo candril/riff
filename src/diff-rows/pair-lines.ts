@@ -31,6 +31,9 @@ export function pairLines(lines: readonly DiffLine[]): Array<LinePair | { full: 
     if (type === "context") {
       rows.push(lines[i]!.rendered ? { right: i } : { left: i, right: i })
       i++
+    } else if (type === "ghost") {
+      // A line the edit would write is in the new version only: filler faces it (spec 122).
+      rows.push({ right: i++ })
     } else if (type === "deletion" || type === "addition") {
       const removed = runOf("deletion", i)
       const added = runOf("addition", i + removed.length)

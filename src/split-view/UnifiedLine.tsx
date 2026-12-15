@@ -1,13 +1,13 @@
 import { For, Show, createMemo } from "solid-js"
 import { columnOfCell } from "../diff-rows/cells"
-import { ADDITION_BG, DELETION_BG, cursorLineBg } from "../diff-rows/line-colors"
+import { ADDITION_BG, DELETION_BG, GHOST_BG, cursorLineBg } from "../diff-rows/line-colors"
 import { buildSegments, fade, sliceSegments, type Segment } from "../diff-rows/segments"
 import type { WrapSlice } from "../diff-rows/wrap"
 import { colors as themeColors, theme } from "../theme"
 import type { FlashMatch } from "../vim-diff/flash-state"
 import type { DiffLine, DiffLineType } from "../vim-diff/types"
-import { SegmentTexts, sameSpan } from "./Half"
-import { isInnerChrome, tintType, wordType } from "../diff-rows/shown-type"
+import { SegmentTexts, baseFgOf, sameSpan } from "./Half"
+import { tintType, wordType } from "../diff-rows/shown-type"
 import { lineNumberStyle } from "./line-number"
 import { OUTER_CHANGE_BAR, outerChangeBarFg } from "./outer-change"
 import { SIGN_CELLS } from "./layout"
@@ -23,6 +23,7 @@ interface LineColors {
 const TINTS: Partial<Record<DiffLineType, LineColors>> = {
   addition: { gutter: theme.base, content: ADDITION_BG },
   deletion: { gutter: theme.base, content: DELETION_BG },
+  ghost: { gutter: theme.base, content: GHOST_BG },
   "hunk-header": { gutter: theme.surface0, content: theme.surface0 },
 }
 const SELECTED: LineColors = { gutter: theme.surface1, content: theme.surface0 }
@@ -124,7 +125,7 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
       words: env.words().get(props.index),
       wordSide: wordType(props.line) === "deletion" ? "removed" : "added",
       wordStyle: props.line.structural ? "fg" : "bg",
-      baseFg: isInnerChrome(props.line) ? theme.overlay1 : theme.text,
+      baseFg: baseFgOf(props.line),
       rowBg: colors().content ?? theme.base,
       search: { matches: hits() },
       selection: charSelection(),

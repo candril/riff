@@ -1,5 +1,5 @@
 import { For, createMemo } from "solid-js"
-import { commentSigns } from "../diff-rows/signs"
+import { diffSigns } from "../diff-rows/signs"
 import { threadLines } from "../diff-rows/thread-lines"
 import { markSigns } from "../features/marks/signs"
 import { blameWidthIn, splitBlameCells, type BlameColumns } from "./blame-cells"
@@ -44,7 +44,7 @@ export function SplitDiffView(props: SplitDiffViewProps) {
     // The terminal's cursor is hidden here, so the block stands in for it, and a composer or prompt suspends it.
     headerCursor: () => (props.focused ? props.cursor.col : undefined),
     panes: createMemo(() => paneWidths(props.width)),
-    signs: createMemo(() => commentSigns(props.mapping, props.comments)),
+    signs: createMemo(() => diffSigns(props.mapping, props.comments, props.edits)),
     threadLines: createMemo(() => threadLines(props.mapping, props.thread ?? null)),
     marks: createMemo(() => markSigns(props.mapping, props.marks)),
     words: createMemo(() => wordsOf(props.mapping)),

@@ -5,6 +5,7 @@ import { sideOf } from "../diff-rows/line-spans"
 import { RowLineSource, rowOfLine, type SplitRows } from "../diff-rows/row-source"
 import type { BlameColumns } from "../split-view/blame-cells"
 import type { Mark } from "../features/marks/types"
+import type { Edit } from "../features/edits/types"
 import type { AppState } from "../state"
 import type { FlashRegion } from "../vim-diff/flash-handler"
 import type { FlashState } from "../vim-diff/flash-state"
@@ -49,6 +50,8 @@ export interface SplitDrawInput {
   flashState: FlashState
   blameColumns: BlameColumns
   marks: readonly Mark[]
+  /** The edits the diff draws (spec 122); none when left out. */
+  edits?: readonly Edit[]
 }
 
 const COLOURABLE = new Set(["context", "addition", "deletion", "no-newline"])
@@ -138,6 +141,7 @@ export function createSplitDiff(deps: SplitDiffDeps) {
       comments: withAgentThreads(state.comments, deps.agentThreads?.threads() ?? []),
       thread: highlightedThread(state),
       marks,
+      edits: input.edits ?? [],
       blameColumns,
       fileStatuses: state.fileStatuses,
       expandingDivider: deps.fileContent.expanding(),

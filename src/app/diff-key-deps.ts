@@ -6,6 +6,8 @@ import * as commentsFeature from "../features/comments"
 import * as fileNavigation from "../features/file-navigation"
 import { closeSidePanel } from "./close-side-panel"
 import { startAgentThreadFromDiff } from "../features/agent-threads/start"
+import { dropEditAtCursor } from "../features/edits/keys"
+import { editKeysContext } from "./edit-key-deps"
 
 /** `state` and `searchState` are snapshots, so build this for every key rather than keep one. */
 export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpen): DiffViewInputContext {
@@ -31,6 +33,10 @@ export function diffInputContext(ctx: AppKeyContext, overlay: CommentsOverlayOpe
     handleOpenInlineOverlay: (mode) => overlay.openCommentsOverlay(mode),
     handleStartAgentThread: () => ctx.agentThreads !== undefined && startAgentThreadFromDiff({ ...ctx, agentThreads: ctx.agentThreads }),
     handleOpenPanelView: overlay.openCommentsPanelForCursor,
+    handleDropEdit: () => {
+      const context = editKeysContext(ctx)
+      return context !== null && dropEditAtCursor(context)
+    },
   }
 }
 

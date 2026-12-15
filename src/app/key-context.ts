@@ -155,6 +155,8 @@ export interface AppKeyContext {
   agentThreads?: AgentThreadsState
   /** The review's edits made from riff (spec 122); absent where nothing loads them. */
   edits?: EditsState
+  /** Deletes an edit from the review's store, ahead of dropping it from `edits` (spec 122). */
+  deleteEdit?: (id: string) => Promise<void>
   /** The agent panel's own textarea, which its composer keys read (spec 121). */
   agentComposer?: ComposerHandle
   /** Scrolls the agent panel a row within the highlighted message, while it runs past that edge. */

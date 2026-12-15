@@ -41,11 +41,14 @@ export function lineKey(lines: readonly DiffLine[], index: number): string {
       return `${f}\0-${line.oldLineNum}`
     case "no-newline":
       return `${f}\0nl${prefixOf(lines[index - 1])}`
+    case "ghost":
+      return `${f}\0g${line.editId ?? ""}.${line.ghostPart ?? 0}`
   }
 }
 
 function pairKey(lines: readonly DiffLine[], left?: number, right?: number): string {
   if (left !== undefined && left === right) return lineKey(lines, left)
+  if (left === undefined && right !== undefined && lines[right]?.type === "ghost") return lineKey(lines, right)
   const leftLine = left === undefined ? undefined : lines[left]
   const rightLine = right === undefined ? undefined : lines[right]
   const f = (leftLine ?? rightLine)?.filename ?? ""

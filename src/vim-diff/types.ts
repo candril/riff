@@ -17,6 +17,7 @@ export type DiffLineType =
   | "deletion" // Removed line (- prefix)
   | "no-newline" // \ No newline at end of file
   | "spacing" // Empty line between files (all-files view)
+  | "ghost" // A line a pending edit would write, not in the file yet (spec 122)
 
 /**
  * Information about a hunk header
@@ -115,6 +116,15 @@ export interface DiffLine {
   pairedFile?: string
   /** What the inner diff calls its new side, on a paired file's header. */
   pairedLabel?: string
+
+  /** The pending edit a ghost row is a new line of (spec 122). */
+  editId?: string
+  /** Which of the edit's new lines a ghost row is, from 0. */
+  ghostPart?: number
+  /** The row of the file's own line a ghost row hangs off, which `c`, `A`
+   *  and `gb` act on in its place: the line above it, or the file's first
+   *  line for an edit inserted at the top. */
+  ghostAnchor?: number
 }
 
 /** What a line of a nested file is in the diff it contains (spec 116). */
@@ -251,4 +261,14 @@ export interface DiffLineMappingOptions {
   rawNestedFiles?: ReadonlySet<string>
   /** Files drawn as difftastic aligns them, in place of git's hunks (spec 120). */
   structuralFiles?: ReadonlyMap<string, StructuralFile>
+  /** Pending edits' new lines, drawn as ghost rows below the line each follows (spec 122). */
+  ghostEdits?: ReadonlyMap<string, readonly GhostEdit[]>
+}
+
+/** What the mapping needs of a pending edit to draw its new lines (spec 122). */
+export interface GhostEdit {
+  id: string
+  /** The new-side line the rows go below; 0 puts them above the file's first line. */
+  below: number
+  lines: readonly string[]
 }

@@ -26,6 +26,8 @@ export interface EditCounts {
 /** What the frame carries of the edits, for the header, the diff signs and the sync preview. */
 export interface EditsSnapshot {
   edits: readonly Edit[]
+  /** The edits the diff draws: all but stale ones, which P1 does not place. */
+  drawn: readonly Edit[]
   counts: EditCounts
 }
 
@@ -67,8 +69,9 @@ export function createEditsState(loader: EditsLoader = noEdits, head: () => stri
     isStale,
     isFailed,
     stale: (): readonly Edit[] => edits().filter(isStale),
+    drawn: (): readonly Edit[] => edits().filter((edit) => !isStale(edit)),
     failed: (): readonly Edit[] => edits().filter(isFailed),
-    snapshot: (): EditsSnapshot => ({ edits: edits(), counts: counts() }),
+    snapshot: (): EditsSnapshot => ({ edits: edits(), drawn: edits().filter((edit) => !isStale(edit)), counts: counts() }),
 
     async load(): Promise<void> {
       setEdits([...(await loader())].sort(byPlace))

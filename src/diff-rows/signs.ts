@@ -1,6 +1,8 @@
 import { colors, theme } from "../theme"
 import { shownType } from "./shown-type"
 import type { Comment } from "../types"
+import type { Edit } from "../features/edits/types"
+import { markedLines } from "../features/edits/marked-lines"
 import type { DiffLineMapping } from "../vim-diff/line-mapping"
 import { sideOf } from "./line-spans"
 import type { Side } from "./rows"
@@ -47,6 +49,47 @@ export function commentSigns(mapping: DiffLineMapping, comments: readonly Commen
       glyph: agent ? AGENT_GLYPH : COMMENT_GLYPH,
     })
   }
+  return signs
+}
+
+/** The edit sign (spec 122): peach, the colour no comment sign uses. */
+export const EDIT_GLYPH = "✎"
+const EDIT_SIGN: CommentSign = { color: theme.peach, side: "right", glyph: EDIT_GLYPH }
+
+/**
+ * The edit sign on each line an edit the diff draws touches: a pending
+ * edit's replaced lines and its ghost rows, a hand edit's written lines.
+ * Pass only the edits drawn (not the stale ones).
+ */
+export function editSigns(mapping: DiffLineMapping, edits: readonly Edit[]): Map<number, CommentSign> {
+  const signs = new Map<number, CommentSign>()
+  if (edits.length === 0) return signs
+  const mark = (path: string, first: number, count: number) => {
+    for (let n = first; n < first + count; n++) {
+      const line = mapping.findVisualLineForFileLine(path, n, "new")
+      if (line !== null) signs.set(line, EDIT_SIGN)
+    }
+  }
+  const marked = markedLines(edits)
+  for (const edit of edits) {
+    const span = marked.get(edit.id)!
+    mark(edit.path, span.first, span.count)
+  }
+  const pending = new Set(edits.filter((edit) => edit.kind === "pending").map((edit) => edit.id))
+  mapping.allLines.forEach((line, index) => {
+    if (line.type === "ghost" && line.editId && pending.has(line.editId)) signs.set(index, EDIT_SIGN)
+  })
+  return signs
+}
+
+/** The comment signs over the edit signs: a comment can still need publishing, an edit shows in its ghost rows anyway. */
+export function diffSigns(
+  mapping: DiffLineMapping,
+  comments: readonly Comment[],
+  edits: readonly Edit[] = []
+): Map<number, CommentSign> {
+  const signs = editSigns(mapping, edits)
+  for (const [line, sign] of commentSigns(mapping, comments)) signs.set(line, sign)
   return signs
 }
 

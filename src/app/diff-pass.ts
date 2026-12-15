@@ -1,5 +1,6 @@
 import type { BlameColumns } from "../split-view/blame-cells"
 import type { Mark } from "../features/marks/types"
+import type { Edit } from "../features/edits/types"
 import type { AppState } from "../state"
 import type { FileContentCache, FileContentState } from "../features/file-content/state"
 import type { FileParses, FileVersions } from "../vim-diff/file-parses"
@@ -29,6 +30,8 @@ export interface DiffPassInput {
   flashState: FlashState
   blameColumns: BlameColumns
   marks: readonly Mark[]
+  /** The edits the diff draws (spec 122); none when left out. */
+  edits?: readonly Edit[]
   /** False while something else takes the keys ahead of the diff, so its cursor is not shown. */
   focused: boolean
   /** Whether the diff is the view this pass shows, rather than an error, the overview, the feed or the empty text. */
@@ -51,7 +54,7 @@ export function parsesOf(fileContentCache: FileContentCache): Map<string, FileVe
 /** Both diff views drawn for one pass, and the status bar's readout of them. */
 export function createDiffPass({ parses, fileContent, unified, split }: DiffPassDeps) {
   return {
-    draw({ state, vimState, mapping, searchState, flashState, blameColumns, marks, focused, diffShown, splitOn }: DiffPassInput): void {
+    draw({ state, vimState, mapping, searchState, flashState, blameColumns, marks, edits, focused, diffShown, splitOn }: DiffPassInput): void {
       if (diffShown) {
         parses.set(parsesOf(fileContent.contents()))
         // Fed while split is drawn too, so toggling back has nothing to rebuild.
@@ -63,10 +66,11 @@ export function createDiffPass({ parses, fileContent, unified, split }: DiffPass
           flashState,
           blameColumns,
           marks,
+          edits,
           emptyMessage: state.treeFilter ? `No files match /${state.treeFilter}` : "No changes to display",
           focused,
         })
-        if (splitOn) split.draw({ mapping, state, vimState, searchState, flashState, blameColumns, marks })
+        if (splitOn) split.draw({ mapping, state, vimState, searchState, flashState, blameColumns, marks, edits })
       }
       // Every pass, whichever view it shows, so a view that stops being drawn knows it.
       unified.syncDrawn(diffShown && !splitOn)

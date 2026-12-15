@@ -1,6 +1,7 @@
 import type { AppKeyContext } from "./key-context"
 import type { BracketDeps } from "./bracket-commands"
 import { diffTakesMarkChord } from "./mark-chord-gate"
+import { editKeysContext } from "./edit-key-deps"
 
 /** What the `]`/`[` motions need of the app. */
 export function bracketDeps(ctx: AppKeyContext): BracketDeps {
@@ -18,5 +19,6 @@ export function bracketDeps(ctx: AppKeyContext): BracketDeps {
     diffTakesMarkChord: () => diffTakesMarkChord(ctx),
     linePeek: ctx.linePeek,
     blamePeek: ctx.blamePeek,
+    editKeys: () => editKeysContext(ctx),
   }
 }

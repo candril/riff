@@ -58,6 +58,7 @@ export function frameModels(frame: Frame) {
         branchPr: state.branchPr,
         commits: state.commits,
         lastRefreshedAt: frame.lastRefreshedAt,
+        edits: frame.edits?.counts ?? null,
         merge: state.prInfo ? mergeReading(state.prInfo, state.prInfo.checks ?? [], state.comments) : null,
       }),
       version,

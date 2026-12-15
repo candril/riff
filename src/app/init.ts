@@ -6,6 +6,8 @@
  */
 
 import { createCliRenderer } from "@opentui/core"
+import type { EditsState } from "../features/edits/state"
+import { ghostEditsOf } from "../diff-rows/ghost-rows"
 import { registerSyntaxParsers } from "../syntax-parsers"
 import { PRInfoPanelClass } from "../components"
 import { createFileTreeIsland, type FileTreeIsland } from "./file-tree"
@@ -270,6 +272,7 @@ export function buildLineMapping(
   rendered?: Pick<RenderedMarkdownState, "files" | "rowsFor">,
   nested?: Pick<NestedDiffState, "raw">,
   structural?: Pick<StructuralDiffState, "filesFor">,
+  edits?: Pick<EditsState, "drawn">,
 ): DiffLineMapping {
   const mappingMode = state.selectedFileIndex === null ? "all" : "single"
 
@@ -297,6 +300,7 @@ export function buildLineMapping(
     renderedFiles,
     ...(nested ? { rawNestedFiles: nested.raw() } : {}),
     ...(structural ? { structuralFiles: structural.filesFor(fileContent.contents()) } : {}),
+    ...(edits ? { ghostEdits: ghostEditsOf(edits.drawn()) } : {}),
     // Wrapped, the padding is worse than useless: it is the widest cell in
     // the table spent on every row, wrapping into blank lines, and the
     // column it was lining up has been broken across rows anyway.

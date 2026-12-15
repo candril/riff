@@ -212,7 +212,9 @@ export function createFramePass(ctx: FramePassContext): () => void {
     const { slot, withTree } = viewSlotOf(state, { overview: prInfoPanel !== null })
     // Mounted once the frame is published.
     const view = viewOf(slot)
+    const edits = ctx.edits?.snapshot() ?? null
     diffPass.draw({
+      edits: edits?.drawn ?? [],
       state,
       vimState,
       mapping,
@@ -273,7 +275,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
       codePeekId: ctx.codePeek.id(),
       commandKeys: ctx.getCommandKeys(),
       agentThreads,
-      edits: ctx.edits?.snapshot() ?? null,
+      edits,
     }
 
     // The composer and the prompts focus their fields as publish's first

@@ -1,6 +1,7 @@
 import type { CliRenderer } from "@opentui/core"
 import type { BlameColumns } from "../split-view/blame-cells"
 import type { Mark } from "../features/marks/types"
+import type { Edit } from "../features/edits/types"
 import type { AppState } from "../state"
 import type { FlashRegion } from "../vim-diff/flash-handler"
 import type { FlashState } from "../vim-diff/flash-state"
@@ -41,6 +42,8 @@ export interface UnifiedDrawInput {
   flashState: FlashState
   blameColumns: BlameColumns
   marks: readonly Mark[]
+  /** The edits the diff draws (spec 122); none when left out. */
+  edits?: readonly Edit[]
   emptyMessage: string
   /** False while an overlay, a composer or a prompt takes the keys ahead of the diff: its cursor is then not shown. */
   focused: boolean
@@ -102,6 +105,7 @@ export function createUnifiedDiff(deps: UnifiedDiffDeps) {
       comments: withAgentThreads(state.comments, deps.agentThreads?.threads() ?? []),
       thread: highlightedThread(state),
       marks,
+      edits: input.edits ?? [],
       blameColumns,
       fileStatuses: state.fileStatuses,
       expandingDivider: deps.fileContent.expanding(),

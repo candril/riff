@@ -68,6 +68,8 @@ import { createDiffHighlights } from "../app/diff-highlights"
 import { createSplitDiff } from "../app/split-diff"
 import { createAgentThreadPanelIsland } from "../app/agent-thread-panel"
 import { createAgentThreadsState } from "../features/agent-threads/state"
+import { createEditsState } from "../features/edits/state"
+import type { Edit } from "../features/edits/types"
 import { createSessionPickerState } from "../features/agent-threads/session-picker-state"
 import { agentComposerActivity } from "../features/agent-threads/keys"
 import { createUnifiedDiff } from "../app/unified-diff"
@@ -91,7 +93,18 @@ export async function mountApp(
     height = 24,
     refreshClock,
     parse = async () => null,
-  }: { width?: number; height?: number; refreshClock?: () => string; parse?: Parse } = {}
+    edits: storedEdits = [],
+    head = null,
+  }: {
+    width?: number
+    height?: number
+    refreshClock?: () => string
+    parse?: Parse
+    /** The review's edits made from riff (spec 122), as the store would load them. */
+    edits?: readonly Edit[]
+    /** The loaded head on a PR, which says which pending edits are stale; null as in local mode. */
+    head?: string | null
+  } = {}
 ) {
   const setup = await createTestRenderer({ width, height })
   const renderer = setup.renderer
@@ -109,7 +122,16 @@ export async function mountApp(
   const nestedDiff = createNestedDiffState()
   const chatColumnState = createChatColumnState()
   const agentThreads = createAgentThreadsState(undefined, fileContent.contents)
-  const buildMapping = () => buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff)
+  // The store a test hands in, which X deletes from as app.ts's deleteEdit does.
+  let stored = [...storedEdits]
+  const deletedEdits: string[] = []
+  const edits = createEditsState(() => stored, () => head)
+  await edits.load()
+  const deleteEdit = async (id: string) => {
+    deletedEdits.push(id)
+    stored = stored.filter((edit) => edit.id !== id)
+  }
+  const buildMapping = () => buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, undefined, edits)
   let mapping = buildMapping()
   const fileTreePanel = createFileTreeIsland(renderer, { width: 35 })
   const parses = new FileParses(parse)
@@ -260,6 +282,7 @@ export async function mountApp(
     codePeek,
     chatColumn: chatColumnState,
     agentThreads,
+    edits,
     agentComposer: chrome.agentThreadPanel.composer,
     sessionPicker,
     getCommandKeys: () => commandKeys,
@@ -318,6 +341,15 @@ export async function mountApp(
     /** The PR's agent threads and their panel, which the frame pass, the diff and the keys read as app.ts's do. */
     agentThreads,
     agentThreadPanel: chrome.agentThreadPanel,
+    /** The review's edits (spec 122), which the frame pass, the mapping and the keys read as app.ts's do. */
+    edits,
+    /** What X deleted from the store, by id; deleteEdit is the key context's. */
+    deletedEdits,
+    deleteEdit,
+    /** Rebuilds the mapping, as app.ts's createLineMapping does once edits change. */
+    rebuildMapping() {
+      mapping = buildMapping()
+    },
     /** The help overlay's state, which the frame pass reads as app.ts's does. */
     help,
     /** The confirm dialog's state, which the frame pass and the keys read as app.ts's do. */

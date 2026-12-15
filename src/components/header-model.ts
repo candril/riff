@@ -3,6 +3,7 @@ import type { BranchPr } from "../providers/current-pr"
 import type { DiffFile } from "../utils/diff-parser"
 import type { PrInfo, PrCommit, PrCheck } from "../providers/github/types"
 import type { MergeReading, MergeVerdict } from "../utils/merge-verdict"
+import type { EditCounts } from "../features/edits/state"
 
 export interface HeaderPart {
   content: string
@@ -40,6 +41,8 @@ export interface HeaderProps {
   lastRefreshedAt?: string | null
   /** Whose move it is — can this land, and if not, who is holding it. */
   merge?: MergeReading | null
+  /** The review's edits made from riff (spec 122). */
+  edits?: EditCounts | null
 }
 
 /**
@@ -170,6 +173,22 @@ function progressPart(reviewProgress: HeaderProps["reviewProgress"]): HeaderPart
   }
 }
 
+/**
+ * `✎ 3` while the review has edits; a stale one (made against another head)
+ * is among them and said apart, one that does not apply is counted after
+ * the `✗` (spec 122).
+ */
+export function editsPart(counts: EditCounts | null | undefined): HeaderPart[] | null {
+  if (!counts) return null
+  const kept = counts.pending + counts.stale + counts.hand
+  if (kept === 0 && counts.failed === 0) return null
+  return [
+    { content: `✎ ${kept}`, fg: theme.peach },
+    ...(counts.stale > 0 ? [{ content: ` · ${counts.stale} stale`, fg: theme.overlay1 }] : []),
+    ...(counts.failed > 0 ? [{ content: ` · ${counts.failed} ✗`, fg: theme.red }] : []),
+  ]
+}
+
 function prStatus(prInfo: PrInfo): HeaderPart {
   if (prInfo.isDraft) return { content: "Draft", fg: theme.overlay1 }
   if (prInfo.state === "merged") return { content: "Merged", fg: theme.mauve }
@@ -219,12 +238,15 @@ export function headerModel({
   commits,
   branchPr,
   lastRefreshedAt,
+  edits,
 }: HeaderProps = {}): HeaderModel {
+  const editCount = editsPart(edits)
   const refreshedText = formatRefreshed(lastRefreshedAt)
   const filterText = commitFilterText(commits, viewingCommit, viewingCommitScope)
   const progress = progressPart(reviewProgress)
 
   const rightTail: HeaderPart[][] = [
+    ...(editCount ? [editCount] : []),
     ...(refreshedText ? [[{ content: refreshedText, fg: theme.overlay0 }]] : []),
     ...(progress ? [[progress]] : []),
     ...(selectedFile

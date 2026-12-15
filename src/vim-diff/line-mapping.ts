@@ -12,6 +12,7 @@ import type { LineSource } from "./line-source"
 import { isNestedDiffFile, nestLines } from "../features/nested-diff/nest"
 import { findPairs, pairedLines, pairedRows, type PairedFile } from "../features/nested-diff/pairing"
 import { covers, hunkCover, type StructuralFile } from "../features/structural-diff/hunks"
+import { insertGhostRows } from "../diff-rows/ghost-rows"
 
 export function anchorSide(type: DiffLine["type"], pane: "left" | "right" | undefined): CommentAnchor["side"] | null {
   if (type === "deletion") return pane === "right" ? null : "LEFT"
@@ -73,6 +74,12 @@ export class DiffLineMapping implements LineSource {
     // row where its lines were, so every index below it must already count
     // it that way.
     if (this.collapsedBlocks.size > 0) this.foldBlocks()
+
+    // Last: an edit inside a folded block has no line left to hang off, and
+    // a ghost row's fence or table row is no part of the file's.
+    if (options?.ghostEdits && options.ghostEdits.size > 0) {
+      this.lines = insertGhostRows(this.lines, options.ghostEdits)
+    }
   }
 
   /**
@@ -213,6 +220,8 @@ export class DiffLineMapping implements LineSource {
    * a removal or an addition is only there to anchor in its own pane.
    */
   getCommentAnchor(visualIndex: number, pane?: "left" | "right"): CommentAnchor | null {
+    const anchorRow = this.ownLineOf(visualIndex)
+    if (anchorRow !== visualIndex) return anchorRow === null ? null : this.getCommentAnchor(anchorRow, "right")
     const line = this.lines[visualIndex]
     if (!line || !this.isCommentable(visualIndex)) return null
     if (!line.filename) return null
@@ -236,6 +245,17 @@ export class DiffLineMapping implements LineSource {
   }
 
   /**
+   * The row of the file's own line a row stands for: itself, or for a ghost
+   * row (spec 122) the line it hangs off, which is not in the file yet and
+   * so cannot be commented on or blamed itself.
+   */
+  ownLineOf(visualIndex: number): number | null {
+    const line = this.lines[visualIndex]
+    if (line?.type !== "ghost") return visualIndex
+    return line.ghostAnchor ?? null
+  }
+
+  /**
    * True for a line that is only on screen because the user expanded a
    * collapsed region. Callers use it to explain why commenting is refused.
    */
@@ -251,7 +271,8 @@ export class DiffLineMapping implements LineSource {
    * the row (an aligned markdown table).
    */
   hashAt(visualIndex: number): string | undefined {
-    const line = this.lines[visualIndex]
+    const own = this.ownLineOf(visualIndex)
+    const line = own === null ? undefined : this.lines[own]
     if (!line) return undefined
     const text = line.sourceContent ?? line.content
     return createHash("sha256").update(text.trim()).digest("hex").slice(0, 16)
