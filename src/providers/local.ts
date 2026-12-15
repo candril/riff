@@ -72,20 +72,29 @@ export function workingCopyOf(target?: string): string | null {
   return /^[\w.-]*@$/.test(target) ? target : null
 }
 
+/** A plain name, or one walked back or forward with - and +: one revision, which riff shows unwrapped. */
+function isSingleJjRevision(target: string): boolean {
+  return /^[\w.@/+-]+$/.test(target) && !target.includes("..")
+}
+
 /**
  * The two revisions a jj review compares. A working copy runs from trunk. A
- * revision runs from its parent, as `jj diff -r` does; so does a range like
- * `trunk()..R`, whose files `jj file show` cannot read as given, since it
- * takes exactly one revision: its new side is the range's head and its old
- * side what the oldest change in it was written on.
+ * revision runs from its parent, as `jj diff -r` does. A range like
+ * `trunk()..R` runs from its head back to where it forked: the newest commits
+ * outside it that it was written on. For `trunk()..R` that is
+ * `fork_point(trunk() | R)`, so a branch trunk has moved past since, one that
+ * merged trunk in, or one with several roots still shows only its own work.
+ * The parents of its roots would not do: several roots have several, and a
+ * merge of trunk was written on trunk's newer commit, not on the root's
+ * parent. `fork_point` settles the rare boundary of incomparable commits on
+ * one revision, since `jj file show` takes exactly one.
  */
 export function jjSidesOf(target?: string): { base: string; head: string; live: boolean } {
   const workingCopy = workingCopyOf(target)
   if (workingCopy) return { base: "trunk()", head: workingCopy, live: true }
-  // A plain name, or one walked back or forward with - and +, is one
-  // revision; leaving it unwrapped keeps it readable where riff shows it.
-  if (/^[\w.@/+-]+$/.test(target!) && !target!.includes("..")) return { base: `${target}-`, head: target!, live: false }
-  return { base: `roots(${target})-`, head: `heads(${target})`, live: false }
+  if (isSingleJjRevision(target!)) return { base: `${target}-`, head: target!, live: false }
+  const range = `(${target})`
+  return { base: `fork_point(heads(parents(${range}) ~ ${range}))`, head: `heads(${range})`, live: false }
 }
 
 /**
@@ -98,8 +107,13 @@ async function getJjDiff(target?: string): Promise<string> {
     return await commandText(["jj", "diff", "--git", "--from", "trunk()", "--to", workingCopy])
   }
 
-  // Support jj revsets
-  return await commandText(["jj", "diff", "--git", "-r", target!])
+  // `jj diff -r` on a merge diffs against its parents merged, which no single old revision holds.
+  if (isSingleJjRevision(target!)) return await commandText(["jj", "diff", "--git", "-r", target!])
+
+  // Not `jj diff -r`: it refuses a range trunk's own commits run through ("revsets with gaps"), which any branch
+  // that merged trunk in is, and the combined view must be the same two sides the file reads use.
+  const { base, head } = jjSidesOf(target)
+  return await commandText(["jj", "diff", "--git", "--from", base, "--to", head])
 }
 
 /**

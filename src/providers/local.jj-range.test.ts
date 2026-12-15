@@ -87,9 +87,13 @@ function readerFor(state: AppState) {
 const reviewOf = (viewingCommit: string | null): AppState => ({ ...commitsReview("local"), viewingCommit })
 
 describe("a jj range with several commits", () => {
-  test("names its head and the parent of its oldest change as the two sides", () => {
-    expect(jjSidesOf("trunk()..R")).toEqual({ base: "roots(trunk()..R)-", head: "heads(trunk()..R)", live: false })
-    expect(jjSidesOf("a..b")).toEqual({ base: "roots(a..b)-", head: "heads(a..b)", live: false })
+  test("names its head and where it forked as the two sides", () => {
+    expect(jjSidesOf("trunk()..R")).toEqual({
+      base: "fork_point(heads(parents((trunk()..R)) ~ (trunk()..R)))",
+      head: "heads((trunk()..R))",
+      live: false,
+    })
+    expect(jjSidesOf("a..b")).toEqual({ base: "fork_point(heads(parents((a..b)) ~ (a..b)))", head: "heads((a..b))", live: false })
     expect(jjSidesOf("xyz")).toEqual({ base: "xyz-", head: "xyz", live: false })
     expect(jjSidesOf("@--")).toEqual({ base: "@---", head: "@--", live: false })
     expect(jjSidesOf("feature/v1.2")).toEqual({ base: "feature/v1.2-", head: "feature/v1.2", live: false })
