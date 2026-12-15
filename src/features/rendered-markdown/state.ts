@@ -8,14 +8,16 @@
  */
 
 import { createSignal } from "solid-js"
-import { renderMarkdown, type RenderedRow } from "./render"
+import { DEFAULT_RENDER_WIDTH, renderMarkdown, type RenderedRow } from "./render"
 
 export type RenderedMarkdownState = ReturnType<typeof createRenderedMarkdownState>
 
 export function createRenderedMarkdownState() {
   const [files, setFiles] = createSignal<ReadonlySet<string>>(new Set())
   // Every rebuild of the mapping asks again; lexing an unchanged file each time would be waste.
-  const rendered = new Map<string, { content: string; rows: readonly RenderedRow[] }>()
+  const rendered = new Map<string, { content: string; width: number; rows: readonly RenderedRow[] }>()
+  // Prose is reflowed to the pane it is drawn in, which the app measures on every pass.
+  let width = DEFAULT_RENDER_WIDTH
 
   return {
     files,
@@ -40,23 +42,29 @@ export function createRenderedMarkdownState() {
       if (files().size === 0) return
       setFiles(new Set<string>())
     },
+    setWidth(next: number) {
+      width = next
+    },
     /**
      * True when a rendered file's new version has landed, or changed, since
      * the mapping last rendered it: loading it ends in a render, not in a
      * rebuild of the mapping, and the file would go on showing its diff.
+     * True as well when the pane has changed width since, so its rows no
+     * longer fill it.
      */
     stale(contentOf: (filename: string) => string | undefined): boolean {
       for (const filename of files()) {
         const content = contentOf(filename)
-        if (content !== undefined && rendered.get(filename)?.content !== content) return true
+        const drawn = rendered.get(filename)
+        if (content !== undefined && (drawn?.content !== content || drawn.width !== width)) return true
       }
       return false
     },
     rowsFor(filename: string, content: string): readonly RenderedRow[] {
       const cached = rendered.get(filename)
-      if (cached?.content === content) return cached.rows
-      const rows = renderMarkdown(content)
-      rendered.set(filename, { content, rows })
+      if (cached?.content === content && cached.width === width) return cached.rows
+      const rows = renderMarkdown(content, width)
+      rendered.set(filename, { content, width, rows })
       return rows
     },
   }

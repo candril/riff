@@ -27,16 +27,20 @@ const TINTS: Partial<Record<DiffLineType, LineColors>> = {
 }
 const SELECTED: LineColors = { gutter: theme.surface1, content: theme.surface0 }
 const PLAIN: LineColors = { gutter: theme.mantle, content: undefined }
+// A rendered code block takes the inline code pill's shade (spec 106's input shade), where GitHub draws its grey box.
+const CODE_BLOCK: LineColors = { gutter: theme.mantle, content: theme.surface0 }
 
 /** Gutter and code backgrounds, layered as unified's lineColors layer them: tint, then selection, then cursor. */
-export function unifiedLineColors(type: DiffLineType, selected: boolean, atCursor: boolean): LineColors {
-  const below = selected ? SELECTED : TINTS[type]
+export function unifiedLineColors(type: DiffLineType, selected: boolean, atCursor: boolean, codeBlock = false): LineColors {
+  const below = selected ? SELECTED : (TINTS[type] ?? (codeBlock ? CODE_BLOCK : undefined))
   // The cursor line keeps any gutter it already had; an untinted one takes the code's background.
   if (atCursor) return { gutter: below?.gutter ?? theme.base, content: cursorLineBg(type) }
   return below ?? PLAIN
 }
 
 function lineNumber(line: DiffLine): string {
+  // A source line drawn as several rows is numbered once, as a wrapped line is.
+  if (line.renderedPart) return ""
   if (line.type === "addition" || line.type === "context") return String(line.newLineNum ?? "")
   if (line.type === "deletion") return String(line.oldLineNum ?? "")
   return ""
@@ -86,7 +90,8 @@ export function UnifiedLine(props: { env: UnifiedEnv; line: DiffLine; index: num
   // Memoised to a boolean, so a selection moving elsewhere leaves this line's colours alone.
   const selected = createMemo(() => inLineSelection(view.selection, props.index))
   const inThread = createMemo(() => env.threadLines().has(props.index))
-  const lineColors = createMemo(() => unifiedLineColors(tintType(props.line) ?? props.line.type, selected(), props.atCursor))
+  const lineColors = createMemo(() => unifiedLineColors(tintType(props.line) ?? props.line.type, selected(), props.atCursor, props.line.renderedShade === "code")
+  )
   const colors = createMemo(() => (inThread() ? { ...lineColors(), gutter: themeColors.threadGutterBg } : lineColors()))
   const numberStyle = createMemo(() => lineNumberStyle(props.line, inThread(), props.atCursor))
   const origin = () => env.originOf(props.index)

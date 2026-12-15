@@ -99,6 +99,8 @@ export interface DiffLine {
   renderedPart?: number
   /** The last source line the row stands for, when it stands for a block. */
   renderedLastLine?: number
+  /** The row's background runs the pane's width: a code block's rows. */
+  renderedShade?: "code"
 
   /** What the line is in the diff it contains, for a `.diff` or `.patch`
    *  file read nested (spec 116). `type` stays the outer diff's. */
@@ -136,6 +138,7 @@ export interface RenderedLine {
   code?: RenderedCode
   part?: number
   lastLine?: number
+  shade?: "code"
 }
 
 /**

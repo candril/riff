@@ -21,7 +21,10 @@ function getSyntaxStyle(owner: NativeResourceOwner): SyntaxStyle {
       "markup.heading": { fg: RGBA.fromHex(theme.blue), bold: true },
       "markup.strong": { bold: true },
       "markup.italic": { italic: true },
-      "markup.raw": { fg: RGBA.fromHex(theme.green) },
+      // Inline code is a pill, as GitHub draws it; a block keeps the panel's shade, since a background
+      // on its text alone would end ragged at every line's last character.
+      "markup.raw": { fg: RGBA.fromHex(theme.text), bg: RGBA.fromHex(theme.surface0) },
+      "markup.raw.block": { fg: RGBA.fromHex(theme.green) },
       "markup.strikethrough": { dim: true },
       "markup.link": { fg: RGBA.fromHex(theme.blue) },
       "markup.link.label": { fg: RGBA.fromHex(theme.blue), underline: true },

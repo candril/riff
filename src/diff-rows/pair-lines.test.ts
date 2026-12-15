@@ -28,7 +28,8 @@ describe("pairLines", () => {
     const pairs = pairLines(lines)
     const rendered = lines.flatMap((line, index) => (line.rendered && line.type === "context" ? [index] : []))
     const same = lines.findIndex((line) => line.content === "same")
-    expect(rendered).toHaveLength(3)
+    // The title, its rule, the blank line and the item.
+    expect(rendered).toHaveLength(4)
     for (const index of rendered) expect(pairs).toContainEqual({ right: index })
     expect(pairs).toContainEqual({ left: same, right: same })
 

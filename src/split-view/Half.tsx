@@ -18,7 +18,8 @@ const tintOf = (line: DiffLine | undefined) => {
 }
 
 function lineNumber(line: DiffLine, side: Side): string {
-  if (line.type === "no-newline") return ""
+  // A source line drawn as several rows is numbered once, as a wrapped line is.
+  if (line.type === "no-newline" || line.renderedPart) return ""
   // The half a nested line sits in is its inner side, not its outer one: its number is the file's (spec 116).
   if (line.inner) return String(line.newLineNum ?? line.oldLineNum ?? "")
   return String((side === "left" ? line.oldLineNum : line.newLineNum) ?? "")
@@ -74,7 +75,9 @@ export function Half(props: {
     if (props.active) return cursorLineBg(tintType(line()))
     if (lineSelected()) return theme.surface0
     // An empty half is shaded, so it reads as the absence of a line rather than a blank one.
-    return tintOf(line()) ?? (line() ? undefined : theme.mantle)
+    // A rendered code block takes the inline code pill's shade, where GitHub draws its grey box.
+    const shown = line()
+    return tintOf(shown) ?? (!shown ? theme.mantle : shown.renderedShade === "code" ? theme.surface0 : undefined)
   }
   const inThread = createMemo(() => props.index !== undefined && env.threadLines().get(props.index) === props.side)
   const numberStyle = createMemo(() => lineNumberStyle(line(), inThread(), props.active))

@@ -111,9 +111,9 @@ function cursorSourceLine(mapping: DiffLineMapping, cursor: number, filename: st
 
 /**
  * The row drawn from the anchor's line, or from the next line that has one:
- * a fence has no rendered row, and a line in a collapsed run has no diff row.
- * A row standing for a whole block, a drawn diagram, is the row of every
- * line in it.
+ * a line reflowed into the row above has no rendered row of its own, and a
+ * line in a collapsed run has no diff row. A row standing for several lines,
+ * a reflowed one or a drawn diagram, is the row of every line in it.
  */
 function rowForSourceLine(mapping: DiffLineMapping, filename: string, anchor: number | null): number {
   let first: number | null = null

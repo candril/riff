@@ -614,6 +614,7 @@ export class DiffLineMapping implements LineSource {
         ...(row.code ? { renderedCode: row.code } : {}),
         ...(row.part !== undefined ? { renderedPart: row.part } : {}),
         ...(row.lastLine !== undefined ? { renderedLastLine: row.lastLine } : {}),
+        ...(row.shade ? { renderedShade: row.shade } : {}),
         fileIndex,
         filename,
       }

@@ -63,6 +63,7 @@ import { createBlockFoldsState } from "./features/folds/block-folds-state"
 import { createFileFoldsState } from "./features/folds/file-folds-state"
 import { createRenderedMarkdownState } from "./features/rendered-markdown/state"
 import { openRenderedMarkdown } from "./features/rendered-markdown/startup"
+import { measureRenderedPane } from "./features/rendered-markdown/width"
 import { createNestedDiffState } from "./features/nested-diff/state"
 import { createStructuralDiffState } from "./features/structural-diff/state"
 import { captureAnchor, relocate } from "./features/refresh/position"
@@ -531,7 +532,19 @@ export async function createApp(options: AppOptions = {}) {
 
   // ===== RENDER =====
   function render(): void {
-    if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) createLineMapping()
+    measureRenderedPane(
+      renderedMarkdown,
+      { ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() },
+      renderer.width,
+      diffOptions.splitView(),
+      lineMapping.lineCount
+    )
+    if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) {
+      // A reflow renumbers the rows; the cursor stays on its source line.
+      const anchor = captureAnchor(lineMapping, vimState)
+      createLineMapping()
+      if (anchor) vimState = { ...vimState, line: relocate(lineMapping, anchor).line }
+    }
     // difftastic answers after the file is on screen; the cursor stays on its line as the rows around it change.
     if (structuralDiff.stale(fileContent.contents())) {
       const anchor = captureAnchor(lineMapping, vimState)
@@ -546,6 +559,11 @@ export async function createApp(options: AppOptions = {}) {
     const unread = anchorFilesToRead(agentThreads.stored(), (name) => fileContent.entry(name) !== null)
     if (unread.length > 0) queueMicrotask(() => unread.forEach((filename) => void loadFileContent(filename)))
   }
+
+  // The islands lay themselves out again on a resize, but a rendered file's rows are reflowed here.
+  renderer.on("resize", () => {
+    if (renderedMarkdown.files().size > 0) render()
+  })
 
   const statusBar = createStatusBarIsland(renderer)
   const threadPanel = createThreadPanelIsland(renderer)

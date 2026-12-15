@@ -1,3 +1,4 @@
+import { legibleOn } from "../diff-rows/contrast"
 import { afterEach, expect, test } from "bun:test"
 import { KeyEvent, parseKeypress } from "@opentui/core"
 import type { AppKeyContext } from "./key-context"
@@ -145,11 +146,33 @@ test("the cursor stays on its source line across gR, both ways", async () => {
   expect(cursorRow()).toMatchObject({ content: "## Shipping", newLineNum: 5, type: "addition" })
 })
 
+test("a rendered paragraph is reflowed to the pane, and again when the pane narrows", async () => {
+  const words = Array.from({ length: 40 }, (_, index) => `word${index}`)
+  // Broken short in the source, as a hard-wrapped file is.
+  const readme = `# shop\n\n${[words.slice(0, 6), words.slice(6, 12), words.slice(12)].map((line) => line.join(" ")).join("\n")}`
+  const { mounted, gR, keys, lineOf } = await renderedApp({ readme, width: 120 })
+  keys.jumpTo(lineOf("# shop"))
+  await gR()
+
+  const paragraph = async () => (await mounted.frame()).split("\n").filter((row) => /word\d/.test(row))
+  const wide = await paragraph()
+  expect(wide[0]).toContain("word5 word6")
+  expect(wide.length).toBeLessThan(6)
+
+  mounted.setup.resize(80, 24)
+  mounted.render()
+  const narrow = await paragraph()
+  expect(narrow.length).toBeGreaterThan(wide.length)
+  expect(narrow.join(" ")).not.toContain("›")
+  expect(narrow.flatMap((row) => row.match(/word\d+/g) ?? [])).toEqual(words)
+})
+
 test("j walks the rendered rows", async () => {
   const { gR, keys, type, lineOf, cursorRow } = await renderedApp()
   keys.jumpTo(lineOf("## Shipping"))
   await gR()
-  type("j", "j")
+  // Past the heading's rule and the blank line.
+  type("j", "j", "j")
   expect(cursorRow()).toMatchObject({ content: "• fast", newLineNum: 7 })
 })
 
@@ -320,7 +343,7 @@ test("in the side-by-side view the rendered rows sit in the new half, and j and 
 
   type("h", "h")
   expect(mounted.ctx.split.source().side).toBe("left")
-  type("j", "j")
+  type("j", "j", "j")
   expect(cursorRow()).toMatchObject({ content: "• fast", rendered: true })
   type("k")
   expect(cursorRow()).toMatchObject({ newLineNum: 6, rendered: true })
@@ -374,5 +397,6 @@ test("gR colours a fenced ts block by typescript: a label sapphire, a comment ov
   const comment = cellOf(rows, "// AAX")
   expect(rows.join("\n")).not.toContain("```")
   expect(fgAt(spans, holder.x, holder.y)).toEqual(sapphire)
-  expect(fgAt(spans, comment.x, comment.y)).toEqual(ints(theme.overlay0))
+  // On the code block's surface0 a comment is lifted just far enough to read, as on any shade.
+  expect(fgAt(spans, comment.x, comment.y)).toEqual(ints(legibleOn(theme.overlay0, theme.surface0)))
 })

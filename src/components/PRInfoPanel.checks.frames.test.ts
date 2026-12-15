@@ -30,7 +30,9 @@ describe("the description", () => {
     expect(fgAt(spans, ...find(lines, "Adds"))).toEqual(ints(MARKDOWN_WHITE))
     expect(attributesAt(spans, ...find(lines, "skill"))).toBe(1)
     expect(fgAt(spans, ...find(lines, "- one"))).toEqual(ints(theme.yellow))
-    expect(fgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.green))
+    // Inline code: the text's colour on a pill.
+    expect(fgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.text))
+    expect(bgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.surface0))
   })
 
   test("says there is none when the body is empty", async () => {
@@ -96,7 +98,9 @@ describe("the description", () => {
     expect(panel.getCursorIndex()).toBe(40)
     expect(lines[12]).toBe("    - two")
     expect(bgAt(spans, 4, 12)).toEqual(ints(theme.surface1))
-    expect(fgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.green))
+    // Inline code: the text's colour on a pill.
+    expect(fgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.text))
+    expect(bgAt(spans, ...find(lines, "two"))).toEqual(ints(theme.surface0))
     expect(bgAt(spans, 4, 11)).toEqual(ints(theme.base))
   })
 })

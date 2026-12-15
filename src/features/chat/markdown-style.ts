@@ -31,7 +31,10 @@ export function chatSyntaxStyle(renderer: CliRenderer): SyntaxStyle {
         "markup.heading": { fg: fg(theme.blue), bold: true },
         "markup.strong": { bold: true },
         "markup.italic": { italic: true },
-        "markup.raw": { fg: fg(theme.green) },
+        // Inline code is a pill, as GitHub draws it; a block keeps the column's shade, since a background
+        // on its text alone would end ragged at every line's last character.
+        "markup.raw": { fg: fg(theme.text), bg: fg(theme.surface0) },
+        "markup.raw.block": { fg: fg(theme.green) },
         "markup.link": { fg: fg(theme.sapphire), underline: true },
         "markup.list": { fg: fg(theme.yellow) },
       },

@@ -49,6 +49,7 @@ import { createFlashState } from "../vim-diff/flash-state"
 import { FileParses, type Parse } from "../vim-diff/file-parses"
 import { createSearchState } from "../vim-diff/search-state"
 import { buildLineMapping } from "../app/init"
+import { measureRenderedPane } from "../features/rendered-markdown/width"
 import { createFramePass, type FramePassContext } from "../app/frame-pass"
 import { columnWidthsOf } from "../app/column-widths"
 import { createStatusBarIsland } from "../app/status-bar"
@@ -289,6 +290,13 @@ export async function mountApp(
   }
   const framePass = createFramePass(framePassContext)
   render = () => {
+    measureRenderedPane(
+      renderedMarkdown,
+      { ...state, chatOpen: chatColumnState.open(), chatExpanded: chatColumnState.expanded(), agentThreadsOpen: agentThreads.open() },
+      renderer.width,
+      diffOptions.splitView(),
+      mapping.lineCount
+    )
     if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) mapping = buildMapping()
     framePass()
   }

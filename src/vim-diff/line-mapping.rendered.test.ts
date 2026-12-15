@@ -78,7 +78,7 @@ describe("a rendered markdown file in the mapping", () => {
 
   test("each row counts on the new side at its source line, and has no old side", () => {
     const rows = mapping("single").allLines
-    expect(rows.map((row) => row.newLineNum)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(rows.map((row) => row.newLineNum)).toEqual([1, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12])
     expect(rows.every((row) => row.oldLineNum === undefined)).toBe(true)
     const shipping = rows.find((row) => row.content === "Shipping")!
     expect(shipping.sourceContent).toBe("## Shipping")
@@ -90,7 +90,7 @@ describe("a rendered markdown file in the mapping", () => {
   test("a row inside the diff's hunks is not expanded, one outside is", () => {
     const rows = mapping("single").allLines
     const expanded = rows.filter((row) => row.expanded).map((row) => row.newLineNum)
-    expect(expanded).toEqual([1, 2, 10, 11, 12])
+    expect(expanded).toEqual([1, 1, 2, 10, 11, 12])
   })
 
   test("the file header says the file is rendered", () => {

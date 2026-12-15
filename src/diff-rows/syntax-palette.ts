@@ -47,6 +47,18 @@ export const SYNTAX_PALETTE: Record<string, CaptureStyle> = {
   "markup.list": { fg: theme.blue },
   "markup.quote": { fg: theme.overlay1, italic: true },
 
+  // A markdown file drawn rendered (spec 111). Names of their own, so the
+  // source's highlighting keeps its colours: a pill behind `code` there
+  // would sit behind the backticks too.
+  "rendered.code": { fg: theme.text, bg: theme.surface0 },
+  "rendered.code.language": { fg: theme.overlay0, italic: true },
+  "rendered.link": { fg: theme.blue, underline: true },
+  // The dimmest shade the legibility floor leaves alone.
+  "rendered.rule": { fg: theme.overlay0 },
+  "rendered.quote": { fg: theme.subtext0 },
+  "rendered.quote.bar": { fg: theme.overlay0 },
+  "rendered.table.header": { fg: theme.text, bold: true },
+
   // Search highlight styles
   "search.match": { bg: theme.yellow, fg: theme.base },
   "search.current": { bg: theme.peach, fg: theme.base },

@@ -34,10 +34,29 @@ describe("createRenderedMarkdownState", () => {
 
   test("rowsFor renders a file's text once and again only when the text changes", () => {
     const rendered = createRenderedMarkdownState()
-    const first = rendered.rowsFor("README.md", "# a")
+    const first = rendered.rowsFor("README.md", "a")
     expect(first.map((row) => row.text)).toEqual(["a"])
-    expect(rendered.rowsFor("README.md", "# a")).toBe(first)
-    expect(rendered.rowsFor("README.md", "# b").map((row) => row.text)).toEqual(["b"])
+    expect(rendered.rowsFor("README.md", "a")).toBe(first)
+    expect(rendered.rowsFor("README.md", "b").map((row) => row.text)).toEqual(["b"])
+  })
+
+  test("a file is rendered again, and stale until it is, once the pane's width changes", () => {
+    const rendered = createRenderedMarkdownState()
+    const source = "one two three four five six seven eight nine ten"
+    rendered.toggle("README.md")
+    rendered.setWidth(40)
+    const wide = rendered.rowsFor("README.md", source)
+    expect(wide.map((row) => row.text)).toEqual(["one two three four five six seven eight", "nine ten"])
+    expect(rendered.stale(() => source)).toBe(false)
+
+    rendered.setWidth(20)
+    expect(rendered.stale(() => source)).toBe(true)
+    expect(rendered.rowsFor("README.md", source).map((row) => row.text)).toEqual([
+      "one two three four",
+      "five six seven eight",
+      "nine ten",
+    ])
+    expect(rendered.stale(() => source)).toBe(false)
   })
 
   test("stale until a rendered file's loaded text has been rendered, and again once it changes", () => {
