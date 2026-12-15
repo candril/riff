@@ -73,6 +73,22 @@ export function workingCopyOf(target?: string): string | null {
 }
 
 /**
+ * The two revisions a jj review compares. A working copy runs from trunk. A
+ * revision runs from its parent, as `jj diff -r` does; so does a range like
+ * `trunk()..R`, whose files `jj file show` cannot read as given, since it
+ * takes exactly one revision: its new side is the range's head and its old
+ * side what the oldest change in it was written on.
+ */
+export function jjSidesOf(target?: string): { base: string; head: string; live: boolean } {
+  const workingCopy = workingCopyOf(target)
+  if (workingCopy) return { base: "trunk()", head: workingCopy, live: true }
+  // A plain name, or one walked back or forward with - and +, is one
+  // revision; leaving it unwrapped keeps it readable where riff shows it.
+  if (/^[\w.@/+-]+$/.test(target!) && !target!.includes("..")) return { base: `${target}-`, head: target!, live: false }
+  return { base: `roots(${target})-`, head: `heads(${target})`, live: false }
+}
+
+/**
  * Get diff using jj
  * Uses default context (3 lines) - expand functionality shows more on demand
  */
@@ -308,7 +324,7 @@ export async function getFileContent(
 /**
  * Get file content using jj
  */
-async function getJjFileContent(filename: string, target?: string): Promise<string> {
+export async function getJjFileContent(filename: string, target?: string): Promise<string> {
   if (!target) {
     // The working copy is the new side of a local diff, and it is right
     // there: a read beats spawning `jj file show` for the same bytes, and
@@ -325,8 +341,11 @@ async function getJjFileContent(filename: string, target?: string): Promise<stri
     return result.text()
   }
 
-  // Specific revision
-  return await commandText(["jj", "file", "show", filename, "-r", target])
+  return await commandText(["jj", "file", "show", filename, "-r", jjSidesOf(target).head])
+}
+
+export async function getJjOldFileContent(filename: string, target?: string): Promise<string> {
+  return await commandText(["jj", "file", "show", filename, "-r", jjSidesOf(target).base])
 }
 
 /** The new side of a git review: the working tree whenever the diff runs to it. */
@@ -376,9 +395,7 @@ export async function getOldFileContent(
 
   try {
     if (vcs === "jj") {
-      // A working copy is diffed from trunk; a revision from its parent.
-      const revision = workingCopyOf(target) ? "trunk()" : `${target}-`
-      return await commandText(["jj", "file", "show", filename, "-r", revision])
+      return await getJjOldFileContent(filename, target)
     }
 
     return await getGitOldFileContent(filename, target)

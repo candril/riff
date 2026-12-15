@@ -1,6 +1,6 @@
 import type { DiffLine } from "../../vim-diff/types"
 import { gitSidesOf, type GitBase } from "../git-target"
-import { workingCopyOf } from "../local"
+import { jjSidesOf } from "../local"
 
 export type BlameSide = "head" | "base"
 
@@ -18,9 +18,8 @@ export const blameSideOf = (type: DiffLine["type"]): BlameSide => (type === "del
 
 /** The same revisions getLocalDiff diffs and getFileContent / getOldFileContent read. */
 export function jjSide(side: BlameSide, target?: string): SideRevision {
-  const workingCopy = workingCopyOf(target)
-  if (side === "base") return { tool: "jj", rev: workingCopy ? "trunk()" : `${target}-`, live: false }
-  return workingCopy ? { tool: "jj", rev: workingCopy, live: true } : { tool: "jj", rev: target!, live: false }
+  const sides = jjSidesOf(target)
+  return side === "base" ? { tool: "jj", rev: sides.base, live: false } : { tool: "jj", rev: sides.head, live: sides.live }
 }
 
 export function gitSide(side: BlameSide, target?: string): SideRevision {
