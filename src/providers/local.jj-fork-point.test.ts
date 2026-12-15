@@ -30,16 +30,16 @@ async function moveTrunk(message: string, files: Record<string, string>): Promis
   await jj`jj git push -b main`
 }
 
-const changes: Record<"A" | "B" | "R" | "M" | "T1", string> = { A: "", B: "", R: "", M: "", T1: "" }
+const changes: Record<"A" | "B" | "R" | "M" | "N" | "T1", string> = { A: "", B: "", R: "", M: "", N: "", T1: "" }
 
 /*
  * main@origin is trunk(), and moves after every fork:
  *
- *   R = merge(A, B)   M = merge(A, T1)
+ *   R = merge(A, B)   M = merge(A, T1)   N = merge(A, T2)
  *   A on T0, B on T1, trunk now at T2
  *
  * trunk()..R has two roots, A and B, written on different trunk commits; trunk()..M runs through T1, a commit of
- * trunk's, which `jj diff -r` calls a gap. Neither is rebased onto T2.
+ * trunk's, which `jj diff -r` calls a gap. Neither is rebased onto T2. N merged the current trunk in.
  */
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "riff-jj-fork-point-"))
@@ -66,6 +66,8 @@ beforeAll(async () => {
   changes.R = await commit("R", { "c.txt": "R" })
   await jj`jj new ${changes.A} ${changes.T1}`
   changes.M = await commit("M", { "m.txt": "M" })
+  await jj`jj new ${changes.A} main`
+  changes.N = await commit("N", { "n.txt": "N" })
 })
 
 afterAll(async () => {
@@ -110,6 +112,20 @@ describe("a jj range trunk has moved past, with merges and several roots", () =>
       expect(await inRepo(() => getJjFileContent("a.txt", target()))).toBe("A\n")
     })
   }
+
+  test("trunk()..N, which merged the current trunk in, runs from trunk and shows none of trunk's commits", async () => {
+    const expected = await jj`jj diff --git --from ${"trunk()"} --to ${changes.N}`.text()
+    expect(expected).not.toContain("t.txt")
+    expect(await inRepo(() => getLocalDiff(`trunk()..${changes.N}`))).toBe(expected)
+    expect(await inRepo(() => getJjOldFileContent("t.txt", `trunk()..${changes.N}`))).toBe("t2\n")
+  })
+
+  test("a range already in trunk is an empty diff, not a jj error", async () => {
+    expect(await inRepo(() => getLocalDiff(`trunk()..${changes.T1}`))).toBe("")
+    const { state } = await inRepo(() => initializeAppState({ mode: "local", target: `trunk()..${changes.T1}` }))
+    expect(state.error).toBeNull()
+    expect(state.files).toEqual([])
+  })
 
   test("riff opens a range on the combined view of all its commits, not on one of them", async () => {
     const { state } = await inRepo(() => initializeAppState({ mode: "local", target: `trunk()..${changes.R}` }))

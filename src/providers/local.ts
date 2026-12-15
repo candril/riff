@@ -82,19 +82,35 @@ function isSingleJjRevision(target: string): boolean {
  * revision runs from its parent, as `jj diff -r` does. A range like
  * `trunk()..R` runs from its head back to where it forked: the newest commits
  * outside it that it was written on. For `trunk()..R` that is
- * `fork_point(trunk() | R)`, so a branch trunk has moved past since, one that
- * merged trunk in, or one with several roots still shows only its own work.
- * The parents of its roots would not do: several roots have several, and a
- * merge of trunk was written on trunk's newer commit, not on the root's
- * parent. `fork_point` settles the rare boundary of incomparable commits on
- * one revision, since `jj file show` takes exactly one.
+ * `fork_point(trunk() | R)`: `trunk()` itself once R has merged the current
+ * trunk in, otherwise the last trunk commit R saw, so a branch trunk has
+ * moved past since, one that merged an older trunk in, or one with several
+ * roots still shows only its own work. The parents of its roots would not do:
+ * several roots have several, and a merge of trunk was written on trunk's
+ * newer commit, not on the root's parent. `fork_point` settles the rare
+ * boundary of incomparable commits on one revision, since `jj file show`
+ * takes exactly one.
+ *
+ * An empty range (R already in trunk) has no head and no fork point, and jj
+ * refuses a revset that names no revision, so both sides fall back to one
+ * revision and the diff between them is empty.
  */
 export function jjSidesOf(target?: string): { base: string; head: string; live: boolean } {
   const workingCopy = workingCopyOf(target)
   if (workingCopy) return { base: "trunk()", head: workingCopy, live: true }
   if (isSingleJjRevision(target!)) return { base: `${target}-`, head: target!, live: false }
   const range = `(${target})`
-  return { base: `fork_point(heads(parents(${range}) ~ ${range}))`, head: `heads(${range})`, live: false }
+  // Only a plain head: `trunk()..R | X` is `(trunk()..R) | X`, whose head is not R.
+  const fromTrunk = /^trunk\(\)\.\.([^|&~]+)$/.exec(target!)
+  if (fromTrunk && !fromTrunk[1]!.includes("..")) {
+    const base = `fork_point(trunk() | (${fromTrunk[1]}))`
+    return { base, head: `coalesce(heads(${range}), ${base})`, live: false }
+  }
+  return {
+    base: `coalesce(fork_point(heads(parents(${range}) ~ ${range})), trunk())`,
+    head: `coalesce(heads(${range}), trunk())`,
+    live: false,
+  }
 }
 
 /**

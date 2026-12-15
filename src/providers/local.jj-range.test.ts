@@ -89,11 +89,16 @@ const reviewOf = (viewingCommit: string | null): AppState => ({ ...commitsReview
 describe("a jj range with several commits", () => {
   test("names its head and where it forked as the two sides", () => {
     expect(jjSidesOf("trunk()..R")).toEqual({
-      base: "fork_point(heads(parents((trunk()..R)) ~ (trunk()..R)))",
-      head: "heads((trunk()..R))",
+      base: "fork_point(trunk() | (R))",
+      head: "coalesce(heads((trunk()..R)), fork_point(trunk() | (R)))",
       live: false,
     })
-    expect(jjSidesOf("a..b")).toEqual({ base: "fork_point(heads(parents((a..b)) ~ (a..b)))", head: "heads((a..b))", live: false })
+    expect(jjSidesOf("a..b")).toEqual({
+      base: "coalesce(fork_point(heads(parents((a..b)) ~ (a..b))), trunk())",
+      head: "coalesce(heads((a..b)), trunk())",
+      live: false,
+    })
+    expect(jjSidesOf("trunk()..R | X").base).toBe("coalesce(fork_point(heads(parents((trunk()..R | X)) ~ (trunk()..R | X))), trunk())")
     expect(jjSidesOf("xyz")).toEqual({ base: "xyz-", head: "xyz", live: false })
     expect(jjSidesOf("@--")).toEqual({ base: "@---", head: "@--", live: false })
     expect(jjSidesOf("feature/v1.2")).toEqual({ base: "feature/v1.2-", head: "feature/v1.2", live: false })

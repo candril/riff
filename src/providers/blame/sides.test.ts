@@ -11,7 +11,7 @@ test("a removed line is blamed on the base side, any other on the head", () => {
 test.each([
   ["no target", undefined, { rev: "@", live: true }, { rev: "trunk()", live: false }],
   ["a revision", "xyz", { rev: "xyz", live: false }, { rev: "xyz-", live: false }],
-  ["a range", "trunk()..R", { rev: "heads((trunk()..R))", live: false }, { rev: "fork_point(heads(parents((trunk()..R)) ~ (trunk()..R)))", live: false }],
+  ["a range", "trunk()..R", { rev: "coalesce(heads((trunk()..R)), fork_point(trunk() | (R)))", live: false }, { rev: "fork_point(trunk() | (R))", live: false }],
   ["another workspace's working copy", "agent@", { rev: "agent@", live: true }, { rev: "trunk()", live: false }],
 ])("jj, %s", (_, target, head, base) => {
   expect(jjSide("head", target)).toEqual({ tool: "jj", ...head })
