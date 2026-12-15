@@ -170,5 +170,10 @@ export function openChat(mounted: Mounted) {
 export function moveTo(mounted: Mounted, vimState: () => { line: number }, content: string) {
   const target = mounted.ctx.getLineMapping().allLines.findIndex((line) => line.content === content)
   expect(target).toBeGreaterThan(vimState().line)
-  while (vimState().line < target) mounted.setup.mockInput.pressKey("j")
+  // A synchronous loop never yields to bun's test timeout, so a j that stops moving the cursor must fail here.
+  while (vimState().line < target) {
+    const before = vimState().line
+    mounted.setup.mockInput.pressKey("j")
+    if (vimState().line <= before) throw new Error(`moveTo: j left the cursor at line ${before}, short of line ${target} (${JSON.stringify(content)})`)
+  }
 }

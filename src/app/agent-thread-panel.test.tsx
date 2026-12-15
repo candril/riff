@@ -115,7 +115,10 @@ test("a highlighted answer taller than the panel shows from its top, and scrollB
   expect(drawn).toContain("↑")
   expect(island.scrollBy(1)).toBe(false)
 
-  while (island.scrollBy(-1)) steps--
+  while (island.scrollBy(-1)) {
+    steps--
+    expect(steps).toBeGreaterThanOrEqual(0)
+  }
   drawn = await frame()
   expect(drawn).toContain("line 1 of the answer")
   expect(island.scrollBy(-1)).toBe(false)

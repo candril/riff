@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { mountApp } from "../testing/app-render"
-import { keysOn } from "../testing/chat-keys"
+import { keysOn, moveTo } from "../testing/chat-keys"
 import { agentThread } from "../testing/agent-threads"
 import { executeAction, type ActionHandlers } from "../features/action-menu/execute"
 import { paletteCommandRunner } from "./palette-commands"
@@ -215,7 +215,7 @@ test("outside a PR the toggle opens nothing", async () => {
 
 test("Ctrl-r opens the panel on the thread at the diff's cursor, and Ctrl-r inside it closes it, as Ctrl-t does the human panel", async () => {
   const { mounted } = await agentApp()
-  while (cursorContent(mounted) !== "export const line4 = 4") mounted.setup.mockInput.pressKey("j")
+  moveTo(mounted, () => mounted.ctx.getVimState(), "export const line4 = 4")
   mounted.setup.mockInput.pressKey("r", { ctrl: true })
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(true)
