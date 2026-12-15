@@ -100,7 +100,8 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     focused: state.focusedPanel === "agent-threads",
     expanded: state.inlineCommentOverlay.expanded,
     width: panelWidth,
-    viewportRows: threadViewportRows(panelRows, composerHeight),
+    // The agent panel has no row of key hints while it does not have focus.
+    viewportRows: threadViewportRows(panelRows, composerHeight ?? (state.focusedPanel === "agent-threads" ? null : 0)),
     pickerRoom: pickerRoom > 0 ? pickerRoom : null,
     mentionPicker: null,
     commandPicker: composing ? slashPicker(agentThreads.linked === true, agentThreads.slash ?? null) : null,

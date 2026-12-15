@@ -131,16 +131,16 @@ describe("a folded agent thread's row", () => {
   const rowOf = (thread: AgentThread, view: AgentPanelView = fold) => agentModel([thread], {}, view).threads.find((t) => t.key === "t1")!.row!
   const statusOf = (thread: AgentThread, view: AgentPanelView = fold) => textOf(rowOf(thread, view).status ?? []).trim()
 
-  test("says the anchor, the latest message's first words and how many there are", () => {
+  test("says the anchor and the latest message's first words, not how many there are", () => {
     const row = rowOf(asked())
     expect(row.gutter.trim()).toBe("PR")
     expect(row.author).toBe("")
     expect(row.preview).toBe("/opencode set the status")
-    expect(row.replies).toBe("3 msgs")
+    expect(row.replies).toBeNull()
     const onLine = rowOf(agentThread("t1", { anchor: { filename: "src/greet.ts", line: 3, side: "RIGHT" } }))
     expect(onLine.gutter.trim()).toBe(":3")
     expect(onLine.preview).toBe("why t1?")
-    expect(onLine.replies).toBe("1 msg")
+    expect(onLine.replies).toBeNull()
   })
 
   test("says nothing of an agent while none has answered", () => {
@@ -152,19 +152,18 @@ describe("a folded agent thread's row", () => {
     expect(statusOf(asked({ state: "working" }))).toBe(`${SPIN} opencode working`)
     expect(statusOf(asked(), { ...fold, streaming: new Map([["t1", ""]]) })).toBe(`${SPIN} riff thinking`)
     expect(statusOf(asked(), { ...fold, streaming: new Map([["t1", "so far"]]) })).toBe(`${SPIN} riff answering`)
-    // The pending row is no message: the count and the preview are the stored ones'.
-    const row = rowOf(asked({ state: "working" }))
-    expect(row.replies).toBe("3 msgs")
+    // The pending row is no message: the preview is the stored one's.
+    const row = agentModel([asked({ state: "working" })], { width: 50 }, fold).threads.find((t) => t.key === "t1")!.row!
     // Cut short for the spinner's room.
     expect(row.preview).toStartWith("/opencode set the")
     expect(row.preview).toEndWith("…")
   })
 
-  test("says done or failed once a run ended, the summary left to the open thread", () => {
-    expect(statusOf(asked())).toBe("✓ done")
+  test("says failed once a run failed, and nothing once one is done", () => {
+    expect(statusOf(asked())).toBe("")
     const answered = asked({ state: "done", summary: "edited 3 files" })
     const done = { ...answered, messages: [...answered.messages, { author: "opencode" as const, at: "2026-12-14T11:53:00Z", body: "set" }] }
-    expect(statusOf(done)).toBe("✓ done")
+    expect(statusOf(done)).toBe("")
     expect(rowOf(done).preview).toBe("set")
     expect(statusOf(asked({ state: "failed", summary: "no session" }))).toBe("✗ failed")
   })

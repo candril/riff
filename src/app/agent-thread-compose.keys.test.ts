@@ -134,8 +134,8 @@ test("a thread started with A opens alone: every other thread folds, the one unf
   expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["t1", "t2"]))
   const drawn = await mounted.frame()
   expect(drawn).toContain("why eight?")
-  expect(drawn).toMatch(/:2 +first\? +1 msg/)
-  expect(drawn).toMatch(/:5 +second\? +1 msg/)
+  expect(drawn).toMatch(/:2 +first\? *\n/)
+  expect(drawn).toMatch(/:5 +second\? *\n/)
   expect(mounted.agentThreads.threads().map((t) => t.id)).toContain(created)
 })
 

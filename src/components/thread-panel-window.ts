@@ -94,7 +94,7 @@ function itemRows(items: readonly PanelItem[], index: number, start: number, bud
   const above = index > start ? items[index - 1] : undefined
   const own = item.kind === "shelf"
     ? FOLDED_THREAD_ROWS
-    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth, budget.gutters.get(item.thread.filename) ?? 0)
+    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth, budget.gutters.get(item.thread.filename) ?? 0, budget.keepAuthorRow)
   return leadRows(leadOf(stackItem(item), above && stackItem(above), budget.grouped)) + own
 }
 

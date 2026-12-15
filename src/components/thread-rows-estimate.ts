@@ -1,6 +1,7 @@
 import type { Comment } from "../types"
 import { extractCommentImages } from "../utils/comment-images"
 import { wordWrapRows } from "./word-wrap-rows"
+import { isPendingRow } from "../features/agent-threads/adapter"
 
 /** The thread panel host's side padding (`app/thread-panel.tsx`). */
 export const PANEL_PADDING_X = 1
@@ -40,6 +41,21 @@ export interface ThreadRowBudget {
   viewportRows: number
   /** The threads come under file headers, which take rows of their own. */
   grouped: boolean
+  /** An agent message whose author row stays though its author spoke just before: it carries the agent's state (`authorRowShown`). */
+  keepAuthorRow?: (comment: Comment) => boolean
+}
+
+/**
+ * Whether a comment is drawn with its author row. In an agent thread (spec
+ * 121) a run of messages by one author reads as one: only the first of the
+ * run says who, unless the row has an agent's state to carry, or the
+ * message is the row an agent is still answering in. A review comment
+ * always has its row.
+ */
+export function authorRowShown(comment: Comment, previous: Comment | undefined, keep?: (comment: Comment) => boolean): boolean {
+  if (comment.kind !== "agent" || previous === undefined) return true
+  if (isPendingRow(comment.id) || keep?.(comment)) return true
+  return comment.author !== previous.author
 }
 
 /** The columns of the panel's comment stack, inside the host's and the viewport's padding. */
@@ -117,7 +133,7 @@ export function textIndent(gutter: number): number {
  * reactions. Fenced code is drawn unwrapped, so each of its lines is one
  * row; the rest of markdown is not modelled.
  */
-function commentRows(comment: Comment, textWidth: number, gutter: number): number {
+function commentRows(comment: Comment, textWidth: number, gutter: number, authorRow = true): number {
   const bodyWidth = Math.max(1, textWidth - textIndent(gutter))
   const body = extractCommentImages(comment.localEdit ?? comment.body)
   let rows = 0
@@ -128,24 +144,34 @@ function commentRows(comment: Comment, textWidth: number, gutter: number): numbe
     if (fence) fenced = !fenced
   }
   const reactions = comment.reactions?.some((reaction) => reaction.count > 0 || reaction.viewerHasReacted) ? 1 : 0
-  return AUTHOR_ROWS + rows + body.images.length + reactions
+  // A message without its author row still has a row: its text starts on the row the author's would be.
+  return Math.max(1, (authorRow ? AUTHOR_ROWS : 0) + rows + body.images.length + reactions)
 }
 
 /**
  * The rows from a comment's top to the next entry's, for an entry no layout
  * can be read for: its own rows and the blank row that parts it from what
  * follows, as a shelf's stop is the shelf's row and a blank one. `gutter`
- * is the comment's file's.
+ * is the comment's file's; `previous` the comment before it in its thread.
  */
-export function estimatedCommentRows(comment: Comment, textWidth: number, gutter: number): number {
+export function estimatedCommentRows(comment: Comment, textWidth: number, gutter: number, previous?: Comment): number {
   if (comment.shelf) return 1 + FOLDED_THREAD_ROWS
-  return COMMENT_GAP + commentRows(comment, textWidth, gutter)
+  return COMMENT_GAP + commentRows(comment, textWidth, gutter, authorRowShown(comment, previous))
 }
 
 /** A thread's own rows, without what leads it: its one row while folded, every comment while open. */
-export function estimatedThreadRows(comments: readonly Comment[], folded: boolean, textWidth: number, gutter: number): number {
+export function estimatedThreadRows(
+  comments: readonly Comment[],
+  folded: boolean,
+  textWidth: number,
+  gutter: number,
+  keepAuthorRow?: (comment: Comment) => boolean
+): number {
   if (folded) return FOLDED_THREAD_ROWS
-  return comments.reduce((rows, comment) => rows + commentRows(comment, textWidth, gutter), (comments.length - 1) * COMMENT_GAP)
+  return comments.reduce(
+    (rows, comment, i) => rows + commentRows(comment, textWidth, gutter, authorRowShown(comment, comments[i - 1], keepAuthorRow)),
+    (comments.length - 1) * COMMENT_GAP
+  )
 }
 
 /** What is drawn above a thread: its file's header where it starts the file's group, and the blank rows. */

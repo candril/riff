@@ -819,3 +819,21 @@ describe("the thread panel's empty state", () => {
     expect(fgOf(rows, spans, "No comments")).toEqual(ints(theme.overlay0))
   })
 })
+
+describe("the human thread panel beside the agent panel's lean one (spec 121)", () => {
+  test("keeps every author row and age, its files' counts, a folded thread's replies and its hints unfocused", async () => {
+    const comments = [
+      comment("h1", 3, { createdAt: minutesAgo(120) }),
+      comment("h2", 3, { inReplyTo: "h1", body: "and another thing", createdAt: minutesAgo(5) }),
+      comment("f1", 9, { author: "bob" }),
+      comment("f2", 9, { inReplyTo: "f1" }),
+    ]
+    const { rows } = await mountPanel({ comments, scopeFilename: null, expandedThreadIds: new Set(["f1"]) }, WIDE)
+    expect(rows[rowWith(rows, "src/greet.ts")]!.slice(3)).toMatch(/^src\/greet\.ts\s+2 open$/)
+    // The same author twice is named twice, each comment with its own age.
+    expect(rows[rowWith(rows, ":3  alice")]!).toMatch(/2h$/)
+    expect(rows[rowWith(rows, "body of h1") + 2]!.slice(3)).toMatch(/^ {6}alice\s+5m$/)
+    expect(rows[rowWith(rows, ":9  bob")]!).toMatch(/\+1$/)
+    expect(hintRow(rows)).toBe("Ctrl-l focus  Ctrl-t close")
+  })
+})

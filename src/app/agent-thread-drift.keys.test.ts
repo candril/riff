@@ -60,8 +60,8 @@ test("the panel says where a thread moved and that a lost one is lost, folded; t
   const drawn = await mounted.frame()
   expect(drawn).toContain("moved :3 → :5")
   expect(drawn).toContain("⊘ lost")
-  // Folded: one row, its latest message and the count, the question above it not drawn.
-  expect(drawn).toMatch(/:7 +seven is handled +2 msgs +⊘ lost +✓ done/)
+  // Folded: one row, its latest message, the question above it not drawn.
+  expect(drawn).toMatch(/:7 +seven is handled +⊘ lost *\n/)
   expect(drawn).not.toContain("about line seven")
   expect(mounted.agentThreads.stored().map((t) => t.anchor?.line)).toEqual([3, 7])
 })

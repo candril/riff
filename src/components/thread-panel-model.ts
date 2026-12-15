@@ -9,7 +9,7 @@ import type { AtPicker } from "./at-picker"
 import { fitPicker, threadPanelPicker, type ThreadPanelPicker } from "./thread-panel-picker"
 import { fitPanelHints, threadPanelHints, type Hint } from "./thread-panel-hints"
 import { stackItem, windowThreads } from "./thread-panel-window"
-import { CARET_WIDTH, GUTTER_GAP, lineLabel, onNoLine, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
+import { authorRowShown, CARET_WIDTH, GUTTER_GAP, lineLabel, onNoLine, textIndent, threadLeads, threadTextWidth, type ThreadLead } from "./thread-rows-estimate"
 import { conversationLabel } from "../features/inline-comment-overlay/conversation"
 import { authorColour, isViewer } from "./author-colour"
 import type { Segment } from "./pr-info-conversation-parts"
@@ -184,6 +184,12 @@ export interface ThreadCommentModel {
   gutter: string
   author: string
   authorFg: string
+  /**
+   * The row that says who and when. An agent message by the author of the
+   * one before has none (`authorRowShown`): its caret and gutter lead its
+   * text's first row instead.
+   */
+  authorRow: boolean
   /** What is out of the ordinary about the comment or its thread, in words, each in the colour of what it says. */
   notes: Segment[]
   time: string
@@ -224,7 +230,7 @@ export interface ThreadPanelModel {
    */
   composer: { mode: "compose" | "edit"; label: Segment[]; quote: Segment[] | null } | null
   picker: ThreadPanelPicker
-  /** Null while composing: the composer's keys would not fit the panel's width. */
+  /** Null while composing: the composer's keys would not fit the panel's width. The agent panel has none while it lacks focus. */
   hints: Hint[] | null
 }
 
@@ -237,7 +243,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
     { toggledThreadIds: input.expandedThreadIds, openShelves: input.openShelves },
     input.highlightedIndex,
     input.expanded,
-    { textWidth, viewportRows: input.viewportRows, grouped }
+    { textWidth, viewportRows: input.viewportRows, grouped, ...(input.agent ? { keepAuthorRow: keepsAuthorRow(input) } : {}) }
   )
   const highlighted = displayOrder[input.highlightedIndex]
   const isComposing = mode === "compose" || mode === "edit"
@@ -323,7 +329,8 @@ function fileHeader(filename: string, threads: readonly Thread[], lead: ThreadLe
   }
   const resolved = ofFile.filter((thread) => thread.resolved).length
   const open = ofFile.length - resolved
-  const counts: Segment[] = [
+  // The agent panel counts its threads once, in its header.
+  const counts: Segment[] = agent ? [] : [
     ...(open > 0 ? [{ text: `${open} open`, fg: COUNT_FG }] : []),
     ...(open > 0 && resolved > 0 ? [{ text: " · ", fg: theme.overlay0 }] : []),
     ...(resolved > 0 ? [{ text: `${resolved} ✓`, fg: DONE_FG }] : []),
@@ -438,12 +445,17 @@ function threadModel(
   const dim = writing !== null && !written
   const gutter = (onNoLine(root) ? "" : lineLabel(root)).padEnd(lead.gutter)
   if (!collapsed) {
+    const keep = input.agent ? keepsAuthorRow(input) : undefined
+    const authorRows = thread.comments.map((comment, i) => authorRowShown(comment, thread.comments[i - 1], keep))
+    const times = input.agent ? agentTimes(thread, authorRows, input.now) : thread.comments.map((comment) => formatTimeAgo(comment.createdAt, input.now))
     return {
       key: root.id,
       file: lead.file,
       row: null,
       comments: thread.comments.map((comment, i) =>
         commentModel(comment, input, {
+          authorRow: authorRows[i]!,
+          time: times[i]!,
           gap: i === 0 ? lead.gap : 1,
           reply: i > 0,
           gapMarked: replying && i > 0,
@@ -461,11 +473,11 @@ function threadModel(
   const highlighted = replying || root.id === highlightedId
   const flashLabel = input.flashLabels.get(root.id)
   const agent = input.agent !== undefined
-  // Folded, an agent thread says where it got to rather than how it started: its latest message, and how many there are.
+  // Folded, an agent thread says where it got to rather than how it started: its latest message.
   const messages = agent ? thread.comments.filter((comment) => !isPendingRow(comment.id)) : thread.comments
   const shown = agent ? (messages[messages.length - 1] ?? root) : root
   const author = agent ? "" : authorName(root, input.viewer)
-  const replies = agent ? `${messages.length} msg${messages.length === 1 ? "" : "s"}` : thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
+  const replies = agent ? null : thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
   const status = agent ? foldedAgentStatus(thread, input) : null
   const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...status] : null
@@ -505,8 +517,9 @@ function threadModel(
 
 /**
  * Where a folded agent thread's agent is, at the row's right edge: the
- * spinner and who has it while one is on it, `✓ done` or `✗ failed` once a
- * run ended, `✓ resolved` on the shelf; nothing while none has answered.
+ * spinner and who has it while one is on it, `✗ failed` when a run failed,
+ * `✓ resolved` on the shelf. A thread at rest says nothing: that is what
+ * most of them are.
  */
 function foldedAgentStatus(thread: Thread, input: ThreadPanelInput & { now: number }): Segment[] | null {
   const agent = foldedAgentState(thread, input)
@@ -528,12 +541,33 @@ function foldedAgentState(thread: Thread, input: ThreadPanelInput & { now: numbe
   if (pending && state && state !== "idle" && state !== "done") {
     return [{ text: `${spinnerFrame(input.now)} ${pending.author} ${state}`, fg: STATUS_FG[state] }]
   }
-  const answered = thread.comments.some((comment) => !isPendingRow(comment.id) && (comment.author === "riff" || comment.author === "opencode"))
-  return answered ? [{ text: `${STATUS_SIGN.done} done`, fg: DONE_FG }] : null
+  return null
 }
 
 function agentStatusOf(comment: Comment, input: ThreadPanelInput): AgentThreadStatus | null {
   return input.agent?.statuses.get(comment.id) ?? null
+}
+
+/** A message whose row carries an agent's state keeps its author row (`authorRowShown`). */
+function keepsAuthorRow(input: ThreadPanelInput): (comment: Comment) => boolean {
+  return (comment) => {
+    const status = agentStatusOf(comment, input)
+    return status !== null && status.state !== "idle"
+  }
+}
+
+/**
+ * An agent thread's times: one, how long ago its last message came, said
+ * on the author row of the run that message is in. A pending row is no
+ * message and has no time.
+ */
+function agentTimes(thread: Thread, authorRows: readonly boolean[], now: number): string[] {
+  const times = thread.comments.map(() => "")
+  const last = thread.comments.findLastIndex((comment) => !isPendingRow(comment.id))
+  if (last < 0) return times
+  const holder = authorRows.lastIndexOf(true, last)
+  times[holder] = formatTimeAgo(thread.comments[last]!.createdAt, now)
+  return times
 }
 
 /** The braille spinner a working subagent turns, one frame per tenth of a second of the pass's clock. */
@@ -568,22 +602,17 @@ export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
 }
 
-/** The agent panel's keys, in the human panel's order and words (thread-panel-hints.ts), fitted to the panel's width. */
-function agentPanelHints(input: ThreadPanelInput, highlighted: Comment | undefined): Hint[] {
-  if (!input.focused) return [["Ctrl-l", "focus"], ["Ctrl-r", "close"]]
-  if (highlighted?.shelf) return fitPanelHints([["n", "new"], ["j/k", "nav"], ["za", input.openShelves.has(highlighted.filename) ? "close" : "open"], ["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"]], input.width)
-  const resolved = highlighted?.isThreadResolved === true
+/**
+ * The agent panel's keys, only while it has focus and only the four that
+ * act on threads; the rest are the human panel's and listed in g?.
+ */
+function agentPanelHints(input: ThreadPanelInput, highlighted: Comment | undefined): Hint[] | null {
+  if (!input.focused) return null
   // `n` starts a thread on the PR: a thread on a line is started from the diff.
-  const hints: Hint[] = [["n", "new"]]
-  if (highlighted) {
-    hints.push(["j/k", "nav"], ["za", "fold"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"])
-    // A pending row is no message yet, nothing to react to.
-    if (!isPendingRow(highlighted.id)) hints.push(["+", "react"])
-    // A thread on the PR is on no file.
-    if (highlighted.filename !== "") hints.push(["o", "open"])
-  }
-  hints.push(["Ctrl-h", "diff"], ["Ctrl-e", "expand"], ["q", "close"])
-  return fitPanelHints(hints, input.width)
+  if (highlighted?.shelf) return fitPanelHints([["n", "new"], ["za", input.openShelves.has(highlighted.filename) ? "close" : "open"]], input.width)
+  if (!highlighted) return fitPanelHints([["n", "new"]], input.width)
+  const resolved = highlighted.isThreadResolved === true
+  return fitPanelHints([["n", "new"], ["r", "reply"], ["x", resolved ? "reopen" : "resolve"], ["za", "fold"]], input.width)
 }
 
 /** Who wrote a comment, as the panel says it: the login bare, and `you` for one written here. */
@@ -649,6 +678,8 @@ function commentModel(
     thread: Thread
     /** Where the agent is, on the row it answers in. */
     status: AgentThreadStatus | null
+    authorRow: boolean
+    time: string
   }
 ): ThreadCommentModel {
   const label = input.flashLabels.get(comment.id)
@@ -665,8 +696,8 @@ function commentModel(
     author: authorName(comment, input.viewer),
     authorFg: authorColour(comment.author, input.viewer),
     notes: notesOn(comment, row.thread, comment.id === input.editingId, row.status && statusChip(row.status, input.now)),
-    // An agent's pending row is no message yet, and has no time of its own.
-    time: isPendingRow(comment.id) ? "" : formatTimeAgo(comment.createdAt, input.now),
+    authorRow: row.authorRow,
+    time: row.time,
     unseen: input.unseenIds.has(comment.id),
     highlighted: row.highlighted,
     dim: row.dim,

@@ -108,8 +108,8 @@ test("the palette's Toggle Agent Threads opens the panel focused, the PR's own t
   expect(drawn).toContain("agent threads")
   // The PR's thread has the latest message: it alone opens, the others folded to a row that still says where opencode is.
   expect(drawn).toContain("opencode  ✗ failed")
-  expect(drawn).toMatch(/:2 +fixed it +2 msgs +✓ done/)
-  expect(drawn).toMatch(/:4 +second agent ask +1 msg +\S opencode queued/)
+  expect(drawn).toMatch(/:2 +fixed it *\n/)
+  expect(drawn).toMatch(/:4 +second agent ask +\S opencode queued/)
   expect(drawn).not.toContain("first agent ask")
   expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a2"]))
   expect(mounted.agentThreads.highlightedIndex()).toBe(0)
@@ -179,7 +179,7 @@ test("j scrolls a highlighted answer taller than the panel down to its last line
   drawn = await press("j")
   expect(mounted.agentThreads.highlightedIndex()).toBe(2)
   // Folded: the panel opened on the tall thread, the latest.
-  expect(drawn).toMatch(/:2 +fixed it +2 msgs/)
+  expect(drawn).toMatch(/:2 +fixed it *\n/)
 
   // Back up into it from below, it shows its tail, and k walks it up to its first line.
   drawn = await press("k")
@@ -255,14 +255,14 @@ test("A folds every other thread as the composer opens, before anything is typed
   let drawn = await mounted.frame()
   expect(mounted.agentThreads.composing()).toMatchObject({ kind: "new" })
   expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a2", "a3"]))
-  expect(drawn).toMatch(/:4 +second agent ask +1 msg +\S opencode queued/)
+  expect(drawn).toMatch(/:4 +second agent ask +\S opencode queued/)
   expect(drawn).not.toContain("opencode  ✗ failed")
 
   await escape(mounted)
   drawn = await mounted.frame()
   expect(mounted.agentThreads.composing()).toBeNull()
   expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a3"]))
-  expect(drawn).not.toMatch(/:4 +second agent ask +1 msg/)
+  expect(drawn).not.toMatch(/:4 +second agent ask/)
 })
 
 test("a thread unfolded by hand stays open through redraws and a reload, and a folded one stays folded as a message arrives", async () => {
@@ -290,7 +290,7 @@ test("a thread unfolded by hand stays open through redraws and a reload, and a f
   drawn = await mounted.frame()
   expect(drawn).toContain("first agent ask")
   expect(drawn).toContain("about the whole PR")
-  expect(drawn).toMatch(/:4 +four is fine +2 msgs +✓ done/)
+  expect(drawn).toMatch(/:4 +four is fine *\n/)
 
   // Closed and opened again, the panel opens afresh on one thread: a1, at whose line J left the diff's cursor.
   press("q")

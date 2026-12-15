@@ -6,6 +6,7 @@ import type { CommentImage } from "../utils/comment-images"
 import { PanelMarkdown, type PanelMarkdownStyle } from "./PanelMarkdown"
 import type { Segment } from "./pr-info-conversation-parts"
 import type { FileHeaderModel, ThreadCommentModel, ThreadRowModel } from "./thread-panel-model"
+import { CARET_WIDTH } from "./thread-rows-estimate"
 
 /*
  * The panel's palette (spec 039). Most of it is grey by weight: what is
@@ -145,26 +146,36 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
       backgroundColor={comment().gapMarked ? theme.surface0 : undefined}
     >
     <box flexDirection="column" backgroundColor={comment().highlighted ? theme.surface0 : undefined}>
-      <box flexDirection="row" height={1}>
-        <box flexDirection="row" flexShrink={1} overflow="hidden">
-          <text fg={comment().caretFg}>{comment().caret}</text>
-          <Gutter text={comment().gutter} fg={fg(theme.lavender)} />
-          <text fg={fg(comment().authorFg)} attributes={TextAttributes.BOLD}>{comment().author}</text>
-          <Segments segments={comment().notes} dim={comment().dim} />
+      <Show
+        when={comment().authorRow}
+        fallback={
+          // No author row: the caret leads the text's first row, the gutter's cells kept so the text stays in its column.
+          <box flexDirection="row" minHeight={1}>
+            <text fg={comment().caretFg} flexShrink={0}>{comment().caret}</text>
+            <box paddingLeft={comment().bodyIndent - CARET_WIDTH} flexGrow={1}>
+              <Show when={comment().bodyText}>
+                <CommentBody comment={comment()} markdown={props.markdown} />
+              </Show>
+            </box>
+          </box>
+        }
+      >
+        <box flexDirection="row" height={1}>
+          <box flexDirection="row" flexShrink={1} overflow="hidden">
+            <text fg={comment().caretFg}>{comment().caret}</text>
+            <Gutter text={comment().gutter} fg={fg(theme.lavender)} />
+            <text fg={fg(comment().authorFg)} attributes={TextAttributes.BOLD}>{comment().author}</text>
+            <Segments segments={comment().notes} dim={comment().dim} />
+          </box>
+          <box flexGrow={1} />
+          <UnseenMark when={comment().unseen} />
+          <text fg={theme.overlay0} flexShrink={0}>{` ${comment().time}`}</text>
         </box>
-        <box flexGrow={1} />
-        <UnseenMark when={comment().unseen} />
-        <text fg={theme.overlay0} flexShrink={0}>{` ${comment().time}`}</text>
-      </box>
-      <Show when={comment().bodyText}>
-        <box paddingLeft={comment().bodyIndent}>
-          <PanelMarkdown
-            id={`inline-overlay-body-${comment().key}`}
-            text={comment().bodyText}
-            style={props.markdown}
-            dim={comment().dim}
-          />
-        </box>
+        <Show when={comment().bodyText}>
+          <box paddingLeft={comment().bodyIndent}>
+            <CommentBody comment={comment()} markdown={props.markdown} />
+          </box>
+        </Show>
       </Show>
       <ImageRows images={comment().images} indent={comment().bodyIndent} />
       <Show when={comment().reactions}>
@@ -176,6 +187,17 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
       </Show>
     </box>
     </box>
+  )
+}
+
+function CommentBody(props: { comment: ThreadCommentModel; markdown: PanelMarkdownStyle }) {
+  return (
+    <PanelMarkdown
+      id={`inline-overlay-body-${props.comment.key}`}
+      text={props.comment.bodyText}
+      style={props.markdown}
+      dim={props.comment.dim}
+    />
   )
 }
 

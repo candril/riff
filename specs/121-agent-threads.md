@@ -111,15 +111,27 @@ thread, and start one on a line itself.
   copy a link in the thread's messages, `g?` shows the keymap, `q` and Esc
   close the panel and Ctrl-h or Backspace go back to the diff. Neither
   panel follows the diff's cursor as it moves: the direction is panel to
-  diff. A folded thread's one row shows its anchor (`:3`, `:2-4` or
-  `PR`), the first line of its latest message, the number of messages and
-  its state. Unlike the human panel, the agent panel opens on one thread:
+  diff. Unlike the human panel, the agent panel opens on one thread:
   the one at the diff cursor (Ctrl-r), else the open thread with the
   latest message, unfolded and highlighted; every other thread starts
   folded. A thread started with `A` or `n` opens alone the same way. A
   folded thread that gets a message stays folded, its row's state saying
-  the agent is working or has answered. `za` flips a thread's fold, kept
+  the agent is working. `za` flips a thread's fold, kept
   across redraws and reloads until the panel opens again.
+- **A lean panel.** The agent panel says less than the human one, which
+  is unchanged. A folded thread's one row shows its anchor (`:3`, `:2-4`
+  or `PR`) and the first line of its latest message; at its right edge
+  only what needs the reader: the spinner while an agent has it
+  (`⠹ opencode working`), `✗ failed`, where its line went (`moved :3 →
+  :5`, `⊘ lost`) and `✓ resolved` on the shelf. No count of its messages,
+  no `✓ done`. A file's header names the file without counts; the
+  panel's header keeps the total. In an open thread a message by the
+  author of the one before has no author row, its text starting on the
+  row the author's would be, unless that row carries an agent's state
+  (`✓ done · edited 1 file`, a spinner); the thread's age is said once,
+  on the author row of its last message's run. The key hints show only
+  while the panel has focus, and only `n new  r reply  x resolve  za
+  fold`; the rest are in `g?`.
 - **`/opencode` in the composer.** A message whose first or last word is
   `/opencode` or `/oc` goes to the PR's opencode session; anywhere else
   in a message it is text. A `/` typed as the message's first character
@@ -194,7 +206,7 @@ thread, and start one on a line itself.
   `riff ⠹ thinking` filling in with riff's answer as it streams. The
   stored answer takes the row's place and says `✓ done`; a failure stays
   on the row with its reason until the next message. A folded thread's
-  one row carries the same state. The state comes from the session's
+  one row carries the same state, but for `✓ done`. The state comes from the session's
   events, not from anything the agent remembers to post.
 - **Results, not transcripts.** When the subagent is done, its final
   message lands in the thread with a one-line summary of what it touched

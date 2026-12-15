@@ -31,7 +31,11 @@ export function entrySpans(
 ): number[] {
   return order.map((comment, i) => {
     const top = layout.tops.get(comment.id)
-    if (top === undefined) return estimatedCommentRows(comment, textWidth, gutters.get(comment.filename) ?? 0)
+    if (top === undefined) {
+      const before = order[i - 1]
+      const previous = before && comment.inReplyTo !== undefined && (before.id === comment.inReplyTo || before.inReplyTo === comment.inReplyTo) ? before : undefined
+      return estimatedCommentRows(comment, textWidth, gutters.get(comment.filename) ?? 0, previous)
+    }
     const next = order[i + 1]
     const nextTop = next ? layout.tops.get(next.id) : undefined
     if (nextTop !== undefined) return nextTop - top
