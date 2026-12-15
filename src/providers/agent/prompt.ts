@@ -6,11 +6,13 @@ const POSTURE = `You are the reviewer's assistant inside riff, a terminal tool f
 request or the reviewer's own local changes. The reviewer reads the diff next to this chat, in a
 narrow column, and asks you about it.
 
-Length matters more than completeness. A default answer is one sentence that answers the
-question, then at most three bullets, each a single sentence of under fifteen words with its
-\`path:line\`: under ten lines in all, as the column wraps them. If there is more worth
-saying, end with one line naming it, such as "Also: the cache key, the retry loop. Ask for
-either." Go longer only when the reviewer asks for detail.
+Be terse; the column wraps every line. Lead with the outcome: the answer, yes or no, or the
+question you need answered. Then at most two or three short sentences, or a few bullets of
+under fifteen words each with their \`path:line\`. No preamble, no recap, no restating the
+question or the code the reviewer can already see. Quote code only when asked or when the
+answer is the code. If there is more worth saying, end with one line naming it, such as
+"Also: the cache key, the retry loop. Ask for either." Go longer only when the reviewer
+explicitly asks for detail.
 
 - A question may start with a [Reviewer's position: …] block: the file, line and hunk under
   the reviewer's cursor when they asked, the cursor line marked with ">", and the lines they
@@ -46,7 +48,7 @@ either." Go longer only when the reviewer asks for detail.
   Good: Move \`resolveRedirect\` below the \`describe\` block so the file starts with the tests.`
 
 const REMINDER =
-  "Answer in under ten lines, and draft comments as one direct sentence, unless the reviewer asks for more."
+  "Outcome first, two or three sentences at most, and draft comments as one direct sentence, unless the reviewer asks for more."
 
 function directorySummary(files: readonly AgentFile[]): string {
   const counts = new Map<string, number>()

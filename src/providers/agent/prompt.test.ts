@@ -68,13 +68,22 @@ test("the length reminder comes last, and only riff's P1 tools are named", () =>
   const context = buildContext(pr, files(1), 0)
   expect(
     context.endsWith(
-      "Answer in under ten lines, and draft comments as one direct sentence, unless the reviewer asks for more.",
+      "Outcome first, two or three sentences at most, and draft comments as one direct sentence, unless the reviewer asks for more.",
     ),
   ).toBe(true)
   expect(context).toContain("propose_comment or propose_edit, one at a time")
   expect(context).not.toContain("propose_review")
   expect(context).not.toContain("open_target")
   expect(context).not.toContain("list_drafts")
+})
+
+test("answers are terse: outcome first, a few sentences, no recap, longer only on request", () => {
+  const flat = buildContext(pr, files(1), 0).replace(/\s+/g, " ")
+  expect(flat).toContain("Lead with the outcome")
+  expect(flat).toContain("at most two or three short sentences, or a few bullets")
+  expect(flat).toContain("No preamble, no recap, no restating the question or the code the reviewer can already see.")
+  expect(flat).toContain("Quote code only when asked or when the answer is the code.")
+  expect(flat).toContain("Go longer only when the reviewer explicitly asks for detail.")
 })
 
 test("the posture names the tool for the PR's conversation", () => {
