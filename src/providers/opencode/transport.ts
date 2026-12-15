@@ -27,8 +27,9 @@ export interface OpencodeTransport {
 export type OpencodeEvent =
   | { kind: "queued"; threadId: string }
   // The lead's turn that took the thread ended without a subagent for it:
-  // it chose to wait. `text` is that turn's final answer, "" when there is
-  // none or the lead replied to the thread itself.
+  // it chose to wait. `text` is the lead's reply to riff's prompt for the
+  // thread, "" when it started a subagent, the lead replied to the thread
+  // itself, or no reply can be tied to the prompt.
   | { kind: "deferred"; threadId: string; text: string }
   | { kind: "working"; threadId: string }
   | { kind: "done"; threadId: string }

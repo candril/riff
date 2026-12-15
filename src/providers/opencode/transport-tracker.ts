@@ -54,8 +54,19 @@ interface Pending {
 
 /** What the lead says and runs in its current turn, read when the turn ends. */
 interface LeadTurn {
-  lastText: { messageId: string; parts: Map<number, string> } | null
   commands: string[]
+}
+
+/**
+ * The lead's reply to one input it took: everything it says and runs from
+ * the input's delivery until the next input is delivered or the turn ends.
+ * opencode's messages carry no parent, so a reply is tied to riff's prompt
+ * by order alone; the prompt's inbox id is the id of the user message.
+ */
+interface Answer {
+  inboxId: string
+  lastText: { messageId: string; parts: Map<number, string> } | null
+  startedSubagent: boolean
 }
 
 interface ToolCall {
@@ -67,6 +78,7 @@ interface ToolCall {
 
 const EDIT_TOOLS = new Set(["edit", "write", "patch", "multiedit", "apply_patch"])
 const SHELL_TOOLS = new Set(["shell", "bash"])
+const SUBAGENT_TOOLS = new Set(["subagent", "task"])
 
 export const NOT_STARTED = "stopped before opencode started it"
 
@@ -82,7 +94,14 @@ export function createTracker(leadId: string) {
   const pending = new Map<string, Pending>()
   const deliveredInbox = new Set<string>()
   const tools = new Map<string, ToolCall>()
-  let leadTurn: LeadTurn = { lastText: null, commands: [] }
+  let leadTurn: LeadTurn = { commands: [] }
+  let answer: Answer | null = null
+  const answers = new Map<string, Answer>()
+
+  function closeAnswer() {
+    if (answer) answers.set(answer.inboxId, answer)
+    answer = null
+  }
 
   function str(value: unknown): string | undefined {
     return typeof value === "string" ? value : undefined
@@ -168,6 +187,8 @@ export function createTracker(leadId: string) {
       pending.delete(threadId)
       events.push({ kind: "failed", threadId, reason })
     }
+    answer = null
+    answers.clear()
     return events
   }
 
@@ -193,17 +214,22 @@ export function createTracker(leadId: string) {
 
   /**
    * The lead's turn ended with invites it took and started no subagent for:
-   * it deferred them. Each stays queued, and gets the turn's final text,
-   * which says why, unless the lead already replied to the thread itself.
+   * it deferred them. Each stays queued. A thread gets the lead's reply to
+   * riff's own prompt for it, which says why, but only when that reply
+   * started no subagent and the lead did not reply in the thread itself:
+   * the rest of the turn is about other work the prompt was queued into.
    */
   function leadFinished(): OpencodeEvent[] {
+    closeAnswer()
     const events: OpencodeEvent[] = []
-    const text = joinText(leadTurn)
     for (const [threadId, entry] of pending) {
       if (!entry.delivered || entry.deferred) continue
       entry.deferred = true
-      events.push({ kind: "deferred", threadId, text: repliedTo(threadId) ? "" : text })
+      const reply = entry.inboxId === null ? undefined : answers.get(entry.inboxId)
+      const text = reply && !reply.startedSubagent && !repliedTo(threadId) ? joinText(reply) : ""
+      events.push({ kind: "deferred", threadId, text })
     }
+    answers.clear()
     return events
   }
 
@@ -236,11 +262,13 @@ export function createTracker(leadId: string) {
         if (!inboxId) return []
         deliveredInbox.add(inboxId)
         for (const entry of pending.values()) if (entry.inboxId === inboxId) entry.delivered = true
+        closeAnswer()
+        answer = { inboxId, lastText: null, startedSubagent: false }
         return []
       }
       case "session.execution.started": {
         if (sessionId === leadId) {
-          leadTurn = { lastText: null, commands: [] }
+          leadTurn = { commands: [] }
           return []
         }
         const child = children.get(sessionId)
@@ -278,7 +306,7 @@ export function createTracker(leadId: string) {
       case "session.deleted":
         return sessionId === leadId ? failAll("the opencode session was deleted") : []
       case "session.text.ended": {
-        const child = sessionId === leadId ? leadTurn : children.get(sessionId)
+        const child = sessionId === leadId ? answer : children.get(sessionId)
         const messageId = str(data["assistantMessageID"])
         const text = str(data["text"])
         if (!child || !messageId || text === undefined) return []
@@ -292,6 +320,7 @@ export function createTracker(leadId: string) {
         const name = str(data["name"])
         if (!id || !name || !tracked(sessionId)) return []
         tools.set(id, { sessionId, name, paths: [] })
+        if (sessionId === leadId && answer && SUBAGENT_TOOLS.has(name)) answer.startedSubagent = true
         return []
       }
       case "session.tool.called": {

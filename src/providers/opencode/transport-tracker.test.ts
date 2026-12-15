@@ -203,6 +203,45 @@ describe("a child that never appears", () => {
     expect(events).toEqual([{ kind: "deferred", threadId: "245f5466-aaaa", text: "" }])
   })
 
+  test("a turn the prompt was queued into mirrors nothing of the turn's other work", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    const events = run(t, [
+      leadStarted,
+      delivered("user-1"),
+      text(LEAD, "m1", "Pushing T61 for r4933853421."),
+      delivered("in1"),
+      ...tool(LEAD, "s", "subagent", { description: "drop the always-has-a-value part" }),
+      text(LEAD, "m2", "A subagent is on it."),
+      delivered("background-result"),
+      text(LEAD, "m3", "The push is T61; after it I'll resolve r4933853421. T62 is a small point."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
+  })
+
+  test("the reply to riff's prompt is mirrored when it starts no subagent, not what follows it", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    const events = run(t, [
+      leadStarted,
+      delivered("in1"),
+      text(LEAD, "m1", "thr-1 waits for aa92bdc2: both edit the same commit."),
+      delivered("deck"),
+      text(LEAD, "m2", "T59 is answered."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "thr-1 waits for aa92bdc2: both edit the same commit." }])
+  })
+
+  test("a queued prompt answered in a later turn gets that answer only", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    expect(run(t, [leadStarted, delivered("user-1"), text(LEAD, "m1", "Other work, done."), succeeded(LEAD)])).toEqual([])
+    const events = run(t, [leadStarted, delivered("in1"), text(LEAD, "m2", "thr-1 is queued behind the push."), succeeded(LEAD)])
+    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "thr-1 is queued behind the push." }])
+  })
+
   test("the lead going idle before the prompt reached it does not defer the thread", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
