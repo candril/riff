@@ -2,6 +2,7 @@ import type { CliRenderer } from "@opentui/core"
 import { createMemo, createRenderEffect, createRoot, untrack, type Accessor } from "solid-js"
 import { createToastIsland } from "./notifications"
 import { createConfirmDialogIsland } from "./confirm-dialog"
+import { createSessionPickerIsland } from "./session-picker"
 import { createReviewPreviewIsland, type ReviewPreviewIslandOptions } from "./review-preview"
 import { createSyncPreviewIsland } from "./sync-preview"
 import { createHelpOverlayIsland } from "./help-overlay"
@@ -28,6 +29,7 @@ export function createFrameIslands(renderer: CliRenderer, { onSummaryChange }: R
     flashPrompt: createFlashPromptIsland(renderer),
     toast: createToastIsland(renderer),
     confirmDialog: createConfirmDialogIsland(renderer),
+    sessionPicker: createSessionPickerIsland(renderer),
     reviewPreview: createReviewPreviewIsland(renderer, { onSummaryChange }),
     syncPreview: createSyncPreviewIsland(renderer),
     helpOverlay: createHelpOverlayIsland(renderer),

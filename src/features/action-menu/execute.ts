@@ -43,6 +43,8 @@ export interface ActionHandlers {
   handleSubmitSingleComment: () => Promise<void>
   handleDeleteComment: () => Promise<void>
   handleClearLocalComments: () => Promise<void>
+  /** The opencode session picker for the review key, with no message waiting (spec 121). */
+  handleChangeOpencodeSession?: () => void
   handleOpenPRInfoPanel: () => Promise<void>
   handleOpenInBoard: () => void
   handleOpenFileInEditor: () => Promise<void>
@@ -234,6 +236,11 @@ export async function executeAction(
 
     case "clear-local-comments":
       await handlers.handleClearLocalComments()
+      break
+
+    case "change-opencode-session":
+      if (!handlers.handleChangeOpencodeSession) return false
+      handlers.handleChangeOpencodeSession()
       break
 
     case "create-pr":

@@ -142,7 +142,8 @@ tenor ([ADR-003](docs/decisions/ADR-003-feature-state-factories.md)):
 `src/features/rendered-markdown/state.ts`,
 `src/features/nested-diff/state.ts`,
 `src/features/open-pr/state.ts`,
-`src/features/agent-threads/state.ts` and
+`src/features/agent-threads/state.ts`,
+`src/features/agent-threads/session-picker-state.ts` and
 `src/features/toast/state.ts` are the examples. The frame
 pass reads each factory's accessors into the `Frame` (all but the
 jumplist's, which nothing draws), so islands keep
@@ -464,7 +465,8 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Agent Panel | Ctrl+r | On a PR, opens the agent panel focused on the thread at the diff cursor, and closes it from inside, as Ctrl+t does the human panel (spec 121); the chat column's key, which in a local review still opens the chat (spec 102) |
 | Agent Thread on a Line | A | In the diff: a new agent thread on the cursor's line or the selection, the agent panel opening for it |
 | Agent Panel keys | n / r / x / + | In the agent panel: a new thread on the PR / reply to the highlighted thread / resolve it, or reopen a resolved one / react to the highlighted message with the human panel's picker and pills, kept with the thread; a reaction added to opencode's message goes to its session as a reply does, 👍 meaning yes, do it, 👎 no, drop it, any other emoji as it is (taking one off, or one on riff's or your own message, sends nothing). The rest are the human panel's: j/k (the diff's cursor along), J/K/Ctrl+n, gg/G, Ctrl+d/u, za, Enter, H (kept with the PR), / filter, Ctrl+e, o, Y, gx/gX, g?, q/Esc, Ctrl+h |
-| Agent Composer /opencode | / | In the agent composer: a message that starts or ends with `/opencode` (or `/oc`) goes to the PR's linked opencode session, the command taken out; everything else to riff's agent. A leading `/` offers both. Without a linked session `/opencode` (marked "start session") asks to start one: a jj workspace at the PR's head beside the clone (`../agents/<repo>-pr-<N>`), a session there handed the thread, linked at once and opened in a tmux window left of riff's; on no, or with no clone, riff's agent answers. The composer has no `@` picker |
+| Agent Composer /opencode | / | In the agent composer: a message that starts or ends with `/opencode` (or `/oc`) goes to the opencode session chosen for the review, the command taken out; everything else to riff's agent. A leading `/` offers both. Without a chosen session `/opencode` (marked "choose session") opens the session picker: every session cardo lists for the PR (or the checkout's, locally), read back from opencode's server, with why each is listed, and New session last; j/k move, Enter picks, Esc hands the message to riff's agent. The pick is kept per bookmark. New session starts in a checkout on the PR's bookmark, else a jj workspace at the PR's head beside the clone (`../agents/<repo>-pr-<N>`), opened in a tmux window left of riff's; with no clone riff's agent answers. The composer has no `@` picker |
+| Change opencode session | — | The session picker again, with no message waiting (palette only) |
 | Help | g? | Show keyboard shortcuts |
 | Clear Local Comments | — | Delete every local (unpublished) comment for this review |
 | Quit | q | Exit riff |

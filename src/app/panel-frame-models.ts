@@ -164,7 +164,7 @@ export function chatColumnFrameModel(frame: Frame): { width: number; focused: bo
   const outside = {
     prompt: promptOpenIn(state, searchState, frame),
     help: help.open,
-    confirm: confirmDialog !== null,
+    confirm: confirmDialog !== null || !!frame.sessionPicker,
     syncPreview: syncPreview !== null,
     reviewPreview: reviewPreview !== null,
     filePicker: filePicker !== null,

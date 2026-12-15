@@ -22,6 +22,8 @@ import { promptOpenIn } from "./open-prompt"
 import type { AppShell } from "./shell"
 import type { Frame } from "./frame"
 import { confirmDialogModel } from "../components/confirm-dialog-model"
+import { sessionPickerModel } from "../components/session-picker-model"
+import type { SessionPickerState } from "../features/agent-threads/session-picker-state"
 import type { HelpState } from "../features/help/state"
 import type { ConfirmState } from "../features/confirm/state"
 import type { SyncPreviewState } from "../features/sync-preview/state"
@@ -74,6 +76,8 @@ export interface FramePassContext {
   fileContent: Pick<FileContentState, "contents">
   help: HelpState
   confirm: ConfirmState
+  /** Which opencode session `/opencode` goes to (spec 121); absent where riff never asks. */
+  sessionPicker?: Pick<SessionPickerState, "snapshot">
   syncPreview: SyncPreviewState
   reviewPreview: ReviewPreviewState
   pendingReview: Pick<PendingReviewState, "review">
@@ -152,6 +156,8 @@ export function createFramePass(ctx: FramePassContext): () => void {
     const help = { open: ctx.help.open(), scroll: ctx.help.scroll() }
     const asked = ctx.confirm.dialog()
     const confirmDialog = asked ? confirmDialogModel(asked) : null
+    const pickingSession = ctx.sessionPicker?.snapshot() ?? null
+    const sessionPicker = pickingSession ? sessionPickerModel(pickingSession, ctx.renderer.height, now) : null
     const syncPreview = ctx.syncPreview.open() ? { loading: ctx.syncPreview.loading() } : null
     const reviewPreview = ctx.reviewPreview.open() ? ctx.reviewPreview.snapshot() : null
     const filePicker = ctx.filePicker.open() ? ctx.filePicker.snapshot() : null
@@ -186,7 +192,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
     const focused = diffCursorShown(state, {
       prompt: promptOpenIn(state, searchState, { filePicker, commentsPicker, occurrencePicker, marksPicker, commitPicker, actionMenu, feed, agentThreads }),
       help: help.open,
-      confirm: confirmDialog !== null,
+      confirm: confirmDialog !== null || sessionPicker !== null,
       syncPreview: syncPreview !== null,
       reviewPreview: reviewPreview !== null,
       filePicker: filePicker !== null,
@@ -236,6 +242,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
       chatExpanded: ctx.chatColumn.expanded(),
       help,
       confirmDialog,
+      sessionPicker,
       syncPreview,
       reviewPreview,
       pendingReview: ctx.pendingReview.review(),

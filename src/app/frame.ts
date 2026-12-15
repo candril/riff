@@ -7,6 +7,7 @@ import type { FlashState } from "../vim-diff/flash-state"
 import type { ColumnStatus } from "./column-status"
 import type { SelectionStatus } from "./selection-status"
 import type { ConfirmDialogModel } from "../components/confirm-dialog-model"
+import type { SessionPickerModel } from "../components/session-picker-model"
 import type { ReviewPreviewSnapshot } from "../features/review-preview/state"
 import type { PendingReview } from "../providers/github/types"
 import type { ToastType } from "../components/notification-model"
@@ -84,6 +85,8 @@ export interface Frame {
   help: { open: boolean; scroll: number }
   /** The confirm dialog's question, read off its factory; its answers stay there, where the keys reach them. */
   confirmDialog: ConfirmDialogModel | null
+  /** The opencode session picker (spec 121), or null while it is closed; absent where riff never asks. */
+  sessionPicker?: SessionPickerModel | null
   /** The sync preview's state, read off its factory, or null while it is closed. */
   syncPreview: { loading: boolean } | null
   /** Submit Review's state, read off its factory, or null while it is closed. */

@@ -6,7 +6,9 @@ import { sendAgentMessage } from "../features/agent-threads/compose"
 import type { PrHead } from "../features/agent-threads/start-session"
 import { createAgentThreadsState } from "../features/agent-threads/state"
 import { fakeAgent } from "../features/chat/fake-agent"
-import type { CardoSession } from "../providers/opencode/cardo"
+import type { CardoSession, SessionCandidate } from "../providers/opencode/cardo"
+import { createSessionPickerState, type SessionPickerSnapshot } from "../features/agent-threads/session-picker-state"
+import { loadOpencodeLink, saveOpencodeLink } from "../storage/opencode-link"
 import { createFakeTransport, type FakeTransport } from "../providers/opencode/fake-transport"
 import { loadAgentThread, loadAgentThreads } from "../storage/agent-threads"
 import { TWO_FILES } from "../testing/diffs"
@@ -54,14 +56,33 @@ async function eventually(check: () => Promise<void> | void) {
   }
 }
 
+const SERVICE = "http://127.0.0.1:4096"
+const candidate = (sessionID: string, directory: string, reasons: SessionCandidate["reasons"], title = sessionID): SessionCandidate => ({
+  sessionID,
+  directory,
+  service: SERVICE,
+  title,
+  updated: 1_000,
+  reasons,
+})
+const MENTIONED = candidate("ses_main", "/src/repo", ["mentioned"], "Talked about it")
+const ON_BRANCH = candidate("ses_ws", "/src/agents/feat-greet", ["branch"], "Works on it")
+
+/** What the reader does in the picker: the row to pick (the last is New session), or Esc. */
+type Answer = number | "new" | "esc"
+
 interface Options {
-  yes?: boolean
+  answers?: Answer[]
   clone?: string | null
   existing?: string[]
   tmux?: boolean
-  linkedBefore?: boolean
   /** Local changes keyed by their bookmark, in this checkout: no PR. */
   local?: string
+  /** What cardo lists for the PR. */
+  candidates?: SessionCandidate[]
+  checkouts?: string[]
+  /** Sessions opencode's server still has; every candidate and every started one by default. */
+  gone?: string[]
 }
 
 /** Every outside effect the start has, logged in the order it happened; nothing real runs. */
@@ -73,14 +94,17 @@ function setup(options: Options = {}) {
   const log: string[] = []
   const transports: FakeTransport[] = []
   const toasts: string[] = []
-  const questions: string[] = []
+  const asked: SessionPickerSnapshot[] = []
   const pending: string[] = []
+  const gone = new Set(options.gone ?? [])
+  const answers = [...(options.answers ?? [0])]
+  const picker = createSessionPickerState()
+  const cardoCandidates = options.candidates ?? [MENTIONED, ON_BRANCH]
   const app = createAgentDispatch({
     demo: false,
     agent: () => riff.agent,
     agentThreads,
     source: () => source,
-    prUrl: () => (options.local ? null : PR.url),
     files: () => parseDiff(TWO_FILES),
     reload: () => agentThreads.load(),
     render: () => {
@@ -89,21 +113,36 @@ function setup(options: Options = {}) {
     },
     afterPush: () => {},
     link: {
-      lookup: async () => null,
       connect: async (session: CardoSession) => {
+        if (gone.has(session.sessionID)) return null
         log.push(`link ${session.sessionID}`)
         const transport = createFakeTransport([session.sessionID])
         transports.push(transport)
         return transport
       },
-      save: async () => {},
     },
     start: {
       pr: () => (options.local ? null : PR),
       local: async () => (options.local ? { directory: options.local, title: "owner/repo@feat/greet" } : null),
-      confirm: async (_title, message) => {
-        questions.push(message)
-        return options.yes ?? true
+      pick: (request, found) => {
+        const chosen = picker.ask(request, found)
+        void found.then(() => {
+          asked.push(picker.snapshot()!)
+          const answer = answers.shift() ?? "esc"
+          if (answer === "esc") return picker.cancel()
+          const rows = (picker.snapshot()!.candidates?.length ?? 0) + 1
+          picker.move(answer === "new" ? rows - 1 : answer)
+          picker.pick()
+        })
+        return chosen
+      },
+      candidates: {
+        cardo: async () => ({ candidates: cardoCandidates, checkouts: options.checkouts ?? [] }),
+        info: async (sessionID) => {
+          const found = cardoCandidates.find((c) => c.sessionID === sessionID)
+          return found && !gone.has(sessionID) ? { ...found, updated: 2_000 } : null
+        },
+        inDirectory: async (directory) => [{ ...candidate("ses_here", directory, ["directory"], "Here"), updated: 3_000 }],
       },
       toast: (message) => void toasts.push(message),
       starter: {
@@ -115,7 +154,7 @@ function setup(options: Options = {}) {
         exists: (path) => (options.existing ?? []).includes(path),
         createSession: async (directory) => {
           log.push(`session ${directory}`)
-          return { sessionID: "ses_new", directory, service: "http://127.0.0.1:4096" }
+          return { sessionID: "ses_new", directory, service: SERVICE }
         },
       },
       window: {
@@ -129,14 +168,102 @@ function setup(options: Options = {}) {
     },
   })
   const send = (text: string) => sendAgentMessage({ source, agentThreads, dispatch: app.dispatch }, { kind: "new", anchor }, text)
-  return { app, agentThreads, riff, log, transports, toasts, questions, pending, send }
+  return { app, agentThreads, riff, log, transports, toasts, asked, pending, send, gone, source }
 }
 
-test("yes: a workspace at the PR's head, a session in it, linked at once, handed the thread, opened left of riff", async () => {
-  const { agentThreads, riff, log, transports, toasts, questions, pending, send } = setup()
-  const thread = (await send("/opencode fix the greeting"))!
+test("the first /opencode asks: every session cardo lists, read back from opencode, best first, and New session", async () => {
+  const { asked, send } = setup({ answers: ["esc"] })
+  await send("/opencode fix the greeting")
+  expect(asked).toHaveLength(1)
+  expect(asked[0]!.title).toBe("opencode session for #7")
+  expect(asked[0]!.newLabel).toBe("in a jj workspace at the PR's head")
+  expect(asked[0]!.candidates).toEqual([
+    { ...MENTIONED, updated: 2_000 },
+    { ...ON_BRANCH, updated: 2_000 },
+  ])
+})
 
-  expect(questions).toEqual(["Start an opencode session for #7?"])
+test("a session opencode no longer has is not offered", async () => {
+  const { asked, send } = setup({ answers: ["esc"], gone: ["ses_main"] })
+  await send("/opencode fix it")
+  expect(asked[0]!.candidates!.map((c) => c.sessionID)).toEqual(["ses_ws"])
+})
+
+test("a picked session is linked, handed the thread and kept for the key; the next /opencode asks nothing", async () => {
+  const { agentThreads, riff, log, transports, asked, send } = setup({ answers: [1] })
+  const thread = (await send("/opencode fix the greeting"))!
+  expect(log).toEqual(["link ses_ws"])
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(transports[0]!.sent[0]).toEqual({
+    threadId: thread.id,
+    prompt: `riff thread ${thread.id} · owner/repo#7 · src/greet.ts:2\nhttps://github.com/owner/repo/pull/7\n\nyou: fix the greeting`,
+  })
+  expect(riff.asked).toHaveLength(0)
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws", directory: ON_BRANCH.directory })
+
+  await send("/opencode and the farewell")
+  expect(asked).toHaveLength(1)
+  expect(transports[0]!.sent).toHaveLength(2)
+})
+
+test("on load the kept choice is linked again without asking; a gone one is forgotten and the next /opencode asks", async () => {
+  await saveOpencodeLink(SOURCE, ON_BRANCH)
+  const kept = setup()
+  await kept.app.relink()
+  expect(kept.agentThreads.linkedSession()).toBe("ses_ws")
+  await kept.send("/opencode fix it")
+  expect(kept.asked).toHaveLength(0)
+  kept.app.close()
+
+  const gone = setup({ gone: ["ses_ws"], answers: [0] })
+  await gone.app.relink()
+  expect(gone.agentThreads.linkedSession()).toBeNull()
+  expect(await loadOpencodeLink(SOURCE)).toBeNull()
+  await gone.send("/opencode fix it")
+  expect(gone.asked).toHaveLength(1)
+  expect(gone.agentThreads.linkedSession()).toBe("ses_main")
+})
+
+test("a file riff wrote while it still linked on its own is no choice: the first /opencode asks", async () => {
+  const { app, agentThreads, asked, send } = setup({ answers: ["esc"] })
+  const { mkdir, writeFile } = await import("fs/promises")
+  const dir = join(process.env.HOME!, ".riff", "gh-owner-repo-7")
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, "opencode.json"), JSON.stringify({ ...MENTIONED, seenAt: "2026-12-15T08:30:58.790Z" }))
+  await app.relink()
+  expect(agentThreads.linkedSession()).toBeNull()
+  await send("/opencode fix it")
+  expect(asked).toHaveLength(1)
+})
+
+test("the chosen session gone by the time of a send: asked again, and the new choice gets the message", async () => {
+  const { agentThreads, transports, asked, send, gone } = setup({ answers: [0, 0] })
+  await send("/opencode one")
+  expect(agentThreads.linkedSession()).toBe("ses_main")
+  transports[0]!.sessions.delete("ses_main")
+  gone.add("ses_main")
+  const thread = (await send("/opencode two"))!
+  expect(asked).toHaveLength(2)
+  expect(asked[1]!.candidates!.map((c) => c.sessionID)).toEqual(["ses_ws"])
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(transports[1]!.sent.map((s) => s.threadId)).toEqual([thread.id])
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
+})
+
+test("Esc: nothing is linked or kept, and riff's agent answers the message as typed", async () => {
+  const { agentThreads, riff, log, send } = setup({ answers: ["esc"] })
+  const thread = (await send("/opencode fix it"))!
+  expect(log).toEqual([])
+  expect(agentThreads.linkedSession()).toBeNull()
+  expect(await loadOpencodeLink(SOURCE)).toBeNull()
+  expect(riff.asked).toHaveLength(1)
+  expect(riff.asked[0]).toContain("/opencode fix it")
+  expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("idle")
+})
+
+test("New session on a PR no checkout has: a workspace at its head, a session in it, linked, kept, handed the thread, opened left of riff", async () => {
+  const { agentThreads, riff, log, transports, toasts, pending, send } = setup({ answers: ["new"] })
+  const thread = (await send("/opencode fix the greeting"))!
   expect(log).toEqual([
     "jj workspace root --name default @ /src/repo",
     "jj git fetch @ /src/repo",
@@ -146,12 +273,8 @@ test("yes: a workspace at the PR's head, a session in it, linked at once, handed
     `tmux new-window -b -t @3 -c ${WORKSPACE} opencode --session ses_new ${WORKSPACE}`,
   ])
   expect(agentThreads.linkedSession()).toBe("ses_new")
-  expect(transports[0]!.sent).toEqual([
-    {
-      threadId: thread.id,
-      prompt: `riff thread ${thread.id} · owner/repo#7 · src/greet.ts:2\nhttps://github.com/owner/repo/pull/7\n\nyou: fix the greeting`,
-    },
-  ])
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_new", directory: WORKSPACE })
+  expect(transports[0]!.sent[0]!.threadId).toBe(thread.id)
   expect(riff.asked).toHaveLength(0)
   expect(pending).toEqual([
     "starting a session: finding the clone",
@@ -164,41 +287,25 @@ test("yes: a workspace at the PR's head, a session in it, linked at once, handed
   await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("queued"))
 })
 
-test("the next /opencode goes to the started session without asking again", async () => {
-  const { questions, transports, send } = setup()
-  await send("/opencode one")
-  await send("/opencode two")
-  expect(questions).toHaveLength(1)
-  expect(transports[0]!.sent).toHaveLength(2)
-})
-
-test("a relink cardo has no answer for yet keeps the session riff started", async () => {
-  const { app, agentThreads, send } = setup()
+test("New session on a PR a checkout has: the session starts in that checkout, no workspace", async () => {
+  const checkout = "/src/agents/feat-greet"
+  const { asked, log, toasts, send } = setup({ answers: ["new"], checkouts: [checkout] })
   await send("/opencode fix it")
-  await app.relink()
-  expect(agentThreads.linkedSession()).toBe("ses_new")
+  expect(asked[0]!.newLabel).toBe(`in the PR's checkout ${checkout}`)
+  expect(log).toEqual([`session ${checkout}`, "link ses_new", `tmux new-window -b -t @3 -c ${checkout} opencode --session ses_new ${checkout}`])
+  expect(toasts).toEqual([`opencode session started in ${checkout}; opened beside riff`])
 })
 
 test("an existing workspace for the PR is reused, not added again", async () => {
-  const { log, toasts, send } = setup({ existing: [WORKSPACE] })
+  const { log, toasts, send } = setup({ answers: ["new"], existing: [WORKSPACE] })
   await send("/opencode fix it")
   expect(log.filter((line) => line.startsWith("jj workspace add"))).toEqual([])
   expect(log).toContain(`session ${WORKSPACE}`)
   expect(toasts[0]).toContain("existing workspace")
 })
 
-test("no: nothing runs, and riff's agent answers the message as typed", async () => {
-  const { agentThreads, riff, log, send } = setup({ yes: false })
-  const thread = (await send("/opencode fix it"))!
-  expect(log).toEqual([])
-  expect(agentThreads.linkedSession()).toBeNull()
-  expect(riff.asked).toHaveLength(1)
-  expect(riff.asked[0]).toContain("/opencode fix it")
-  expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("idle")
-})
-
-test("no clone: a toast says so, and riff's agent answers", async () => {
-  const { agentThreads, riff, log, toasts, send } = setup({ clone: null })
+test("New session without a clone: a toast says so, and riff's agent answers", async () => {
+  const { agentThreads, riff, log, toasts, send } = setup({ answers: ["new"], clone: null })
   await send("/opencode fix it")
   expect(log).toEqual([])
   expect(toasts).toEqual(["No local clone of owner/repo found; riff's agent answers"])
@@ -207,28 +314,46 @@ test("no clone: a toast says so, and riff's agent answers", async () => {
 })
 
 test("outside tmux the toast says how to open the session", async () => {
-  const { log, toasts, send } = setup({ tmux: false })
+  const { log, toasts, send } = setup({ answers: ["new"], tmux: false })
   await send("/opencode fix it")
   expect(log.some((line) => line.startsWith("tmux"))).toBe(false)
   expect(toasts).toEqual([`opencode session started for #7; open it with: opencode --session ses_new ${WORKSPACE}`])
 })
 
-test("local changes: yes starts a session in the checkout itself, no workspace, linked and handed the thread", async () => {
+test("local changes: the checkout's sessions are offered, and New session starts one in the checkout itself", async () => {
   const checkout = "/src/repo-feat"
-  const { agentThreads, riff, log, transports, toasts, questions, send } = setup({ local: checkout })
+  const { agentThreads, riff, asked, log, transports, toasts, send } = setup({ local: checkout, answers: ["new"] })
   const thread = (await send("/opencode fix the greeting"))!
-
-  expect(questions).toEqual([`Start an opencode session in ${checkout}?`])
+  expect(asked[0]!.title).toBe("opencode session for owner/repo@feat/greet")
+  expect(asked[0]!.newLabel).toBe(`in ${checkout}`)
+  expect(asked[0]!.candidates!.map((c) => [c.sessionID, c.reasons])).toEqual([["ses_here", ["directory"]]])
   expect(log).toEqual([`session ${checkout}`, "link ses_new", `tmux new-window -b -t @3 -c ${checkout} opencode --session ses_new ${checkout}`])
   expect(agentThreads.linkedSession()).toBe("ses_new")
   expect(transports[0]!.sent[0]!.prompt).toStartWith(`riff thread ${thread.id} · owner/repo@feat/greet · src/greet.ts:2\n`)
   expect(riff.asked).toHaveLength(0)
   expect(toasts).toEqual([`opencode session started in ${checkout}; opened beside riff`])
+  await eventually(async () => expect((await loadAgentThread("local", thread.id))!.state).toBe("queued"))
 })
 
-test("local changes: no hands the message to riff's agent and starts nothing", async () => {
-  const { riff, log, send } = setup({ local: "/src/repo-feat", yes: false })
-  await send("/opencode fix it")
-  expect(log).toEqual([])
-  expect(riff.asked).toHaveLength(1)
+test("local changes: picking the checkout's session links it", async () => {
+  const { agentThreads, log, send } = setup({ local: "/src/repo-feat", answers: [0] })
+  const thread = (await send("/opencode fix it"))!
+  expect(log).toEqual(["link ses_here"])
+  expect(agentThreads.linkedSession()).toBe("ses_here")
+  await eventually(async () => expect((await loadAgentThread("local", thread.id))!.state).toBe("queued"))
+})
+
+test("Change opencode session: the same picker with no message; a pick replaces the kept choice, Esc keeps it", async () => {
+  const { app, agentThreads, asked, toasts, riff } = setup({ answers: [0, 1, "esc"] })
+  await app.changeSession()
+  expect(agentThreads.linkedSession()).toBe("ses_main")
+  await app.changeSession()
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
+  expect(toasts).toEqual(["/opencode now goes to Talked about it", "/opencode now goes to Works on it"])
+  await app.changeSession()
+  expect(asked).toHaveLength(3)
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
+  expect(riff.asked).toHaveLength(0)
 })

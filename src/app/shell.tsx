@@ -23,6 +23,7 @@ export const OVERLAYS = [
   "diffPeek",
   "blamePeek",
   "hunkPeek",
+  "sessionPicker",
   "confirmDialog",
 ] as const
 

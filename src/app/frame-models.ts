@@ -88,6 +88,7 @@ export const FRAME_ISLANDS = [
   "flashPrompt",
   "toast",
   "confirmDialog",
+  "sessionPicker",
   "reviewPreview",
   "syncPreview",
   "helpOverlay",

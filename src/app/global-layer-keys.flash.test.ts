@@ -14,6 +14,7 @@ import { createSearchState } from "../vim-diff/search-state"
 import { createFeedState, type ActivityFeedState } from "../features/feed/state"
 import { createVisitState } from "../features/visit/state"
 import { createPrCommentInputState } from "../features/pr-info-panel/comment-input-state"
+import { createSessionPickerState } from "../features/agent-threads/session-picker-state"
 
 const disposers: (() => void)[] = []
 afterEach(() => {
@@ -35,6 +36,7 @@ const comment = (i: number): FeedEvent => ({
 async function keysFor(state: AppState, feed: ActivityFeedState, height: number) {
   const lists: { surface: string; ids: string[] }[] = []
   const known: Partial<AppKeyContext> = {
+    sessionPicker: createSessionPickerState(),
     activityFeed: feed,
     visit: createVisitState(),
     prCommentInput: createPrCommentInputState(),

@@ -377,6 +377,13 @@ export const actions: Action[] = [
     available: (state) => hasAgentThreads(state),
   },
   {
+    id: "change-opencode-session",
+    label: "Change opencode session",
+    description: "Pick which opencode session /opencode goes to for this review, or start a new one",
+    category: "general",
+    available: (state) => hasAgentThreads(state),
+  },
+  {
     id: "toggle-rendered-markdown",
     label: "Toggle Rendered Markdown",
     description: "Show the markdown file at the cursor rendered in place of its diff, or its diff again",

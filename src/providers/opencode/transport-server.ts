@@ -74,33 +74,59 @@ export async function connectLinkedSession(
 interface ListedSession {
   id?: string
   parentID?: string | null
+  title?: string
   time?: { archived?: number | null; updated?: number }
   location?: { directory?: string }
 }
 
-/**
- * The top-level session opencode last worked on in `directory`, as cardo
- * picks the session of a checkout whose bookmark has a PR: the latest one
- * there, not archived. Null without a server, or with no such session.
- */
-export async function directorySession(directory: string, options: LinkedSessionOptions = {}): Promise<CardoSession | null> {
+/** A session as the picker shows it: where it works, what it is called and when it last moved. */
+export interface PickableSession extends CardoSession {
+  title: string
+  updated: number
+}
+
+const infoOf = (session: ListedSession, service: OpencodeService): PickableSession | null =>
+  session.id && !session.parentID && !session.time?.archived && session.location?.directory
+    ? {
+        sessionID: session.id,
+        directory: session.location.directory,
+        service: service.url,
+        title: session.title ?? "",
+        updated: session.time?.updated ?? 0,
+      }
+    : null
+
+async function getJson(path: string, options: LinkedSessionOptions): Promise<{ service: OpencodeService; data: unknown } | null> {
   const service = (options.readService ?? readService)()
   if (!service) return null
   const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
   const base = service.url.replace(/\/$/, "")
-  const query = `limit=1&order=desc&parentID=null&archived=false&directory=${encodeURIComponent(directory)}`
   try {
-    const response = await doFetch(`${base}/api/session?${query}`, {
+    const response = await doFetch(`${base}${path}`, {
       headers: { authorization: basicAuth(service) },
       signal: AbortSignal.timeout(options.probeTimeoutMs ?? 2000),
     })
     if (!response.ok) return null
-    const listed = ((await response.json()) as { data?: ListedSession[] }).data ?? []
-    const found = listed.find((s) => s.id && !s.parentID && !s.time?.archived && s.location?.directory === directory)
-    return found ? { sessionID: found.id!, directory, service: service.url } : null
+    return { service, data: ((await response.json()) as { data?: unknown }).data }
   } catch {
     return null
   }
+}
+
+/** The session if opencode still has it as a top-level session, not archived; else null. */
+export async function sessionInfo(sessionID: string, options: LinkedSessionOptions = {}): Promise<PickableSession | null> {
+  const got = await getJson(`/api/session/${encodeURIComponent(sessionID)}`, options)
+  return got && got.data && typeof got.data === "object" ? infoOf(got.data as ListedSession, got.service) : null
+}
+
+/** The latest top-level sessions opencode has in `directory`, not archived, newest first. */
+export async function directorySessions(directory: string, limit = 5, options: LinkedSessionOptions = {}): Promise<PickableSession[]> {
+  const query = `limit=${limit}&order=desc&parentID=null&archived=false&directory=${encodeURIComponent(directory)}`
+  const got = await getJson(`/api/session?${query}`, options)
+  if (!got || !Array.isArray(got.data)) return []
+  return (got.data as ListedSession[])
+    .map((session) => infoOf(session, got.service))
+    .filter((info): info is PickableSession => info !== null && info.directory === directory)
 }
 
 export interface CreateSessionOptions {

@@ -12,11 +12,12 @@ import { diffPeekModel, hunkPeekModel } from "./peeks"
 import type { Frame } from "./frame"
 
 /** What each overlay draws for `frame`, or null while it is not shown. */
-export function overlayModels({ state, vimState, mapping, cachedCurrentUser, width, height, now, help, confirmDialog, syncPreview, reviewPreview, pendingReview, toast, linePeek, blamePeek, codePeekId }: Frame) {
+export function overlayModels({ state, vimState, mapping, cachedCurrentUser, width, height, now, help, confirmDialog, sessionPicker, syncPreview, reviewPreview, pendingReview, toast, linePeek, blamePeek, codePeekId }: Frame) {
   const peeked = state.inlineCommentOverlay.open ? codePeekId : null
   return {
     toast: toast ? toastModel(toast.message, toast.type) : null,
     confirmDialog,
+    sessionPicker: sessionPicker ?? null,
     reviewPreview: reviewPreview
       ? reviewPreviewModel(
           commentsFeature.validateCommentsForSubmit(reviewCandidates(state.comments), state.files),

@@ -116,6 +116,7 @@ describe("overlayModels", () => {
     expect(overlayModels(frame())).toEqual({
       toast: null,
       confirmDialog: null,
+      sessionPicker: null,
       helpOverlay: null,
       reviewPreview: null,
       syncPreview: null,

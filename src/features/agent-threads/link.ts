@@ -1,26 +1,25 @@
 /**
- * The review's opencode session (spec 121), looked up on load and on
- * refresh, never on a timer: for a PR cardo names it, for local changes it is
- * the latest session opencode has in the checkout's directory. A read of it
- * through opencode's server proves it is there, and only then does riff offer
- * and deliver `/opencode`.
+ * The review's opencode session (spec 121): the one the reader chose for
+ * the review key, kept in the key's opencode.json. riff never links one on
+ * its own; on load and refresh it reconnects the stored choice, and a choice
+ * whose session is gone or archived is forgotten, so the next `/opencode`
+ * asks again. A read of the session through opencode's server proves it is
+ * there, and only then does riff offer and deliver `/opencode`.
  */
 
-import { sessionFor, type CardoSession } from "../../providers/opencode/cardo"
-import { connectLinkedSession, directorySession } from "../../providers/opencode/transport-server"
+import type { CardoSession } from "../../providers/opencode/cardo"
+import { connectLinkedSession } from "../../providers/opencode/transport-server"
 import type { OpencodeTransport } from "../../providers/opencode/transport"
-import { saveOpencodeLink } from "../../storage/opencode-link"
+import { clearOpencodeLink, loadOpencodeLink, saveOpencodeLink } from "../../storage/opencode-link"
 import type { AgentThread } from "./types"
 
-/** Where the session is looked for: a PR's url, which cardo answers for, or a checkout's directory. */
-export type LinkTarget = string | { directory: string }
-
 export interface OpencodeLinkDeps {
-  lookup?: (prUrl: string) => Promise<CardoSession | null>
-  /** The session opencode works on in `directory`, for a local review. */
-  lookupDirectory?: (directory: string) => Promise<CardoSession | null>
+  /** The session chosen for the review key, or null for none yet. */
+  load?: (source: string) => Promise<CardoSession | null>
+  /** Null when the server is down, or the session gone or archived. */
   connect?: (session: CardoSession) => Promise<OpencodeTransport | null>
   save?: (source: string, session: CardoSession) => Promise<unknown>
+  clear?: (source: string) => Promise<unknown>
   /** Gates the `/opencode` completion and route. */
   setLinkedSession: (sessionId: string | null) => void
   /** The threads as loaded, so one sent before a restart is matched to its subagent again. */
@@ -32,14 +31,12 @@ export interface OpencodeLinkDeps {
 export type OpencodeLink = ReturnType<typeof createOpencodeLink>
 
 export function createOpencodeLink(deps: OpencodeLinkDeps) {
-  const lookupPr = deps.lookup ?? ((prUrl: string) => sessionFor(prUrl))
-  const lookupDirectory = deps.lookupDirectory ?? ((directory: string) => directorySession(directory))
-  const lookup = (target: LinkTarget) => (typeof target === "string" ? lookupPr(target) : lookupDirectory(target.directory))
+  const load = deps.load ?? loadOpencodeLink
   const connect = deps.connect ?? ((session: CardoSession) => connectLinkedSession(session))
   const save = deps.save ?? saveOpencodeLink
-  // `started`: riff started it for `source`, so cardo may not name it yet.
-  let current: { sessionID: string; source: string; transport: OpencodeTransport; stop: () => void; started: boolean } | null = null
-  // A later lookup wins over an earlier one still out, as after a switch to another PR.
+  const clear = deps.clear ?? clearOpencodeLink
+  let current: { sessionID: string; source: string; transport: OpencodeTransport; stop: () => void } | null = null
+  // A later call wins over an earlier one still out, as after a switch to another review.
   let generation = 0
 
   function drop() {
@@ -48,9 +45,8 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
     current = null
   }
 
-  function take(source: string, session: CardoSession, transport: OpencodeTransport, started: boolean) {
-    current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport), started }
-    void save(source, session).catch(() => {})
+  function take(source: string, session: CardoSession, transport: OpencodeTransport) {
+    current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport) }
     deps.setLinkedSession(session.sessionID)
     for (const thread of deps.threads()) {
       if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id)
@@ -59,39 +55,35 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
 
   return {
     transport: () => current?.transport ?? null,
-    /** Looks the session up for the PR at a url or the checkout at a directory, or unlinks for neither. */
-    async relink(source: string, target: LinkTarget | null): Promise<void> {
+    /** The linked session's id, or null. */
+    sessionID: () => current?.sessionID ?? null,
+    /** On load and refresh: the stored choice for `source`, connected again; nothing stored is nothing linked. */
+    async restore(source: string): Promise<void> {
       const asked = ++generation
-      const session = target ? await lookup(target).catch(() => null) : null
+      const chosen = await load(source).catch(() => null)
       if (asked !== generation) return
-      // cardo links a session once its scan has read it; until then the one riff started stands while it lives.
-      if (!session && target && current?.started && current.source === source) {
-        const live = await current.transport.exists(current.sessionID).catch(() => false)
-        if (asked !== generation) return
-        if (live) return
-      }
-      if (current && session && current.sessionID === session.sessionID) {
-        // The same session: the open stream stays, and a gone session shows as a failed send.
-        void save(source, session).catch(() => {})
+      if (!chosen) {
+        drop()
+        deps.setLinkedSession(null)
         return
       }
-      const transport = session ? await connect(session).catch(() => null) : null
+      // The same session: the open stream stays, and a gone session shows on the next send.
+      if (current && current.source === source && current.sessionID === chosen.sessionID) return
+      const transport = await connect(chosen).catch(() => null)
       if (asked !== generation) {
         transport?.close()
         return
       }
       drop()
-      if (!session || !transport) {
+      if (!transport) {
+        await clear(source).catch(() => {})
         deps.setLinkedSession(null)
         return
       }
-      take(source, session, transport, false)
+      take(source, chosen, transport)
     },
-    /**
-     * The session riff just started for the PR, linked at once rather than
-     * at cardo's next scan. False when it cannot be reached.
-     */
-    async adopt(source: string, session: CardoSession): Promise<boolean> {
+    /** The session the reader picked or riff just started, linked and stored as the key's choice. False when it cannot be reached. */
+    async choose(source: string, session: CardoSession): Promise<boolean> {
       const asked = ++generation
       const transport = await connect(session).catch(() => null)
       if (asked !== generation) {
@@ -100,8 +92,16 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
       }
       if (!transport) return false
       drop()
-      take(source, session, transport, true)
+      await save(source, session).catch(() => {})
+      take(source, session, transport)
       return true
+    },
+    /** The linked session is gone: unlinked and its choice cleared, so the next `/opencode` asks. */
+    async forget(source: string): Promise<void> {
+      generation++
+      drop()
+      deps.setLinkedSession(null)
+      await clear(source).catch(() => {})
     },
     close() {
       generation++

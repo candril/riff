@@ -105,6 +105,7 @@ function wireKeys(
     composerPickers: mounted.composerPickers,
     codePeek: mounted.codePeek,
     jumpList: mounted.jumpList,
+    sessionPicker: mounted.sessionPicker,
     getLineMapping: render.getLineMapping,
     // Ctrl-r opens the agent panel on the thread at the cursor's line, as Ctrl-t opens the human one.
     getCommentScope: render.split.commentScope,

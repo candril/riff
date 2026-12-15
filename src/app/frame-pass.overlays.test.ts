@@ -42,6 +42,7 @@ import { createCommentDraftsState } from "../features/inline-comment-overlay/dra
 import { createComposerPickersState } from "../features/inline-comment-overlay/composer-pickers-state"
 import { createCodePeekState } from "../features/inline-comment-overlay/code-peek-state"
 import { createChatColumnState } from "../features/chat/column-state"
+import { createSessionPickerState } from "../features/agent-threads/session-picker-state"
 
 /*
  * Only where the frame pass and its followers put the overlay islands' hosts,
@@ -147,6 +148,7 @@ async function harness(real: (renderer: TestRendererSetup["renderer"]) => Partia
     composerPickers: createComposerPickersState(),
     codePeek,
     chatColumn: createChatColumnState(),
+    sessionPicker: createSessionPickerState(),
   } as unknown as FramePassContext
   const render = createFramePass(ctx)
   // Every overlay host stays mounted; what counts as shown is a visible one,

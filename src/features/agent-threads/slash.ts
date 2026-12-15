@@ -1,8 +1,8 @@
 /**
  * The agent composer's `/` (spec 121): typed as a message's first
  * character it offers `/opencode` and its alias `/oc`. With a session
- * linked they ask it; without one they offer to start one, which riff
- * asks about before it does anything.
+ * linked they ask it; without one sending asks which session to use, or
+ * a new one.
  */
 
 import { atRowSpans, clampSelection, filterAtMatches, keyOf, type AtPicker, type AtPickerRow } from "../../components/at-picker"
@@ -18,7 +18,7 @@ function commands(linked: boolean): SlashCommand[] {
   return OPENCODE_COMMANDS.map((text) => ({
     text,
     keys: [text.slice(1)],
-    detail: text === "/oc" ? "alias of /opencode" : linked ? "ask the PR's opencode session" : "start session",
+    detail: text === "/oc" ? "alias of /opencode" : linked ? "ask the PR's opencode session" : "choose session",
   }))
 }
 

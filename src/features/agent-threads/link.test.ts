@@ -5,7 +5,8 @@ import { createOpencodeLink } from "./link"
 import type { AgentThread } from "./types"
 
 const SESSION: CardoSession = { sessionID: "ses_lead", directory: "/repo", service: "http://127.0.0.1:4096" }
-const PR = "https://github.com/owner/repo/pull/1"
+const OTHER: CardoSession = { ...SESSION, sessionID: "ses_other" }
+const SOURCE = "gh:owner/repo#1"
 
 const thread = (id: string, state: AgentThread["state"]): AgentThread => ({
   id,
@@ -16,65 +17,99 @@ const thread = (id: string, state: AgentThread["state"]): AgentThread => ({
   messages: [],
 })
 
-function setup(found: CardoSession | null, connects = true) {
+function setup(stored: CardoSession | null, connects = true) {
   const transports: FakeTransport[] = []
   const saved: CardoSession[] = []
+  const cleared: string[] = []
   const linked: Array<string | null> = []
+  let chosen = stored
   let stopped = 0
-  const lookups: string[] = []
   const link = createOpencodeLink({
-    lookup: async (url) => {
-      lookups.push(url)
-      return found
-    },
-    connect: async () => {
+    load: async () => chosen,
+    connect: async (session) => {
       if (!connects) return null
-      const transport = createFakeTransport([SESSION.sessionID])
+      const transport = createFakeTransport([session.sessionID])
       transports.push(transport)
       return transport
     },
-    save: async (_source, session) => void saved.push(session),
+    save: async (_source, session) => {
+      saved.push(session)
+      chosen = session
+    },
+    clear: async (source) => {
+      cleared.push(source)
+      chosen = null
+    },
     setLinkedSession: (id) => void linked.push(id),
     threads: () => [thread("a", "working"), thread("b", "done"), thread("c", "queued")],
     follow: () => () => void stopped++,
   })
-  return { link, transports, saved, linked, lookups, stopped: () => stopped }
+  return { link, transports, saved, cleared, linked, stopped: () => stopped }
 }
 
-test("a session cardo names and opencode serves is linked, saved and its threads in flight followed again", async () => {
+test("the stored choice opencode still serves is linked again, and its threads in flight followed", async () => {
   const { link, transports, saved, linked } = setup(SESSION)
-  await link.relink("gh:owner/repo#1", PR)
+  await link.restore(SOURCE)
   expect(linked).toEqual(["ses_lead"])
-  expect(saved).toEqual([SESSION])
+  expect(saved).toEqual([])
   expect(link.transport()).toBe(transports[0]!)
+  expect(link.sessionID()).toBe("ses_lead")
   expect(transports[0]!.followed).toEqual(["a", "c"])
 })
 
-test("no session from cardo, or none opencode serves: nothing linked and nothing saved", async () => {
-  for (const [found, connects] of [[null, true], [SESSION, false]] as const) {
-    const { link, saved, linked } = setup(found, connects)
-    await link.relink("gh:owner/repo#1", PR)
-    expect(linked).toEqual([null])
-    expect(saved).toEqual([])
-    expect(link.transport()).toBeNull()
-  }
+test("nothing stored is nothing linked, and nothing is looked up or saved", async () => {
+  const { link, transports, saved, linked } = setup(null)
+  await link.restore(SOURCE)
+  expect(linked).toEqual([null])
+  expect(transports).toHaveLength(0)
+  expect(saved).toEqual([])
 })
 
-test("a refresh naming the same session keeps the connection", async () => {
+test("a stored session opencode no longer serves is forgotten", async () => {
+  const { link, cleared, linked } = setup(SESSION, false)
+  await link.restore(SOURCE)
+  expect(linked).toEqual([null])
+  expect(cleared).toEqual([SOURCE])
+  expect(link.transport()).toBeNull()
+})
+
+test("a refresh with the same choice keeps the connection", async () => {
   const { link, transports, stopped } = setup(SESSION)
-  await link.relink("gh:owner/repo#1", PR)
-  await link.relink("gh:owner/repo#1", PR)
+  await link.restore(SOURCE)
+  await link.restore(SOURCE)
   expect(transports).toHaveLength(1)
   expect(stopped()).toBe(0)
 })
 
-test("no PR is no lookup; closing drops the stream", async () => {
-  const { link, transports, lookups, linked, stopped } = setup(SESSION)
-  await link.relink("gh:owner/repo#1", PR)
-  link.close()
+test("choose links and stores the session, replacing the one before", async () => {
+  const { link, transports, saved, linked, stopped } = setup(SESSION)
+  await link.restore(SOURCE)
+  expect(await link.choose(SOURCE, OTHER)).toBe(true)
+  expect(saved).toEqual([OTHER])
+  expect(linked).toEqual(["ses_lead", "ses_other"])
   expect(transports[0]!.closed).toBe(true)
   expect(stopped()).toBe(1)
-  await link.relink("local", null)
-  expect(lookups).toEqual([PR])
+  expect(link.transport()).toBe(transports[1]!)
+})
+
+test("choose of a session that cannot be reached stores nothing and keeps the link as it was", async () => {
+  const { link, saved, linked } = setup(null, false)
+  expect(await link.choose(SOURCE, OTHER)).toBe(false)
+  expect(saved).toEqual([])
+  expect(linked).toEqual([])
+})
+
+test("forget unlinks and clears the choice; close only unlinks", async () => {
+  const { link, transports, cleared, linked } = setup(SESSION)
+  await link.restore(SOURCE)
+  await link.forget(SOURCE)
+  expect(transports[0]!.closed).toBe(true)
+  expect(cleared).toEqual([SOURCE])
   expect(linked.at(-1)).toBeNull()
+
+  const other = setup(SESSION)
+  await other.link.restore(SOURCE)
+  other.link.close()
+  expect(other.transports[0]!.closed).toBe(true)
+  expect(other.cleared).toEqual([])
 })

@@ -21,11 +21,12 @@ export interface AgentThreadDispatch {
   toRiff(thread: StoredAgentThread): void | Promise<void>
   toOpencode(thread: StoredAgentThread): void | Promise<void>
   /**
-   * `/opencode` with no session linked: riff offers to start one at the
-   * PR's head and hands it the thread; on a no, riff's agent answers.
-   * Without it the message goes to riff's agent as typed.
+   * `/opencode` with no session chosen for the review key: riff asks which
+   * one (or a new one), keeps the choice and hands it the thread; on Esc,
+   * riff's agent answers. Without it the message goes to riff's agent as
+   * typed.
    */
-  startOpencode?(thread: StoredAgentThread): void | Promise<void>
+  chooseOpencode?(thread: StoredAgentThread): void | Promise<void>
   /** The reviewer reacted with `content` to opencode's message at `index`; only while a session is linked. */
   reactToOpencode?(thread: StoredAgentThread, index: number, content: ReactionContent): void | Promise<void>
 }
@@ -78,12 +79,12 @@ export async function sendAgentMessage(
       ? await writer.createThread(deps.source, { anchor: composing.anchor, message })
       : await reply(writer, deps.source, composing.threadId, message)
   if (!thread) return null
-  const route = routeMessage(body, deps.agentThreads.linkedSession() !== null, deps.dispatch.startOpencode !== undefined)
-  // A failure is said until the next message; an invite sets the state anew itself, a start only once it hands over.
+  const route = routeMessage(body, deps.agentThreads.linkedSession() !== null, deps.dispatch.chooseOpencode !== undefined)
+  // A failure is said until the next message; an invite sets the state anew itself, a choice only once it hands over.
   const settled = thread.state === "failed" && route.to !== "opencode" ? await clearFailure(writer, deps.source, thread) : thread
   deps.agentThreads.upsert(settled)
   if (route.to === "opencode") await deps.dispatch.toOpencode(settled)
-  else if (route.to === "start-opencode") await deps.dispatch.startOpencode!(settled)
+  else if (route.to === "choose-opencode") await deps.dispatch.chooseOpencode!(settled)
   else await deps.dispatch.toRiff(settled)
   return settled
 }

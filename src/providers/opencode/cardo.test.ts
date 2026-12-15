@@ -1,6 +1,5 @@
 import { test, expect, describe } from "bun:test"
-import { liveSessionFor, parseSessionFor, sessionFor, type RunCardo } from "./cardo"
-import { createFakeTransport } from "./fake-transport"
+import { parseAllSessionsFor, parseSessionFor, sessionCandidatesFor, sessionFor, type RunCardo } from "./cardo"
 
 const URL = "https://github.com/owner/repo/pull/1"
 const answer = { sessionID: "ses_1", directory: "/work/repo", service: "http://127.0.0.1:4096" }
@@ -59,35 +58,95 @@ test("parseSessionFor reads cardo's answer", () => {
   expect(parseSessionFor("[]")).toBeNull()
 })
 
-describe("liveSessionFor", () => {
-  test("keeps cardo's answer when the session exists", async () => {
-    expect(await liveSessionFor(URL, createFakeTransport(["ses_1"]), answering(JSON.stringify(answer)))).toEqual(
-      answer
-    )
+const all = {
+  candidates: [
+    { ...answer, title: "Spec work", updated: 1700000000000, reasons: ["branch", "mentioned"] },
+    { sessionID: "ses_2", directory: "/work/other", service: "http://127.0.0.1:4097", title: "Chat", updated: 1, reasons: ["mentioned"] },
+  ],
+  checkouts: ["/work/repo"],
+}
+
+describe("parseAllSessionsFor", () => {
+  test("reads every candidate, best first, with its reasons and the checkouts", () => {
+    expect(parseAllSessionsFor(JSON.stringify(all))).toEqual(all as never)
   })
 
-  test("drops it when the session is gone", async () => {
-    expect(await liveSessionFor(URL, createFakeTransport([]), answering(JSON.stringify(answer)))).toBeNull()
+  test("skips entries without a session and reasons it does not know", () => {
+    const text = JSON.stringify({
+      candidates: [{ sessionID: "" }, { ...answer, reasons: ["created", "psychic", 3] }],
+      checkouts: ["/a", 4],
+    })
+    expect(parseAllSessionsFor(text)).toEqual({
+      candidates: [{ ...answer, title: "", updated: 0, reasons: ["created"] }],
+      checkouts: ["/a"],
+    })
   })
 
-  test("drops it when asking fails", async () => {
-    const transport = { exists: async () => Promise.reject(new Error("unreachable")) }
-    expect(await liveSessionFor(URL, transport, answering(JSON.stringify(answer)))).toBeNull()
+  test("an answer without a candidates list is null", () => {
+    expect(parseAllSessionsFor(JSON.stringify(answer))).toBeNull()
+    expect(parseAllSessionsFor("not json")).toBeNull()
+    expect(parseAllSessionsFor("null")).toBeNull()
   })
 
-  test("takes cardo's word without a transport", async () => {
-    expect(await liveSessionFor(URL, null, answering(JSON.stringify(answer)))).toEqual(answer)
+  test("empty lists stay empty", () => {
+    expect(parseAllSessionsFor(JSON.stringify({ candidates: [], checkouts: [] }))).toEqual({ candidates: [], checkouts: [] })
   })
+})
 
-  test("never asks the transport when cardo has no answer", async () => {
-    let asked = false
-    const transport = {
-      exists: async () => {
-        asked = true
-        return true
-      },
+describe("sessionCandidatesFor", () => {
+  test("asks cardo for every session with --all", async () => {
+    const asked: string[][] = []
+    const run: RunCardo = async (args) => {
+      asked.push(args)
+      return { exitCode: 0, stdout: JSON.stringify(all) }
     }
-    expect(await liveSessionFor(URL, transport, answering("", 1))).toBeNull()
-    expect(asked).toBe(false)
+    expect((await sessionCandidatesFor(URL, run)).candidates.map((c) => c.sessionID)).toEqual(["ses_1", "ses_2"])
+    expect(asked).toEqual([["session-for", URL, "--json", "--all"]])
+  })
+
+  test("a cardo without --all is asked again for its one pick", async () => {
+    const asked: string[][] = []
+    const run: RunCardo = async (args) => {
+      asked.push(args)
+      return args.includes("--all") ? { exitCode: 1, stdout: "" } : { exitCode: 0, stdout: JSON.stringify(answer) }
+    }
+    expect(await sessionCandidatesFor(URL, run)).toEqual({
+      candidates: [{ ...answer, title: "", updated: 0, reasons: ["cardo"] }],
+      checkouts: [],
+    })
+    expect(asked).toEqual([
+      ["session-for", URL, "--json", "--all"],
+      ["session-for", URL, "--json"],
+    ])
+  })
+
+  test("a cardo that ignores --all and answers with one session falls back to it", async () => {
+    expect((await sessionCandidatesFor(URL, answering(JSON.stringify(answer)))).candidates).toEqual([
+      { ...answer, title: "", updated: 0, reasons: ["cardo"] },
+    ])
+  })
+
+  test("the fallback without an answer is no candidates", async () => {
+    expect(await sessionCandidatesFor(URL, answering("", 1))).toEqual({ candidates: [], checkouts: [] })
+  })
+
+  test("no cardo is no candidates, without a second try", async () => {
+    let runs = 0
+    const run: RunCardo = async () => {
+      runs++
+      throw new Error("Executable not found in $PATH: cardo")
+    }
+    expect(await sessionCandidatesFor(URL, run)).toEqual({ candidates: [], checkouts: [] })
+    expect(runs).toBe(1)
+  })
+
+  test("a hang is no candidates after the timeout, and the run is aborted", async () => {
+    let signal: AbortSignal | undefined
+    const run: RunCardo = (_args, s) => {
+      signal = s
+      return new Promise(() => {})
+    }
+    expect(await sessionCandidatesFor(URL, run, 20)).toEqual({ candidates: [], checkouts: [] })
+    expect(signal?.aborted).toBe(true)
   })
 })

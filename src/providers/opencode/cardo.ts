@@ -1,5 +1,3 @@
-import type { OpencodeTransport } from "./transport"
-
 /** The opencode session cardo says a PR is worked in. */
 export interface CardoSession {
   sessionID: string
@@ -73,17 +71,82 @@ export async function sessionFor(
 }
 
 /**
- * cardo's answer, kept only when the session is really there. Without a
- * transport yet there is nothing to ask, so cardo's word stands.
+ * Why a session is offered for a review: cardo's `created`, `mentioned` and
+ * `branch` (a checkout whose bookmark has the PR), `directory` for a local
+ * review's checkout, and `cardo` for the one pick of a cardo without `--all`.
  */
-export async function liveSessionFor(
+export type SessionReason = "created" | "mentioned" | "branch" | "directory" | "cardo"
+
+export interface SessionCandidate extends CardoSession {
+  title: string
+  /** Epoch ms of its last activity, 0 when unknown. */
+  updated: number
+  reasons: SessionReason[]
+}
+
+export interface SessionCandidates {
+  candidates: SessionCandidate[]
+  /** Checkouts whose `@` bookmark has the PR, where a new session would start. */
+  checkouts: string[]
+}
+
+const CARDO_REASONS = new Set<string>(["created", "mentioned", "branch"])
+
+export function parseAllSessionsFor(text: string): SessionCandidates | null {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!value || typeof value !== "object" || !Array.isArray((value as { candidates?: unknown }).candidates)) return null
+  const raw = value as { candidates: unknown[]; checkouts?: unknown }
+  const candidates: SessionCandidate[] = []
+  for (const entry of raw.candidates) {
+    const session = parseSessionFor(JSON.stringify(entry))
+    if (!session) continue
+    const { title, updated, reasons } = entry as Record<string, unknown>
+    candidates.push({
+      ...session,
+      title: typeof title === "string" ? title : "",
+      updated: typeof updated === "number" ? updated : 0,
+      reasons: Array.isArray(reasons) ? (reasons.filter((r) => typeof r === "string" && CARDO_REASONS.has(r)) as SessionReason[]) : [],
+    })
+  }
+  const checkouts = Array.isArray(raw.checkouts) ? raw.checkouts.filter((c): c is string => typeof c === "string") : []
+  return { candidates, checkouts }
+}
+
+/**
+ * Every session cardo weighs for the PR (`session-for --all`). A cardo that
+ * predates `--all` refuses the flag; then its one pick is the one candidate.
+ * No cardo, an error or a hang is no candidates.
+ */
+export async function sessionCandidatesFor(
   prUrl: string,
-  transport: Pick<OpencodeTransport, "exists"> | null,
   run: RunCardo = runCardo,
   timeoutMs: number = SESSION_FOR_TIMEOUT_MS
-): Promise<CardoSession | null> {
-  const session = await sessionFor(prUrl, run, timeoutMs)
-  if (!session || !transport) return session
-  const live = await transport.exists(session.sessionID).catch(() => false)
-  return live ? session : null
+): Promise<SessionCandidates> {
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => {
+      abort.abort()
+      resolve("timeout")
+    }, timeoutMs)
+  })
+  const asked = run(["session-for", prUrl, "--json", "--all"], abort.signal).then(
+    (result) => (result.exitCode === 0 ? parseAllSessionsFor(result.stdout) : null),
+    () => "failed" as const
+  )
+  try {
+    const all = await Promise.race([asked, timedOut])
+    if (all && typeof all === "object") return all
+    if (all === "timeout" || all === "failed") return { candidates: [], checkouts: [] }
+  } finally {
+    clearTimeout(timer)
+  }
+  const one = await sessionFor(prUrl, run, timeoutMs)
+  return { candidates: one ? [{ ...one, title: "", updated: 0, reasons: ["cardo"] }] : [], checkouts: [] }
 }
+

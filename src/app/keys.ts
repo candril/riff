@@ -5,6 +5,7 @@ import { composeKeys, type KeyHandler } from "./keys-dispatch"
 import { commandKeys } from "./command-keys"
 import { registerAppKeys } from "./app-keys"
 import { registerConfirmKeys, type ConfirmKeyDeps } from "./confirm-keys"
+import { registerSessionPickerKeys, type SessionPickerKeyDeps } from "./session-picker-keys"
 import { registerFlashKeys, type FlashKeyDeps } from "../features/flash/keys"
 import { registerActionMenuKeys, type ActionMenuKeyDeps } from "../features/action-menu/keys"
 import { registerPickerKeys } from "./picker-keys"
@@ -172,6 +173,7 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
   })
   registerPickerKeys(riffKeymap, ctx)
   registerModalKeys(riffKeymap, {
+    ...(ctx.sessionPicker ? { sessionPicker: ctx.sessionPicker } : {}),
     getState: ctx.getState,
     actionMenu: ctx.actionMenu,
     render: ctx.render,
@@ -190,12 +192,13 @@ export function createAppKeys(renderer: CliRenderer, ctx: AppKeyContext): AppKey
 
 export function registerModalKeys(
   riffKeymap: RiffKeymap,
-  deps: ConfirmKeyDeps & FlashKeyDeps & ActionMenuKeyDeps,
+  deps: ConfirmKeyDeps & FlashKeyDeps & ActionMenuKeyDeps & { sessionPicker?: SessionPickerKeyDeps["sessionPicker"] },
 ): void {
   // Later registration wins, for layers and captures alike. Flash outranks
-  // the dialog, and the dialog the palette, so they register in the reverse
-  // order.
+  // the dialog, the dialog the session picker and that the palette it is
+  // opened from, so they register in the reverse order.
   registerActionMenuKeys(riffKeymap, deps)
+  if (deps.sessionPicker) registerSessionPickerKeys(riffKeymap, { sessionPicker: deps.sessionPicker, render: deps.render })
   registerConfirmKeys(riffKeymap, deps)
   registerFlashKeys(riffKeymap, deps)
 }

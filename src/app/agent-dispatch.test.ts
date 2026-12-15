@@ -13,7 +13,6 @@ import { parseDiff } from "../utils/diff-parser"
 import { createAgentDispatch } from "./agent-dispatch"
 
 const SOURCE = "gh:owner/repo#1"
-const PR = "https://github.com/owner/repo/pull/1"
 const SESSION: CardoSession = { sessionID: "ses_lead", directory: "/repo", service: "http://127.0.0.1:4096" }
 const files = parseDiff(TWO_FILES)
 const anchor = { filename: "src/greet.ts", line: 2, side: "RIGHT" as const }
@@ -60,13 +59,12 @@ function setup(found: CardoSession | null = SESSION, demo = false, loader: Agent
     agent: () => riff.agent,
     agentThreads,
     source: () => SOURCE,
-    prUrl: () => PR,
     files: () => files,
     reload: () => agentThreads.load(),
     render: () => {},
     afterPush: () => void pushes++,
     link: {
-      lookup: async () => found,
+      load: async () => found,
       connect: async () => {
         const transport = createFakeTransport([SESSION.sessionID])
         transports.push(transport)
@@ -192,7 +190,7 @@ test("a push in the session runs the after-push path", async () => {
   expect(pushes()).toBe(1)
 })
 
-test("no linked session: /opencode goes to riff's agent and nothing to opencode", async () => {
+test("no session chosen and no picker: /opencode goes to riff's agent and nothing to opencode", async () => {
   const { app, agentThreads, transports, riff, send } = setup(null)
   await app.relink()
   expect(agentThreads.linkedSession()).toBeNull()
@@ -212,7 +210,7 @@ test("plain text goes to riff's agent even with a session linked", async () => {
   expect(riff.asked).toHaveLength(1)
 })
 
-test("--demo never looks a session up", async () => {
+test("--demo never links the stored session", async () => {
   const { app, agentThreads, transports } = setup(SESSION, true)
   await app.relink()
   expect(transports).toHaveLength(0)

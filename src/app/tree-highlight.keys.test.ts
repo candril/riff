@@ -35,6 +35,7 @@ function keysOn(mounted: NonNullable<typeof app>) {
   const rebuildLineMapping = () => mounted.show({ files: render.getState().files })
   const known: Partial<AppKeyContext> = {
     getState: render.getState,
+    sessionPicker: mounted.sessionPicker,
     setState: render.setState,
     help: mounted.help,
     activityFeed: mounted.activityFeed,

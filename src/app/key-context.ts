@@ -31,6 +31,7 @@ import type { FilePickerState } from "../features/file-picker/state"
 import type { CommentsPickerState } from "../features/comments-picker/state"
 import type { OccurrencePickerState } from "../features/occurrence-picker/state"
 import type { MarksPickerState } from "../features/marks/picker-state"
+import type { SessionPickerState } from "../features/agent-threads/session-picker-state"
 import type { CommitPickerState } from "../features/commit-picker/state"
 import type { ActionMenuState } from "../features/action-menu/state"
 import type { LinePeekState } from "../features/line-peek/state"
@@ -183,6 +184,8 @@ export interface AppKeyContext {
   commitPicker: CommitPickerState
   /** The command palette's state, the same instance the frame pass reads. */
   actionMenu: ActionMenuState
+  /** Which opencode session `/opencode` goes to (spec 121); absent where riff never asks. */
+  sessionPicker?: SessionPickerState
   /** The line peek's state, the same instance the frame pass reads. */
   linePeek: LinePeekState
   /** The blame peek's state, the same instance the frame pass reads. */

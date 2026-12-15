@@ -161,33 +161,24 @@ test("local mode first, then the PR on that bookmark: the same comment and threa
   expect(pr.mounted.agentThreads.composing()).toEqual({ kind: "reply", threadId: reviewThread.id })
 })
 
-test("in local mode /opencode goes to the session opencode has in the checkout, looked up by its directory", async () => {
+test("in local mode /opencode goes to the session chosen for the bookmark", async () => {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
   mounted.show({ appMode: "local", source: "local", selectedFileIndex: 0 })
   mounted.agentThreads.set([])
   const riff = fakeAgent()
   const transport = createFakeTransport([SESSION.sessionID])
-  const looked: string[] = []
   const agentDispatch = createAgentDispatch({
     demo: false,
     agent: () => riff.agent,
     agentThreads: mounted.agentThreads,
     source: () => "local",
-    prUrl: () => null,
-    directory: async () => CHECKOUT,
     files: () => mounted.ctx.getState().files,
     reload: () => {},
     render: () => {},
     afterPush: () => {},
     link: {
-      lookup: async () => {
-        throw new Error("a local review asks no one for a PR's session")
-      },
-      lookupDirectory: async (directory) => {
-        looked.push(directory)
-        return SESSION
-      },
+      load: async () => SESSION,
       connect: async () => transport,
       save: async () => {},
     },
@@ -200,7 +191,6 @@ test("in local mode /opencode goes to the session opencode has in the checkout, 
     },
   })
   await agentDispatch.relink()
-  expect(looked).toEqual([CHECKOUT])
   expect(mounted.agentThreads.linkedSession()).toBe(SESSION.sessionID)
   await mounted.frame()
 

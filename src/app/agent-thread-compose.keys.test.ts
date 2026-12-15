@@ -39,7 +39,7 @@ afterAll(async () => {
 })
 
 /** A PR with the agent panel open and focused, every sent message recorded with who it went to. */
-async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[]; pr?: boolean; startable?: boolean } = {}) {
+async function agentPanel(options: { linked?: string; threads?: StoredAgentThread[]; pr?: boolean; choosable?: boolean } = {}) {
   const mounted = await mountApp(FILE, { width: 160, height: 30 })
   app = mounted
   mounted.show({ appMode: "pr", source: SOURCE, selectedFileIndex: 0, ...(options.pr ? { prInfo: prInfo("Greets.", { number: 7 }) } : {}) })
@@ -55,7 +55,7 @@ async function agentPanel(options: { linked?: string; threads?: StoredAgentThrea
   const dispatch: AgentThreadDispatch = {
     toRiff: record("riff"),
     toOpencode: record("opencode"),
-    ...(options.startable ? { startOpencode: record("start") } : {}),
+    ...(options.choosable ? { chooseOpencode: record("start") } : {}),
   }
   const keys = keysOn(mounted, {
     getCommentScope: mounted.ctx.split.commentScope,
@@ -277,14 +277,14 @@ test("/oc is the alias: typed out, the message goes to the session", async () =>
   expect(panel.sent.map((s) => s.to)).toEqual(["opencode"])
 })
 
-test("without a linked session / offers /opencode to start a session, and the message goes to the start", async () => {
-  const panel = await agentPanel({ startable: true })
+test("without a linked session / offers /opencode to choose a session, and the message goes to the choice", async () => {
+  const panel = await agentPanel({ choosable: true })
   panel.press("n")
   await panel.mounted.setup.mockInput.typeText("/")
   const drawn = await panel.mounted.frame()
   expect(panel.mounted.agentThreads.slash()).not.toBeNull()
   expect(drawn).toContain("/command")
-  expect(drawn).toContain("start session")
+  expect(drawn).toContain("choose session")
   await sendText(panel, "opencode fix it")
   expect(panel.sent.map((s) => s.to)).toEqual(["start"])
   expect(panel.sent[0]!.thread.messages[0]!.body).toBe("/opencode fix it")

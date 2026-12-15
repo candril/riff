@@ -61,6 +61,7 @@ function keysOn(mounted: NonNullable<typeof app>) {
   }
   const known: Partial<AppKeyContext> = {
     getState: render.getState,
+    sessionPicker: mounted.sessionPicker,
     setState: render.setState,
     help: mounted.help,
     activityFeed: mounted.activityFeed,

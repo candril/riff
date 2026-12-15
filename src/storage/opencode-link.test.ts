@@ -2,7 +2,7 @@ import { test, expect, describe, afterAll } from "bun:test"
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
-import { loadOpencodeLink, saveOpencodeLink } from "./opencode-link"
+import { clearOpencodeLink, loadOpencodeLink, saveOpencodeLink } from "./opencode-link"
 
 const roots: string[] = []
 
@@ -30,21 +30,21 @@ describe("opencode link", () => {
     await withHome(async (home) => {
       const now = new Date("2026-12-14T10:00:00Z")
       const saved = await saveOpencodeLink(SOURCE, session, now)
-      expect(saved).toEqual({ ...session, seenAt: "2026-12-14T10:00:00.000Z" })
+      expect(saved).toEqual({ ...session, chosenAt: "2026-12-14T10:00:00.000Z" })
       const file = JSON.parse(await readFile(join(home, ".riff", "gh-owner-repo-7", "opencode.json"), "utf8"))
       expect(file).toEqual(saved)
       expect(await loadOpencodeLink(SOURCE)).toEqual(saved)
     })
   })
 
-  test("a newer answer replaces the old one", async () => {
+  test("a newer choice replaces the old one", async () => {
     await withHome(async () => {
       await saveOpencodeLink(SOURCE, session, new Date("2026-12-14T10:00:00Z"))
       await saveOpencodeLink(SOURCE, { ...session, sessionID: "ses_2" }, new Date("2026-12-14T11:00:00Z"))
       expect(await loadOpencodeLink(SOURCE)).toEqual({
         ...session,
         sessionID: "ses_2",
-        seenAt: "2026-12-14T11:00:00.000Z",
+        chosenAt: "2026-12-14T11:00:00.000Z",
       })
     })
   })
@@ -57,6 +57,19 @@ describe("opencode link", () => {
       expect(await loadOpencodeLink(SOURCE)).toBeNull()
       await writeFile(join(home, ".riff", "gh-owner-repo-7", "opencode.json"), JSON.stringify(session))
       expect(await loadOpencodeLink(SOURCE)).toBeNull()
+    })
+  })
+
+  test("a link riff wrote on its own, with no chosenAt, is no choice; a cleared one is gone", async () => {
+    await withHome(async (home) => {
+      await mkdir(join(home, ".riff", "gh-owner-repo-7"), { recursive: true })
+      const file = join(home, ".riff", "gh-owner-repo-7", "opencode.json")
+      await writeFile(file, JSON.stringify({ ...session, seenAt: "2026-12-14T10:00:00.000Z" }))
+      expect(await loadOpencodeLink(SOURCE)).toBeNull()
+      await saveOpencodeLink(SOURCE, session)
+      await clearOpencodeLink(SOURCE)
+      expect(await loadOpencodeLink(SOURCE)).toBeNull()
+      await clearOpencodeLink(SOURCE)
     })
   })
 })

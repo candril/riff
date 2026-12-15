@@ -188,12 +188,11 @@ test("through the app's dispatch, the PR's thread asks riff's agent a plain mess
     agent: () => riff.agent,
     agentThreads: mounted.agentThreads,
     source: () => SOURCE,
-    prUrl: () => "https://github.com/owner/repo/pull/7",
     files: () => mounted.ctx.getState().files,
     reload: () => {},
     render: () => {},
     afterPush: () => {},
-    link: { lookup: async () => SESSION, connect: async () => transport, save: async () => {} },
+    link: { load: async () => SESSION, connect: async () => transport, save: async () => {} },
   })
   keysOn(mounted, {
     getCommentScope: mounted.ctx.split.commentScope,
@@ -244,7 +243,6 @@ test("riff's answer is drawn under its thread as it streams, and the stored mess
     agent: () => riff.agent,
     agentThreads: mounted.agentThreads,
     source: () => SOURCE,
-    prUrl: () => null,
     files: () => mounted.ctx.getState().files,
     reload: async () => {
       mounted.agentThreads.set(await loadAgentThreads(SOURCE))

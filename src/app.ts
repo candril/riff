@@ -42,6 +42,7 @@ import { saveVisitSync, saveMarks, updatePanelFilters } from "./storage/caches"
 import { saveInfoSections } from "./storage/info-sections"
 import { createHelpState } from "./features/help/state"
 import { createConfirmState } from "./features/confirm/state"
+import { createSessionPickerState } from "./features/agent-threads/session-picker-state"
 import { createSyncPreviewState } from "./features/sync-preview/state"
 import { createReviewPreviewState } from "./features/review-preview/state"
 import { createFilePickerState } from "./features/file-picker/state"
@@ -568,6 +569,7 @@ export async function createApp(options: AppOptions = {}) {
   renderer.on("destroy", () => stopWatchingAgentThreads?.())
   const help = createHelpState()
   const confirm = createConfirmState()
+  const sessionPicker = createSessionPickerState()
   const previewDeploys = createPreviewDeploys({
     target: () => {
       if (state.appMode !== "pr" || !state.prInfo) return null
@@ -654,6 +656,7 @@ export async function createApp(options: AppOptions = {}) {
     nestedDiff,
     agentThreads: {
       reset() {
+        sessionPicker.cancel()
         agentDispatch.close()
         agentThreads.reset()
         // Runs once the switch has set the next review's source, so this follows that PR's threads.
@@ -843,6 +846,7 @@ export async function createApp(options: AppOptions = {}) {
     fileContent,
     help,
     confirm,
+    sessionPicker,
     syncPreview,
     reviewPreview,
     pendingReview,
@@ -1252,8 +1256,6 @@ export async function createApp(options: AppOptions = {}) {
       ),
     agentThreads,
     source: () => state.source,
-    prUrl: () => state.prInfo?.url ?? null,
-    directory: () => localReviewDirectory(state),
     files: () => state.files,
     reload: reloadAgentThreads,
     render: () => render(),
@@ -1274,16 +1276,12 @@ export async function createApp(options: AppOptions = {}) {
         const key = reviewKeyOf(state.source)
         return directory && key ? { directory, title: describeKey(key) } : null
       },
-      confirm: (title, message, details) =>
-        new Promise<boolean>((resolve) => {
-          const answer = (yes: boolean) => {
-            confirm.close()
-            render()
-            resolve(yes)
-          }
-          confirm.show({ title, message, details, onConfirm: () => answer(true), onCancel: () => answer(false) })
-          render()
-        }),
+      pick: (request, found) => {
+        const chosen = sessionPicker.ask(request, found)
+        void found.then(render, render)
+        render()
+        return chosen
+      },
       toast: (message, type) => {
         toast.show(message, type)
         render()
@@ -1405,6 +1403,7 @@ export async function createApp(options: AppOptions = {}) {
     handleSubmitSingleComment: () => commentsFeature.handleSubmitSingleComment(commentsContext),
     handleDeleteComment: () => commentsFeature.handleDeleteComment(commentsContext),
     handleClearLocalComments: () => commentsFeature.handleClearLocalComments(commentsContext),
+    handleChangeOpencodeSession: () => void agentDispatch.changeSession().then(() => render()),
     handleOpenPRInfoPanel: () => prInfoPanelFeature.handleOpenPRInfoPanel(prInfoPanelOpenContext),
     handleOpenInBoard: () =>
       openPrInBoard({
@@ -1628,6 +1627,7 @@ export async function createApp(options: AppOptions = {}) {
     agentComposer: agentThreadPanel.composer,
     agentPanelScroll: agentThreadPanel.scrollBy,
     agentDispatch: agentDispatch.dispatch,
+    sessionPicker,
     savePanelFilters: updatePanelFilters,
     help,
     confirm,

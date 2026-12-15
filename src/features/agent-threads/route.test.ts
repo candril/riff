@@ -33,8 +33,8 @@ describe("routeMessage", () => {
   })
 
   test.each([
-    ["/opencode fix this", "start-opencode"],
-    ["fix this /oc", "start-opencode"],
+    ["/opencode fix this", "choose-opencode"],
+    ["fix this /oc", "choose-opencode"],
     ["why is this a Map?", "riff"],
   ] as const)("%j with no session but one riff can start → %s", (text, to) => {
     expect(routeMessage(text, false, true)).toEqual({ to })

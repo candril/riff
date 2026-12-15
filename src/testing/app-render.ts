@@ -67,6 +67,7 @@ import { createDiffHighlights } from "../app/diff-highlights"
 import { createSplitDiff } from "../app/split-diff"
 import { createAgentThreadPanelIsland } from "../app/agent-thread-panel"
 import { createAgentThreadsState } from "../features/agent-threads/state"
+import { createSessionPickerState } from "../features/agent-threads/session-picker-state"
 import { agentComposerActivity } from "../features/agent-threads/keys"
 import { createUnifiedDiff } from "../app/unified-diff"
 import type { adoptReloadedState } from "../features/refresh/handlers"
@@ -192,6 +193,7 @@ export async function mountApp(
   const marks = createMarksState()
   const activityFeed = createFeedState()
   const visit = createVisitState()
+  const sessionPicker = createSessionPickerState()
   // Empty until keysOn builds the keys, as app.ts's are until createAppKeys has run.
   let commandKeys: ReadonlyMap<string, string> = new Map()
   const setState = (updater: (s: AppState) => AppState) => {
@@ -258,6 +260,7 @@ export async function mountApp(
     chatColumn: chatColumnState,
     agentThreads,
     agentComposer: chrome.agentThreadPanel.composer,
+    sessionPicker,
     getCommandKeys: () => commandKeys,
     reactionTarget: () => reactionTargetOf(state, () => prInfoPanel?.getReactionTarget() ?? null, () => agentReactionTarget(agentThreads)),
     updateFileTreePanel() {
@@ -373,6 +376,8 @@ export async function mountApp(
     activityFeed,
     /** The visit watermark's state, which the frame pass and the keys read as app.ts's do. */
     visit,
+    /** Which opencode session /opencode goes to, which the frame pass and the keys read as app.ts's do. */
+    sessionPicker,
     fileTreePanel,
     render,
     agent,

@@ -51,9 +51,9 @@ thread, and start one on a line itself.
   `@selection`, `@file`, `@pr` and paths are plain text there. The local
   chat column keeps spec 102's.
 - **Agents other than opencode.** The transport is opencode's session API.
-- **Linking an existing session by hand.** cardo knows which session
-  belongs to a PR; without one, `/opencode` offers to start one rather
-  than to pick one.
+- **Every opencode session in the picker.** It lists the sessions cardo
+  weighs for a PR, or the checkout's for local changes; a session working
+  elsewhere is not offered.
 - **Forks.** A session is only started for a PR whose branch is on
   origin.
 - **Local reviews riff cannot key.** Local changes off GitHub, outside a
@@ -124,33 +124,49 @@ thread, and start one on a line itself.
   `/opencode` or `/oc` goes to the PR's opencode session; anywhere else
   in a message it is text. A `/` typed as the message's first character
   opens a picker offering `/opencode` and `/oc`, which Tab or Enter
-  completes, as the comment composer's pickers do; without a linked
-  session `/opencode` is marked "start session". The message is stored
+  completes, as the comment composer's pickers do; without a chosen
+  session `/opencode` is marked "choose session". The message is stored
   as typed, command included.
-- **Starting a session.** `/opencode` on a PR no session is linked to
-  asks once, in the confirmation dialog: "Start an opencode session for
-  #N?". On `y` riff finds the reader's clone of the PR's repo as storage
+- **Choosing the session.** riff never links a session on its own. The
+  first `/opencode` for a review key opens the session picker over the
+  app: every session cardo weighs for the PR (`session-for --all`), best
+  first, each with why it is listed (created the PR, mentioned it, on
+  its branch), where it works and how long ago it was active, then "New
+  session" last. Each is read back from opencode's server, so a gone or
+  archived session is not offered and the title and last activity are
+  the server's. A cardo that predates `--all` gives its one pick, listed
+  as "cardo's pick". `j`/`k`, the arrows and Ctrl-n/Ctrl-p move, Enter
+  picks, Esc or `q` hands the message to riff's agent and chooses
+  nothing. The pick is linked, handed the thread and kept for the review
+  key in `opencode.json` with when it was chosen; every later
+  `/opencode` goes there without asking, and load and `gr` connect it
+  again. A kept session that is gone by load or by a send is forgotten
+  and the next `/opencode` asks again. A file from before the picker,
+  which riff wrote whenever cardo answered, has no choice time and counts
+  as none. The palette's Change opencode session opens the same picker
+  with no message waiting.
+- **Starting a session.** "New session" on a PR starts one in a checkout
+  whose `@` bookmark has the PR when cardo lists one (`checkouts`), else
+  riff finds the reader's clone of the PR's repo as storage
   does (`storage.repos`, the checkout riff runs in, `storage.basePath`),
   runs `jj git fetch` there, and adds a jj workspace at the head branch
   on origin as `<clone>/../agents/<repo>-pr-<N>`, from the default
   workspace's root, or reuses that directory when it is there. It starts
   a session in the workspace on the opencode service cardo watches
-  (`service.json`), links it to the PR at once, and hands it the thread
-  as any invite, with the PR's url under the header of the first prompt
-  so cardo links it too. A relink that cardo has no answer for yet keeps
-  the session riff started while it lives. The session opens with
+  (`service.json`), keeps it as the review key's choice, and hands it
+  the thread as any invite, with the PR's url under the header of the
+  first prompt so cardo links it too. The session opens with
   `opencode --session <id> <dir>` in a tmux window just left of riff's;
   outside tmux a toast says that command. Each step shows on opencode's
   pending row in the thread (`starting a session: fetching in …`), held
-  in memory only; a step that fails fails the thread with its reason. On
-  `n`, riff's agent answers the message as typed. With no clone found a
-  toast says so, and riff's agent answers. A fork's PR fails the start.
-- **opencode in local mode.** For keyed local changes the session is the
-  latest one opencode has in the checkout's directory (the repo root, or
-  the workspace a `name@` source names), asked of the live server with
-  `GET /api/session?directory=…`, on load and refresh. Without one,
-  `/opencode` asks "Start an opencode session in <dir>?" and on `y`
-  starts it in that checkout itself: no fetch and no workspace. It is
+  in memory only; a step that fails fails the thread with its reason.
+  With no clone found a toast says so, and riff's agent answers. A
+  fork's PR fails the start.
+- **opencode in local mode.** For keyed local changes the picker lists
+  the sessions opencode has in the checkout's directory (the repo root,
+  or the workspace a `name@` source names), asked of the live server
+  with `GET /api/session?directory=…`, latest first. "New session"
+  starts one in that checkout itself: no fetch and no workspace. It is
   linked, handed the thread and opened in a tmux window as a PR's is.
 - **riff's agent answers by default.** A message without `/opencode` goes
   to riff's chat agent, with the thread so far and the anchor. Its answer
@@ -169,7 +185,6 @@ thread, and start one on a line itself.
   The first invite carries the whole thread; a later one only what came
   after opencode's last reply in it, which the session already holds.
   The prompt gives no instructions: what to do with it is the skill's.
-  Offered only when cardo names a session for the PR.
 - **One subagent per thread.** The lead session hands each invited thread
   to a subagent of its own and stays free for you to chat with in
   opencode.
@@ -245,13 +260,20 @@ cardo ties opencode sessions to PRs. riff asks it, and never reads
 cardo's or topic's state itself:
 
 ```
-cardo session-for <pr-url> --json
-→ { "sessionID": "ses_…", "directory": "/…/agents/x", "service": "http://…" }
+cardo session-for <pr-url> --json --all
+→ { "candidates": [{ "sessionID": "ses_…", "directory": "/…/agents/x", "service": "http://…",
+                     "title": "…", "updated": 1765…, "reasons": ["branch", "mentioned"] }],
+    "checkouts": ["/…/agents/x"] }
 ```
 
-The command lives in the cardo repo. No answer, or a session that is
-gone, means no session is linked, and `/opencode` offers to start one
-(`src/features/agent-threads/start-session.ts`).
+Best first; a session found several ways is listed once with every
+reason, and `checkouts` are the checkouts whose `@` bookmark has the PR.
+A cardo without `--all` is asked `session-for <pr-url> --json` for its
+one pick (`src/providers/opencode/cardo.ts`). The command lives in the
+cardo repo. Ranking alone cannot pick right: a session that only
+mentioned the PR outranks the one working on its branch, which is why
+riff asks the reader (`src/features/agent-threads/session-candidates.ts`)
+instead of linking cardo's first answer.
 
 ### Talking to opencode
 
@@ -312,7 +334,7 @@ the checkout's bookmark first, then its PR.
     │       ├── thread.md              # anchor, state, sessions; frontmatter
     │       ├── reactions.md           # the reviewer's reactions by message file
     │       └── <time>-<author>-<id>.md  # one file per message
-    └── opencode.json                  # the last session linked, for offline display
+    └── opencode.json                  # the session chosen for /opencode, with when
 ```
 
 One file per message means riff and `riff threads` from opencode never

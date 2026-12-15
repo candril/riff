@@ -310,6 +310,7 @@ test("the hosts are stacked header first and the overlays in their fixed order, 
     "diffPeek",
     "blamePeek",
     "hunkPeek",
+    "sessionPicker",
     "confirmDialog",
   ])
 })

@@ -1,10 +1,11 @@
 /**
  * Who answers in the agent threads (spec 121), as app.ts wires it: riff's
- * agent for a message that invites no one, the review's opencode session
- * for one that invites it while a session is linked, and while none is, one
- * riff starts for it once the reader says yes: for a PR in a workspace at
- * its head, for local changes in the checkout itself. The answerer and the
- * transport belong to one review, so a switch to another starts over.
+ * agent for a message that invites no one, the opencode session chosen for
+ * the review key for one that invites it, and while none is chosen, the one
+ * the reader picks then: a session that qualifies, or a new one, for a PR in
+ * its checkout or a workspace at its head, for local changes in the
+ * checkout itself. The answerer and the transport belong to one review, so
+ * a switch to another starts over.
  */
 
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
@@ -12,6 +13,10 @@ import { followOpencodeEvents } from "../features/agent-threads/events"
 import { createOpencodeInviter } from "../features/agent-threads/invite"
 import { createOpencodeLink, type OpencodeLinkDeps } from "../features/agent-threads/link"
 import { createThreadAnswerer, type ThreadAnswerer, type ThreadStore } from "../features/agent-threads/riff-answer"
+import { gatherCandidates, type CandidateDeps, type CandidateTarget } from "../features/agent-threads/session-candidates"
+import type { SessionChoice, SessionPickerFound, SessionPickerRequest } from "../features/agent-threads/session-picker-state"
+import { shortenHome } from "../components/session-picker-model"
+import type { CardoSession } from "../providers/opencode/cardo"
 import { liveStarterDeps, startPrSession, type PrHead, type SessionStarterDeps, type StartOutcome } from "../features/agent-threads/start-session"
 import { runTmux, shellQuote, tmuxCallerWindow, tmuxWindowLeftArgs } from "../cli/open"
 import { threadFiles, type StoredAgentThread } from "../storage/agent-threads"
@@ -26,10 +31,6 @@ export interface AgentDispatchDeps {
   agent: () => Agent
   agentThreads: Pick<AgentThreadsState, "setLinkedSession" | "threads" | "setStreaming" | "upsert">
   source: () => string
-  /** The PR's url, or null for a review that is no PR. */
-  prUrl: () => string | null
-  /** A local review's checkout, whose opencode session it links; null for a PR or a review without agent threads. */
-  directory?: () => Promise<string | null>
   files: () => readonly DiffFile[]
   /** A thread file riff wrote changed; the watcher skips riff's own writes. Settles once the threads are loaded again. */
   reload: () => void | Promise<void>
@@ -37,9 +38,9 @@ export interface AgentDispatchDeps {
   render: () => void
   /** The session pushed. */
   afterPush: () => void
-  /** The session lookup and connection, for tests and the smoke test. */
-  link?: Pick<OpencodeLinkDeps, "lookup" | "lookupDirectory" | "connect" | "save">
-  /** Starting a session for `/opencode` while none is linked; without it riff's agent answers such a message. */
+  /** The stored choice and the connection, for tests and the smoke test. */
+  link?: Pick<OpencodeLinkDeps, "load" | "connect" | "save" | "clear">
+  /** Choosing a session for `/opencode` while none is; without it riff's agent answers such a message. */
   start?: AgentStartDeps
   /** Where a failed start is written; the thread files by default. */
   store?: ThreadStore
@@ -50,8 +51,10 @@ export interface AgentStartDeps {
   pr: () => PrHead | null
   /** Off a PR: the checkout a session starts in, and what to call it; null where none may start. */
   local?: () => Promise<LocalHead | null>
-  /** The confirmation dialog, settled by the reader's y or n. */
-  confirm: (title: string, message: string, details: string) => Promise<boolean>
+  /** The session picker, settled by the reader's choice, or null on Esc. */
+  pick: (request: SessionPickerRequest, found: Promise<SessionPickerFound>) => Promise<SessionChoice | null>
+  /** Where the picker's sessions come from; cardo and opencode's server by default. */
+  candidates?: CandidateDeps
   toast: (message: string, type: ToastType) => void
   /** The clone lookup, jj, and opencode's server; the live ones by default. */
   starter?: Omit<SessionStarterDeps, "progress">
@@ -121,15 +124,7 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
 
   const dispatch: AgentThreadDispatch = {
     toRiff,
-    async toOpencode(thread) {
-      const inviter = createOpencodeInviter({
-        transport: link.transport,
-        source: deps.source(),
-        saved: deps.reload,
-      })
-      // The session went away between the route and the send: riff's agent answers rather than no one.
-      if (!(await inviter.invite(thread))) toRiff(thread)
-    },
+    toOpencode: () => {},
     // A reaction is opencode's alone: with the session gone, it is only shown.
     async reactToOpencode(thread, index, content) {
       await createOpencodeInviter({ transport: link.transport, source: deps.source(), saved: deps.reload }).react(thread, index, content)
@@ -146,92 +141,153 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     return failure ? `no tmux window (${failure}); open it with: ${argv.map(shellQuote).join(" ")}` : "opened beside riff"
   }
 
-  async function startLocal(start: AgentStartDeps, local: LocalHead, thread: StoredAgentThread) {
-    const yes = await start.confirm(
-      "Start opencode",
-      `Start an opencode session in ${local.directory}?`,
-      "In this checkout, with this message as its first prompt; n hands it to riff's agent."
-    )
-    if (!yes) return toRiff(thread)
-    const source = deps.source()
-    deps.agentThreads.upsert({ ...thread, state: "queued", summary: "starting a session" })
-    deps.render()
-    const fail = async (reason: string) => {
-      const summary = `could not start a session: ${reason}`
-      deps.agentThreads.upsert({ ...thread, state: "failed", summary })
+  /** What a choice works on: the thread waiting for an answer, or none when the palette asked. */
+  interface Asking {
+    start: AgentStartDeps
+    source: string
+    thread: StoredAgentThread | null
+    pr: PrHead | null
+  }
+
+  function progressOf({ thread }: Asking) {
+    return (step: string) => {
+      if (!thread) return
+      // Shown, never stored: a riff that quits mid-start leaves no thread queued for nothing.
+      deps.agentThreads.upsert({ ...thread, state: "queued", summary: step })
       deps.render()
-      await store.patchThread(source, thread.id, { state: "failed", summary }).catch(() => {})
-      await deps.reload()
     }
-    const create = (start.starter ?? liveStarterDeps).createSession
-    const session = await create(local.directory, local.title).then(
+  }
+
+  async function failOf(asking: Asking, reason: string) {
+    const { thread, source, start } = asking
+    if (!thread) {
+      start.toast(reason, "error")
+      return
+    }
+    const summary = reason
+    deps.agentThreads.upsert({ ...thread, state: "failed", summary })
+    deps.render()
+    await store.patchThread(source, thread.id, { state: "failed", summary }).catch(() => {})
+    await deps.reload()
+  }
+
+  /** The chosen or started session linked and kept for the key, then handed the waiting thread. */
+  async function handOver(asking: Asking, session: CardoSession): Promise<boolean> {
+    if (!(await link.choose(asking.source, session))) {
+      await failOf(asking, asking.thread ? "could not link the session: its server cannot be reached" : "The session's server cannot be reached")
+      return false
+    }
+    if (asking.thread) {
+      await createOpencodeInviter({ transport: link.transport, source: asking.source, saved: deps.reload, store }).invite(asking.thread, asking.pr?.url)
+    }
+    return true
+  }
+
+  /** A new session in `directory`: the local checkout, or a checkout of the PR already there. */
+  async function startIn(asking: Asking, directory: string, title: string) {
+    progressOf(asking)("starting a session")
+    const create = (asking.start.starter ?? liveStarterDeps).createSession
+    const session = await create(directory, title).then(
       (created) => ({ created }),
       (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) })
     )
-    if ("error" in session) return fail(`starting the session failed: ${session.error}`)
-    if (!(await link.adopt(source, session.created))) return fail("the session started but its server cannot be reached")
-    await createOpencodeInviter({ transport: link.transport, source, saved: deps.reload, store }).invite(thread)
-    const shown = await showSession(start.window ?? liveWindow, { kind: "started", session: session.created, directory: local.directory, reused: true })
-    start.toast(`opencode session started in ${local.directory}; ${shown}`, "success")
+    if ("error" in session) return failOf(asking, `could not start a session: ${session.error}`)
+    if (!(await handOver(asking, session.created))) return
+    const shown = await showSession(asking.start.window ?? liveWindow, { kind: "started", session: session.created, directory, reused: true })
+    asking.start.toast(`opencode session started in ${directory}; ${shown}`, "success")
   }
 
-  async function startOpencode(start: AgentStartDeps, thread: StoredAgentThread) {
-    const pr = start.pr()
-    if (deps.demo) return toRiff(thread)
-    if (!pr) {
-      const local = await start.local?.()
-      return local ? startLocal(start, local, thread) : toRiff(thread)
-    }
-    const yes = await start.confirm(
-      "Start opencode",
-      `Start an opencode session for #${pr.number}?`,
-      "In a jj workspace at the PR's head, with this message as its first prompt; n hands it to riff's agent."
-    )
-    if (!yes) return toRiff(thread)
-
-    const source = deps.source()
-    const progress = (step: string) => {
-      // Shown, never stored: a riff that quits mid-start leaves no thread queued for nothing.
-      deps.agentThreads.upsert({ ...thread, state: "queued", summary: `starting a session: ${step}` })
-      deps.render()
-    }
-    const fail = async (reason: string) => {
-      const summary = `could not start a session: ${reason}`
-      deps.agentThreads.upsert({ ...thread, state: "failed", summary })
-      deps.render()
-      await store.patchThread(source, thread.id, { state: "failed", summary }).catch(() => {})
-      await deps.reload()
-    }
-
-    const outcome = await startPrSession(pr, { ...(start.starter ?? liveStarterDeps), progress })
+  /** A new session for a PR no checkout has: a jj workspace at its head beside the clone. */
+  async function startAtHead(asking: Asking, pr: PrHead) {
+    const progress = progressOf(asking)
+    const outcome = await startPrSession(pr, { ...(asking.start.starter ?? liveStarterDeps), progress: (step) => progress(`starting a session: ${step}`) })
     if (outcome.kind === "no-clone") {
-      deps.agentThreads.upsert(thread)
-      start.toast(`No local clone of ${pr.owner}/${pr.repo} found; riff's agent answers`, "info")
-      return toRiff(thread)
+      if (asking.thread) deps.agentThreads.upsert(asking.thread)
+      asking.start.toast(`No local clone of ${pr.owner}/${pr.repo} found${asking.thread ? "; riff's agent answers" : ""}`, "info")
+      if (asking.thread) toRiff(asking.thread)
+      return
     }
-    if (outcome.kind === "failed") return fail(outcome.reason)
+    if (outcome.kind === "failed") return failOf(asking, `could not start a session: ${outcome.reason}`)
+    progress("starting a session: linking it to the PR")
+    if (!(await handOver(asking, outcome.session))) return
+    const shown = await showSession(asking.start.window ?? liveWindow, outcome)
+    asking.start.toast(`opencode session ${outcome.reused ? "started in the existing workspace" : "started"} for #${pr.number}; ${shown}`, "success")
+  }
 
-    progress("linking it to the PR")
-    if (!(await link.adopt(source, outcome.session))) return fail("the session started but its server cannot be reached")
-    await createOpencodeInviter({ transport: link.transport, source, saved: deps.reload, store }).invite(thread, pr.url)
-    const shown = await showSession(start.window ?? liveWindow, outcome)
-    start.toast(`opencode session ${outcome.reused ? "started in the existing workspace" : "started"} for #${pr.number}; ${shown}`, "success")
+  const newLabelFor = (pr: PrHead | null, checkouts: readonly string[], local: LocalHead | null) =>
+    !pr && local
+      ? `in ${shortenHome(local.directory)}`
+      : checkouts[0]
+        ? `in the PR's checkout ${shortenHome(checkouts[0])}`
+        : "in a jj workspace at the PR's head"
+
+  /**
+   * Which session `/opencode` goes to for the review key: the picker lists
+   * every session that qualifies and "New session". The choice is kept; Esc
+   * hands a waiting thread to riff's agent and leaves the link as it was.
+   */
+  async function choose(start: AgentStartDeps, thread: StoredAgentThread | null): Promise<void> {
+    const source = deps.source()
+    const pr = start.pr()
+    const local = pr ? null : ((await start.local?.().catch(() => null)) ?? null)
+    if (deps.demo || (!pr && !local)) {
+      if (thread) toRiff(thread)
+      return
+    }
+    const target: CandidateTarget = pr ? { prUrl: pr.url } : { directory: local!.directory }
+    const gathered = gatherCandidates(target, start.candidates)
+    const choice = await start.pick(
+      { title: pr ? `opencode session for #${pr.number}` : `opencode session for ${local!.title}`, newLabel: newLabelFor(pr, [], local) },
+      gathered.then(({ candidates, checkouts }) => ({ candidates, newLabel: newLabelFor(pr, checkouts, local) }))
+    )
+    // Another review opened meanwhile: the choice was for the one that is gone.
+    if (deps.source() !== source) return
+    if (!choice) {
+      if (thread) toRiff(thread)
+      return
+    }
+    const asking: Asking = { start, source, thread, pr }
+    if (choice.kind === "session") {
+      progressOf(asking)("linking the session")
+      if ((await handOver(asking, choice.session)) && !thread) {
+        start.toast(`/opencode now goes to ${choice.session.title || choice.session.sessionID}`, "success")
+      }
+      return
+    }
+    if (!pr) return startIn(asking, local!.directory, local!.title)
+    const { checkouts } = await gathered
+    return checkouts[0] ? startIn(asking, checkouts[0], `#${pr.number} ${pr.title}`) : startAtHead(asking, pr)
+  }
+
+  dispatch.toOpencode = async (thread) => {
+    const source = deps.source()
+    const sessionID = link.sessionID()
+    const live = sessionID !== null && ((await link.transport()?.exists(sessionID).catch(() => false)) ?? false)
+    // The chosen session is gone or archived: asked again, as on a first /opencode.
+    if (!live) {
+      await link.forget(source)
+      return deps.start ? choose(deps.start, thread) : toRiff(thread)
+    }
+    const inviter = createOpencodeInviter({ transport: link.transport, source, saved: deps.reload })
+    // The session went away between the check and the send: riff's agent answers rather than no one.
+    if (!(await inviter.invite(thread))) toRiff(thread)
   }
 
   if (deps.start) {
     const start = deps.start
-    dispatch.startOpencode = (thread) => startOpencode(start, thread)
+    dispatch.chooseOpencode = (thread) => choose(start, thread)
   }
 
   return {
     dispatch,
-    /** On load and refresh, never on a timer. `--demo` promises no network, so it never links. */
+    /** On load and refresh: the session chosen for the review key, connected again. `--demo` promises no network, so it never links. */
     async relink(): Promise<void> {
       if (deps.demo) return
-      const source = deps.source()
-      const url = deps.prUrl()
-      const directory = url ? null : await deps.directory?.().catch(() => null)
-      return link.relink(source, url ?? (directory ? { directory } : null))
+      return link.restore(deps.source())
+    },
+    /** The palette's Change opencode session: the same picker, with no message waiting. */
+    async changeSession(): Promise<void> {
+      if (deps.start) await choose(deps.start, null)
     },
     /** On quit, and before another review, whose threads have answerers and a session of their own. */
     close() {
