@@ -116,7 +116,8 @@ import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
 import { createEditsState } from "./features/edits/state"
-import { loadEdits } from "./storage/edits"
+import { editFiles, loadEdits } from "./storage/edits"
+import { liveKeepEditsDeps } from "./features/edits/ge"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
@@ -1218,6 +1219,22 @@ export async function createApp(options: AppOptions = {}) {
     resumeRenderer: () => renderer.resume(),
     getHeadSha: () => currentHeadSha,
     options,
+    keepEdits: options.filesTarget
+      ? undefined
+      : {
+          ...liveKeepEditsDeps(),
+          getState: () => state,
+          getHeadSha: () => currentHeadSha,
+          target: options.target,
+          edits,
+          files: editFiles(),
+          confirm,
+          reload: () => refresh.handleRefresh(refreshContext),
+          toast,
+          render,
+          suspendRenderer: () => renderer.suspend(),
+          resumeRenderer: () => renderer.resume(),
+        },
   }
 
   const yankContext: yank.YankContext = {

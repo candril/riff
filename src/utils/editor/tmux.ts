@@ -81,6 +81,57 @@ export async function openInTmuxWindow(
   }
 }
 
+export interface TmuxRunner {
+  /** Runs tmux with `args` and resolves with its exit code and stderr; never throws. */
+  run: (args: string[]) => Promise<{ code: number; stderr: string }>
+  channel: () => string
+}
+
+const liveTmux: TmuxRunner = {
+  async run(args) {
+    try {
+      const proc = Bun.spawn(["tmux", ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" })
+      const code = await proc.exited
+      return { code, stderr: (await new Response(proc.stderr).text()).trim() }
+    } catch (err) {
+      return { code: 127, stderr: err instanceof Error ? err.message : String(err) }
+    }
+  },
+  channel: () => `riff-edit-${crypto.randomUUID()}`,
+}
+
+/**
+ * `openInTmuxWindow` that also says when the window is gone: the wrapper
+ * shell signals a `tmux wait-for` channel on exit, which is when the editor
+ * quit or the window was killed (the HUP trap turns that into an exit), and
+ * `closed` resolves then.
+ */
+export async function openInTmuxWindowUntilClosed(
+  path: string,
+  lineNumber: number | undefined,
+  opts: { cwd?: string } = {},
+  tmux: TmuxRunner = liveTmux,
+): Promise<{ ok: true; closed: Promise<void> } | { ok: false; error: string }> {
+  const editor = editorCommand()
+  const editorArgs = lineNumber && lineNumber > 0 ? [editor, `+${lineNumber}`, path] : [editor, path]
+  const channel = tmux.channel()
+  const signal = `tmux wait-for -S ${shellQuote(channel)}`
+  const script = `trap ${shellQuote(signal)} EXIT; trap 'exit 129' HUP TERM INT; ${editorArgs.map(shellQuote).join(" ")}`
+
+  // Waiting first: a signal sent before anyone waits would be remembered, but only once.
+  const closed = tmux.run(["wait-for", channel]).then(({ code, stderr }) => {
+    if (code !== 0) throw new Error(stderr || `tmux wait-for exited with ${code}`)
+  })
+  const opened = await tmux.run(["new-window", ...(opts.cwd ? ["-c", opts.cwd] : []), "sh", "-c", script])
+  if (opened.code !== 0) {
+    // Nothing will ever signal the channel: release the waiter.
+    await tmux.run(["wait-for", "-S", channel])
+    await closed.catch(() => {})
+    return { ok: false, error: opened.stderr || `tmux exited with ${opened.code}` }
+  }
+  return { ok: true, closed }
+}
+
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }

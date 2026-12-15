@@ -20,6 +20,7 @@ import { getPrFileContent, getPrBaseFileContent } from "../../providers/github/c
 import { findLocalRepoPath, checkoutPR } from "../../utils/repo-path"
 import { loadConfig } from "../../config"
 import type { ToastState } from "../toast/state"
+import { openKeepingEdits, type KeepEditsContext } from "../edits/ge"
 
 export interface ExternalToolsContext {
   // State access
@@ -40,6 +41,8 @@ export interface ExternalToolsContext {
   getHeadSha: () => string
   // Options for local diff target
   options: { target?: string }
+  /** Keeps what `ge` and `gE` change (spec 122); absent where nothing is kept, as in file mode. */
+  keepEdits?: KeepEditsContext
 }
 
 /**
@@ -224,6 +227,8 @@ export async function handleOpenFileInEditor(ctx: ExternalToolsContext): Promise
     return
   }
 
+  if (ctx.keepEdits && (await openKeepingEdits(ctx.keepEdits, filename, lineNumber))) return
+
   if (await canOpenInPlace(ctx, filename)) {
     ctx.toast.clear()
     await openInPlace(ctx, filename, lineNumber)
@@ -376,6 +381,11 @@ export async function handleOpenFileInTmuxWindow(ctx: ExternalToolsContext): Pro
     toast(ctx, "No file selected", "info")
     return
   }
+  if (!insideTmux()) {
+    toast(ctx, "Not running inside tmux", "info")
+    return
+  }
+  if (ctx.keepEdits && (await openKeepingEdits(ctx.keepEdits, filename, lineNumber, { tmux: true }))) return
   await handleOpenPathInTmuxWindow(ctx, filename, lineNumber)
 }
 
