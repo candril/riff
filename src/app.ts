@@ -120,6 +120,7 @@ import { deleteEdit, editFiles, loadEdits, writeEdit } from "./storage/edits"
 import { liveKeepEditsDeps } from "./features/edits/ge"
 import { liveApplyDeps, type ApplyEditsContext } from "./features/edits/apply-handler"
 import { pendingEditCount } from "./features/edits/state"
+import { editFilesToRead } from "./features/edits/drift"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
@@ -272,7 +273,8 @@ export async function createApp(options: AppOptions = {}) {
   // Edits share the review's store with agent threads (spec 122); the head is read late, as it moves on refresh.
   const edits = createEditsState(
     () => (hasReviewStore(state.source) ? loadEdits(state.source) : []),
-    () => (state.appMode === "pr" ? currentHeadSha ?? null : null)
+    () => (state.appMode === "pr" ? currentHeadSha ?? null : null),
+    fileContent.contents
   )
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits)
@@ -566,7 +568,9 @@ export async function createApp(options: AppOptions = {}) {
     // Where each agent thread's line is now is read off the same files expanded context reads, fetched once per load
     // or refresh (a reload clears them) for the files a thread is on and nothing has read yet. After this pass:
     // a read draws as it starts.
-    const unread = anchorFilesToRead(agentThreads.stored(), (name) => fileContent.entry(name) !== null)
+    const isRead = (name: string) => fileContent.entry(name) !== null
+    // Edits follow their lines the same way (spec 122, drift), from the same reads.
+    const unread = [...new Set([...anchorFilesToRead(agentThreads.stored(), isRead), ...editFilesToRead(edits.list(), isRead)])]
     if (unread.length > 0) queueMicrotask(() => unread.forEach((filename) => void loadFileContent(filename)))
   }
 

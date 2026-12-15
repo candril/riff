@@ -36,6 +36,7 @@ const G_SPELLINGS = {
   "gP!": "editOrCreatePr",
   "gp!": "editOrCreatePr",
   gb: "toggleBlameColumn",
+  ga: "absorbHandEdits",
   gl: "toggleLinePeek",
   gm: "matchBracket",
   "gR!": "toggleRendered",
@@ -87,6 +88,7 @@ function gChords(more: Partial<AppState> = {}, blameLink = false) {
       },
     },
     blameColumn: { toggle: () => void ran.push("blameColumn.toggle") },
+    absorbHandEdits: () => void ran.push("absorbHandEdits"),
   } as unknown as GChordDeps
   const key = () => new KeyEvent(parseKeypress("C")!)
   return { commands: gChordCommands(deps), ran, state: () => state, commentsPicker, key }
@@ -130,6 +132,17 @@ describe("outside PR mode", () => {
     expect(commands.copyPrUrl(key())).toBe(true)
     expect(ran).toEqual([])
     expect(state()).toBe(before)
+  })
+})
+
+describe("ga", () => {
+  test("absorbs hand edits in local mode only", () => {
+    const local = gChords({ appMode: "local" })
+    expect(local.commands.absorbHandEdits(local.key())).toBe(true)
+    expect(local.ran).toEqual(["absorbHandEdits"])
+    const pr = gChords({ appMode: "pr", prInfo: PR_INFO })
+    expect(pr.commands.absorbHandEdits(pr.key())).toBe(true)
+    expect(pr.ran).toEqual([])
   })
 })
 

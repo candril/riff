@@ -44,6 +44,8 @@ export interface GChordDeps {
   vimHandler: Pick<VimMotionHandler, "jumpToMatchingBracket">
   renderedMarkdown: ToggleRenderedDeps
   nestedDiff: ToggleNestedDeps
+  /** `ga`: jj absorb of the hand edits in local mode (spec 122, P3). */
+  absorbHandEdits: () => void
 }
 
 // Both spellings of a shifted letter are accepted because terminals differ
@@ -78,6 +80,7 @@ export const G_SEQUENCES = {
   "gP!": "editOrCreatePr",
   "gp!": "editOrCreatePr",
   gb: "toggleBlameColumn",
+  ga: "absorbHandEdits",
   gl: "toggleLinePeek",
   gm: "matchBracket",
   "gR!": "toggleRendered",
@@ -119,6 +122,7 @@ export const G_PALETTE_KEYS: Partial<Record<GCommand, string>> = {
   toggleRendered: "gR",
   toggleNested: "gN",
   refresh: "gr",
+  absorbHandEdits: "ga",
 }
 
 /**
@@ -201,6 +205,9 @@ export function gChordCommands(deps: GChordDeps): Record<GCommand, (key: KeyEven
     // A .diff or .patch file as the diff it contains, or its plain diff (spec 116).
     toggleNested: taking(() => toggleNested(deps.nestedDiff)),
     refresh: taking(() => void deps.refreshContext.handleRefresh()),
+    absorbHandEdits: taking(() => {
+      if (deps.getState().appMode === "local") deps.absorbHandEdits()
+    }),
     goToTop: taking(() => folds.handleGoToTop(deps.foldsContext)),
     goToBottom: taking(() => folds.handleGoToBottom(deps.foldsContext)),
     toggleHelp: taking(() => {

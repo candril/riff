@@ -34,6 +34,20 @@ export function serializeEdit(edit: Edit): string {
   return serializeFrontmatter(meta, [`${fence}diff`, ...lines, fence].join("\n"))
 }
 
+/**
+ * The edit as a unified ```diff block with its file and line numbers, for a
+ * reader rather than the store: what opencode is handed (spec 122, P3).
+ */
+export function editDiffBlock(edit: Edit): string {
+  const lines = [...edit.before.map((line) => `-${line}`), ...edit.after.map((line) => `+${line}`)]
+  const fence = fenceFor(lines)
+  // An insertion's old range is the line it goes below, as diff numbers it.
+  const oldStart = edit.before.length === 0 ? edit.endLine : edit.startLine
+  const newStart = edit.after.length === 0 ? edit.startLine - 1 : edit.startLine
+  const header = `@@ -${oldStart},${edit.before.length} +${newStart},${edit.after.length} @@`
+  return [`${fence}diff`, `--- a/${edit.path}`, `+++ b/${edit.path}`, header, ...lines, fence].join("\n")
+}
+
 const str = (meta: Frontmatter, key: string): string | undefined => {
   const value = meta.get(key)
   return typeof value === "string" ? value : undefined

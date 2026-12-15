@@ -757,6 +757,14 @@ export const actions: Action[] = [
 
   // General
   {
+    id: "absorb-hand-edits",
+    label: "Absorb hand edits",
+    description: "jj absorb the edits made with ge into the reviewed changes that own their lines",
+    command: "gchord.absorbHandEdits",
+    category: "general",
+    available: (state) => state.appMode === "local",
+  },
+  {
     id: "refresh",
     label: "Refresh",
     description: "Reload diff, commits, and comments",

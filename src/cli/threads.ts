@@ -52,19 +52,29 @@ export interface ThreadsDeps {
   error: (line: string) => void
 }
 
+/**
+ * The checkout's review, its key registered: the review of its bookmark,
+ * else its branch's PR. Throws when riff can name neither. `riff edits`
+ * reads the same store.
+ */
+export async function currentReviewSource(): Promise<string> {
+  const { keyLocalReview, liveKeyContext } = await import("../storage/review-key-resolve")
+  if (await keyLocalReview(LOCAL_SOURCE, liveKeyContext())) return LOCAL_SOURCE
+  const { resolveCurrentPr } = await import("../providers/current-pr")
+  const { getCurrentRepo } = await import("../providers/github/exec")
+  const [number, { owner, repo }] = await Promise.all([resolveCurrentPr(), getCurrentRepo()])
+  return `gh:${owner}/${repo}#${number}`
+}
+
+/** Files a `--pr` source under its head branch, as riff does. */
+export async function keyPrReviewSource(source: string): Promise<unknown> {
+  const { keyPrSource, liveKeyContext } = await import("../storage/review-key-resolve")
+  return keyPrSource(source, liveKeyContext())
+}
+
 const liveDeps: ThreadsDeps = {
-  currentPr: async () => {
-    const { keyLocalReview, liveKeyContext } = await import("../storage/review-key-resolve")
-    if (await keyLocalReview(LOCAL_SOURCE, liveKeyContext())) return LOCAL_SOURCE
-    const { resolveCurrentPr } = await import("../providers/current-pr")
-    const { getCurrentRepo } = await import("../providers/github/exec")
-    const [number, { owner, repo }] = await Promise.all([resolveCurrentPr(), getCurrentRepo()])
-    return `gh:${owner}/${repo}#${number}`
-  },
-  keySource: async (source) => {
-    const { keyPrSource, liveKeyContext } = await import("../storage/review-key-resolve")
-    return keyPrSource(source, liveKeyContext())
-  },
+  currentPr: currentReviewSource,
+  keySource: keyPrReviewSource,
   install: () => installOpencodeSkill(),
   readSource: async (filename) => {
     const { findRepoRoot } = await import("../storage/resolve")

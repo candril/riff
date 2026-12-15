@@ -110,6 +110,7 @@ riff threads show <id> [--json]         # the thread whole, with reactions
 riff threads reply <id> "<text>"        # answer a thread
 riff threads resolve <id>               # mark it resolved
 riff threads new <file:line> "<text>"   # start a thread on a line
+riff edits list [--json]                # the reviewer's pending edits: lines, before/after, state
 ```
 
 Everything written here shows in riff as from opencode. Each takes
@@ -118,6 +119,11 @@ local changes; without it, the checkout's bookmark, else its branch's PR. An
 `<id>` may be shortened to any prefix only one thread starts with. Use
 `new` to raise something on a line the reviewer should see; a subagent's
 final message already lands in its thread, so it needs no `reply`.
+
+A thread whose first message is a ```diff block and "apply this to the
+current head" is an edit the reviewer made in riff that no longer applies:
+make the same change where those lines are now. `riff edits list` shows
+the edits still pending.
 
 ## Showing riff
 

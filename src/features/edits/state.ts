@@ -7,6 +7,8 @@
  */
 
 import { createSignal } from "solid-js"
+import type { FileContentCache } from "../file-content/state"
+import { cachedNewLines, editPlacement, placeEdits, type EditPlacement } from "./drift"
 import type { Edit } from "./types"
 
 export type EditsLoader = () => readonly Edit[] | Promise<readonly Edit[]>
@@ -16,9 +18,9 @@ export const noEdits: EditsLoader = () => []
 export interface EditCounts {
   /** Pending edits drawn on the loaded head. */
   pending: number
-  /** Pending edits made against another head: not drawn in P1, still applied. */
+  /** Pending edits made against another head whose lines are still found: drawn where they are, still applied. */
   stale: number
-  /** Pending edits marked as not applying. */
+  /** Pending edits marked as not applying, or whose replaced lines are gone from the loaded head (lost). */
   failed: number
   hand: number
 }
@@ -29,6 +31,8 @@ export interface EditsSnapshot {
   /** The edits the diff draws: all but stale ones, which P1 does not place. */
   drawn: readonly Edit[]
   counts: EditCounts
+  /** Where each edit is in the files as riff has them (drift.ts), by id. */
+  placement: Readonly<Record<string, EditPlacement>>
 }
 
 export type EditsState = ReturnType<typeof createEditsState>
@@ -38,10 +42,30 @@ const byPlace = (a: Edit, b: Edit) =>
 
 /**
  * `head` is the loaded head sha on a PR (null in local mode or before it is
- * known): a pending edit made against any other is stale.
+ * known): a pending edit made against any other is stale. `contents` is
+ * riff's cache of the files: an edit is placed on the new side of it (the
+ * head, or the working copy), moved where its lines went, lost where they
+ * are gone (drift.ts). Without it every edit is unchecked at its stored lines.
  */
-export function createEditsState(loader: EditsLoader = noEdits, head: () => string | null = () => null) {
+export function createEditsState(
+  loader: EditsLoader = noEdits,
+  head: () => string | null = () => null,
+  contents?: () => FileContentCache
+) {
   const [edits, setEdits] = createSignal<readonly Edit[]>([])
+
+  // Read many times a frame; placed again only when the edits or the files change.
+  let placedFor: { edits: readonly Edit[]; contents: FileContentCache | undefined; placement: Readonly<Record<string, EditPlacement>> } | null = null
+  const placements = (): Readonly<Record<string, EditPlacement>> => {
+    const list = edits()
+    const files = contents?.()
+    if (placedFor && placedFor.edits === list && placedFor.contents === files) return placedFor.placement
+    const placement = placeEdits(list, files ? cachedNewLines(files) : () => undefined)
+    placedFor = { edits: list, contents: files, placement }
+    return placement
+  }
+  const placement = (edit: Edit): EditPlacement => placements()[edit.id] ?? editPlacement(edit, undefined)
+  const isLost = (edit: Edit): boolean => placement(edit).kind === "lost"
 
   const isStale = (edit: Edit): boolean => {
     const at = head()
@@ -53,7 +77,7 @@ export function createEditsState(loader: EditsLoader = noEdits, head: () => stri
     const result: EditCounts = { pending: 0, stale: 0, failed: 0, hand: 0 }
     for (const edit of edits()) {
       if (edit.kind === "hand") result.hand++
-      else if (isFailed(edit)) result.failed++
+      else if (isFailed(edit) || isLost(edit)) result.failed++
       else if (isStale(edit)) result.stale++
       else result.pending++
     }
@@ -68,10 +92,20 @@ export function createEditsState(loader: EditsLoader = noEdits, head: () => stri
     counts,
     isStale,
     isFailed,
+    /** Its lines are gone from the file as riff has it: drawn nowhere, and a pending one cannot apply. */
+    isLost,
+    placement,
+    placements,
     stale: (): readonly Edit[] => edits().filter(isStale),
     drawn: (): readonly Edit[] => edits().filter((edit) => !isStale(edit)),
     failed: (): readonly Edit[] => edits().filter(isFailed),
-    snapshot: (): EditsSnapshot => ({ edits: edits(), drawn: edits().filter((edit) => !isStale(edit)), counts: counts() }),
+    lost: (): readonly Edit[] => edits().filter(isLost),
+    snapshot: (): EditsSnapshot => ({
+      edits: edits(),
+      drawn: edits().filter((edit) => !isStale(edit)),
+      counts: counts(),
+      placement: placements(),
+    }),
 
     async load(): Promise<void> {
       setEdits([...(await loader())].sort(byPlace))

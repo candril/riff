@@ -68,6 +68,7 @@ const SHOWN: Record<string, string | null> = {
   "toggle-rendered-markdown": "gR",
   "toggle-structural-diff": "zd",
   refresh: "gr",
+  "absorb-hand-edits": "ga",
   quit: "q",
   "search-diff": "/",
   "search-diff-backward": "?",

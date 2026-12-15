@@ -13,6 +13,7 @@ import { runCommentsCli } from "./cli/comments"
 import { runGotoCli } from "./cli/goto"
 import { runOpenCli } from "./cli/open"
 import { runThreadsCli } from "./cli/threads"
+import { runEditsCli } from "./cli/edits"
 import { runUsageCli } from "./cli/usage"
 import { runRecentCli } from "./cli/recent"
 import { parseArgs, type CliArgs } from "./cli/args"
@@ -125,6 +126,7 @@ const HELP_TEXT = `
                                             Each takes --pr <url|owner/repo#N>; else the checkout's PR
     riff threads install-skill              Install the opencode skill (~/.config/opencode/skills/riff-threads)
                                             that tells the session /opencode sends threads to how to handle them
+    riff edits list [--json]                The review's edits made with ge: id, lines, state; --pr as above
 
 \x1b[1mUSAGE\x1b[0m
     riff usage [--json]                     How often each action ran, on its key and from Ctrl+p,
@@ -449,6 +451,10 @@ async function main() {
 
   if (process.argv[2] === "threads") {
     process.exit(await runThreadsCli(process.argv.slice(3)))
+  }
+
+  if (process.argv[2] === "edits") {
+    process.exit(await runEditsCli(process.argv.slice(3)))
   }
 
   if (process.argv[2] === "usage") {
