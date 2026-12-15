@@ -61,6 +61,8 @@ export const SYNTAX_PALETTE: Record<string, CaptureStyle> = {
 
   // Search highlight styles
   "search.match": { bg: theme.yellow, fg: theme.base },
+  // A moved edit's note on its first ghost row (spec 122): outdated's peach, as agent threads' moved note.
+  "edit.note": { fg: theme.peach },
   "search.current": { bg: theme.peach, fg: theme.base },
 
   // The spans that changed inside a paired line (spec 096). Background

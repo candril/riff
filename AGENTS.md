@@ -144,7 +144,7 @@ tenor ([ADR-003](docs/decisions/ADR-003-feature-state-factories.md)):
 `src/features/open-pr/state.ts`,
 `src/features/agent-threads/state.ts`,
 `src/features/agent-threads/session-picker-state.ts` and
-`src/features/toast/state.ts` are the examples. The frame
+`src/features/toast/state.ts` and `src/features/edits/state.ts` are the examples. The frame
 pass reads each factory's accessors into the `Frame` (all but the
 jumplist's, which nothing draws), so islands keep
 following one frame; its actions do not render, so callers still call
@@ -245,6 +245,7 @@ layout above.
 └── <bookmark>/                # URI-encoded, so feat/x stays one directory
     ├── comments/<uuid>.md
     ├── agent-threads/<id>/    # spec 121
+    ├── edits/<id>.md          # spec 122: one pending or hand edit per hunk
     ├── chat.json
     ├── opencode.json
     ├── marks.json
@@ -259,6 +260,8 @@ PR through `prs.json`, else one `gh pr list --head <bookmark>` per bookmark.
 `~/.riff/usage.json` is global, never per repo: how often each keymap command
 and palette action ran, which `riff usage` reports least used first
 ([spec 117](specs/117-usage-counts.md)).
+
+`riff edits list [--json]` prints the review's pending and hand edits (spec 122).
 
 `riff comments [list|resolve|unresolve|remove|clear|install-skill]` operates
 on those files from the command line (`src/cli/comments.ts`, spec 049), and
@@ -343,6 +346,7 @@ src/
 │   ├── open-pr/          # the screen `riff` shows with nothing to review (spec 112)
 │   ├── nested-diff/      # .diff and .patch files read as the diff they contain (spec 116)
 │   ├── deep-link/        # a PR link's fragment, followed; the socket `riff goto` sends links to (spec 115)
+│   ├── edits/            # edits made with ge: capture, the edit workspace and its lock, drift, apply, absorb (spec 122)
 │   └── chat/             # the chat column's state, keys and components (spec 102)
 ├── vim-diff/             # line mapping, cursor, motions, search, flash, word diff
 ├── diff-rows/            # rows, pairing, segments, wrap and colours both diff views draw
@@ -442,13 +446,16 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Find Files | Ctrl+f | Jump to a file in the diff |
 | Show File Path | — | Display current file path as toast |
 | Select Commit | Ctrl+g | Scope the diff to one commit |
-| Open in Editor | gf | Open current file in $EDITOR |
-| Open in Editor (tmux window) | gF | Open current file in $EDITOR in a new tmux window, riff keeps running |
+| Open in Editor | ge | Open current file in $EDITOR; on a PR in riff's edit workspace at the head, keeping what you change as pending edits, locally marking it as hand edits (spec 122) |
+| Open in Editor (tmux window) | gE | As ge in a new tmux window, riff keeps running; the edits are kept when the window closes |
+| Next / Previous Edit | ]e / [e | The next or previous edit across files, wrapping (spec 122) |
+| Drop Edit | X | In the diff: drop the pending edit at the cursor, or forget a hand edit's mark, after a confirm |
+| Absorb hand edits | ga | Local mode: `jj absorb` the hand edits into the reviewed changes that own their lines |
 | Diff File in $EDITOR | gd | Both versions side by side; gD does it in a tmux pane |
 | Refresh | gr | Reload diff, commits, and comments — keeping your place |
 | Submit Review | gS | Submit review (PR mode) |
 | Sync Changes | gs | Sync local comments/edits/replies; Tab moves to the pending code edits, where Enter applies them (spec 122) |
-| Apply edits | — | The sync preview on its Edits section: the pending edits as one batch in riff's edit workspace, absorbed into your own PR's stack or one commit on someone else's, confirmed, pushed (palette only) |
+| Apply edits | — | The sync preview on its Edits section: the pending edits as one batch in riff's edit workspace, absorbed into your own PR's stack or one commit on someone else's, confirmed, pushed (palette only); there `o` hands the edits marked ✗ to opencode |
 | Create/Edit PR | gP | Create PR (local) or edit PR (PR mode) |
 | Open in Browser | go | Open PR in browser |
 | Toggle Rendered Markdown | gR | The markdown file at the cursor rendered in place of its diff (spec 111); gR again brings the diff back |

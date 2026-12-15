@@ -7,7 +7,8 @@ import type { ExecOutcome } from "../agent-threads/start-session"
 import { editsFromHunks } from "./capture"
 import { captureLocalEdit, capturePrEdit, captureToast, takeEditsOut, writeEditsInto, type EditorFor } from "./open"
 import type { Edit } from "./types"
-import { createWorkspaceLock, originHead } from "./workspace"
+import { originHead } from "./workspace"
+import { createEditWorkspaceLock } from "./workspace-lock"
 
 const roots: string[] = []
 afterAll(async () => {
@@ -70,7 +71,7 @@ async function prSetup(headText: string, opts: { exists?: boolean } = {}) {
   const deps = {
     findClone: async () => clone,
     exists: () => opts.exists ?? true,
-    lock: createWorkspaceLock(),
+    lock: createEditWorkspaceLock(),
     exec: async (argv: string[], cwd: string) => {
       calls.push(`${cwd === workspace ? "ws" : cwd === clone ? "clone" : cwd}: ${argv.join(" ")}`)
       if (argv[1] === "workspace" && argv[2] === "root") return ok(clone)

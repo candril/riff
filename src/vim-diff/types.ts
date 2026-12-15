@@ -125,6 +125,8 @@ export interface DiffLine {
    *  and `gb` act on in its place: the line above it, or the file's first
    *  line for an edit inserted at the top. */
   ghostAnchor?: number
+  /** Where the first ghost row's `moved :a → :b` note starts in its content (spec 122, P2). */
+  ghostNoteAt?: number
 }
 
 /** What a line of a nested file is in the diff it contains (spec 116). */
@@ -271,4 +273,6 @@ export interface GhostEdit {
   /** The new-side line the rows go below; 0 puts them above the file's first line. */
   below: number
   lines: readonly string[]
+  /** `moved :a → :b`, drawn after the first row's text, for an edit drift found elsewhere. */
+  note?: string
 }

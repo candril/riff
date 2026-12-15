@@ -121,6 +121,7 @@ import { liveKeepEditsDeps } from "./features/edits/ge"
 import { liveApplyDeps, type ApplyEditsContext } from "./features/edits/apply-handler"
 import { pendingEditCount } from "./features/edits/state"
 import { editFilesToRead } from "./features/edits/drift"
+import { drawnEditsKey } from "./features/edits/drawn"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
@@ -278,6 +279,8 @@ export async function createApp(options: AppOptions = {}) {
   )
   const commitDiffs = createCommitDiffsState()
   let lineMapping: DiffLineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits)
+  // The drawn edits the mapping's ghost rows were built from.
+  let mappedEdits = drawnEditsKey(edits.drawn())
   // Tree filter the current mapping was built against, so a filter change can
   // be spotted from the panel update every filter path already goes through.
   let mappedTreeFilter: string = initialState.treeFilter
@@ -396,6 +399,7 @@ export async function createApp(options: AppOptions = {}) {
 
   function createLineMapping() {
     requestFileModeContent()
+    mappedEdits = drawnEditsKey(edits.drawn())
     lineMapping = buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, structuralDiff, edits)
     mappedTreeFilter = state.treeFilter
     // Refresh search matches for the new line mapping
@@ -553,6 +557,13 @@ export async function createApp(options: AppOptions = {}) {
     )
     if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) {
       // A reflow renumbers the rows; the cursor stays on its source line.
+      const anchor = captureAnchor(lineMapping, vimState)
+      createLineMapping()
+      if (anchor) vimState = { ...vimState, line: relocate(lineMapping, anchor).line }
+    }
+    // Ghost rows are rows of the mapping (spec 122): a capture, an apply, an X or a file read that moves an edit
+    // changes them, and the cursor stays on its line.
+    if (drawnEditsKey(edits.drawn()) !== mappedEdits) {
       const anchor = captureAnchor(lineMapping, vimState)
       createLineMapping()
       if (anchor) vimState = { ...vimState, line: relocate(lineMapping, anchor).line }

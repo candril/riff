@@ -319,7 +319,7 @@ describe("the sync preview", () => {
         "",
         "",
         "",
-        "            tab comments / edits                                         Apply 2 edits",
+        "            tab comments / edits · o ✗ to opencode                       Apply 2 edits",
       ])
       expect(fgAt(spans, 12, top + 3)).toEqual(ints(theme.subtext0))
       expect(fgAt(spans, 12, top + 10)).toEqual(ints(theme.blue))

@@ -18,6 +18,7 @@ async function harness({ open = true, loading = false, both = false, focus = "co
   if (applying) syncPreview.startApply()
   let syncs = 0
   let applies = 0
+  let handOffs = 0
   const { riffKeymap, leftKeys, press: pressSequence } = await keymapHarness()
   registerSyncPreviewKeys(riffKeymap, {
     syncPreview,
@@ -28,6 +29,9 @@ async function harness({ open = true, loading = false, both = false, focus = "co
     onApplyEdits: () => {
       applies++
     },
+    onHandToOpencode: () => {
+      handOffs++
+    },
     bothSections: () => both,
   })
   /** Whether the preview kept the key from the chain, and whether it prevented it. */
@@ -36,7 +40,7 @@ async function harness({ open = true, loading = false, both = false, focus = "co
     const key = pressSequence(SEQUENCES[name] ?? name, rename)
     return { kept: leftKeys.length === before, prevented: key.defaultPrevented }
   }
-  return { press, open: syncPreview.open, focus: syncPreview.focus, syncs: () => syncs, applies: () => applies }
+  return { press, open: syncPreview.open, focus: syncPreview.focus, syncs: () => syncs, applies: () => applies, handOffs: () => handOffs }
 }
 
 describe("the sync preview's keys", () => {
@@ -93,5 +97,20 @@ describe("the sync preview's keys", () => {
     const single = await harness()
     single.press("tab")
     expect(single.focus()).toBe("comments")
+  })
+
+  test("o hands the ✗ edits to opencode from the Edits section, or with edits alone listed, never from the comments", async () => {
+    const edits = await harness({ focus: "edits", both: true })
+    expect(edits.press("o")).toEqual({ kept: true, prevented: true })
+    expect(edits.handOffs()).toBe(1)
+    const alone = await harness({ focus: "comments", both: false })
+    alone.press("o")
+    expect(alone.handOffs()).toBe(1)
+    const comments = await harness({ focus: "comments", both: true })
+    comments.press("o")
+    expect(comments.handOffs()).toBe(0)
+    const busy = await harness({ focus: "edits", applying: true })
+    busy.press("o")
+    expect(busy.handOffs()).toBe(0)
   })
 })

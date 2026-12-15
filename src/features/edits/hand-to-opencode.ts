@@ -80,3 +80,28 @@ export function handToOpencodeCommand(
     }
   }
 }
+
+/**
+ * `o` in the sync preview's Edits section: every pending edit marked ✗
+ * (failed, or lost to drift) handed to opencode in turn. The preview closes
+ * first, since choosing a session may need the session picker; a hand-off
+ * that makes no thread stops the rest.
+ */
+export async function handFailedEditsToOpencode(
+  ctx: Pick<AppKeyContext, "getState" | "agentThreads" | "agentDispatch" | "edits" | "toast" | "render"> & {
+    closePreview: () => void
+  }
+): Promise<void> {
+  const failed = (ctx.edits?.list() ?? []).filter(
+    (edit) => edit.kind === "pending" && (ctx.edits!.isFailed(edit) || ctx.edits!.isLost(edit))
+  )
+  if (failed.length === 0) {
+    ctx.toast.show("No edit is marked ✗", "info")
+    ctx.render()
+    return
+  }
+  ctx.closePreview()
+  ctx.render()
+  const hand = handToOpencodeCommand(ctx)
+  for (const edit of failed) if (!(await hand(edit))) return
+}

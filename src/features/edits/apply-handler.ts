@@ -13,7 +13,7 @@ import type { EditsState } from "./state"
 import type { Edit } from "./types"
 import { applyEdits, type ApplyDeps, type ApplyOutcome, type ApplyTarget, type PushPlan } from "./apply"
 import type { Unplaced } from "./placement"
-import { withEditWorkspace } from "./workspace-lock"
+import { editWorkspaceKey, withEditWorkspace } from "./workspace-lock"
 import { liveStarterDeps } from "../agent-threads/start-session"
 import { sessionCandidatesFor } from "../../providers/opencode/cardo"
 
@@ -97,7 +97,7 @@ export async function handleApplyEdits(ctx: ApplyEditsContext): Promise<void> {
 
   try {
     const outcome = await withEditWorkspace(
-      `${target.owner}/${target.repo}`,
+      editWorkspaceKey(target),
       () => applyEdits(target, pending, { ...ctx.deps, confirm, progress: (step) => say("progress", step) }),
       { onWait: () => say("progress", "Waiting for the edit workspace") }
     )

@@ -9,7 +9,7 @@ import { createConfirmState } from "../confirm/state"
 import { createToastState } from "../toast/state"
 import { editsMode, openKeepingEdits, type KeepEditsContext } from "./ge"
 import { createEditsState } from "./state"
-import { createWorkspaceLock } from "./workspace"
+import { createEditWorkspaceLock } from "./workspace-lock"
 
 const roots: string[] = []
 afterAll(async () => {
@@ -61,7 +61,7 @@ async function context(over: { appMode?: "pr" | "local"; source?: string; prInfo
     workspace: {
       findClone: async () => clone,
       exists: () => true,
-      lock: createWorkspaceLock(),
+      lock: createEditWorkspaceLock(),
       exec: async (argv) => {
         calls.push(argv.join(" "))
         if (argv[2] === "root") return ok(clone)

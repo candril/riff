@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ExecOutcome } from "../agent-threads/start-session"
-import { createWorkspaceLock, editWorkspaceDir, originHead, prepareEditWorkspace, releaseEditWorkspace, type EditWorkspaceDeps } from "./workspace"
+import { editWorkspaceDir, originHead, prepareEditWorkspace, releaseEditWorkspace, type EditWorkspaceDeps } from "./workspace"
 
 const pr = { owner: "o", repo: "r", headRef: "feat/x" }
 const HEAD = "a".repeat(40)
@@ -86,41 +86,5 @@ describe("prepareEditWorkspace", () => {
     expect(jj.argvs()).toEqual([`${dir}: jj abandon @`])
     const failing = fakeJj({ remote: HEAD, fail: "jj abandon" })
     expect(await releaseEditWorkspace(dir, failing.deps)).toBe("jj abandon failed: Error: boom")
-  })
-})
-
-describe("createWorkspaceLock", () => {
-  test("one user at a time; the second waits, and says so", async () => {
-    const lock = createWorkspaceLock()
-    const order: string[] = []
-    let releaseFirst!: () => void
-    const first = lock.run(async () => {
-      order.push("first in")
-      await new Promise<void>((resolve) => (releaseFirst = resolve))
-      order.push("first out")
-    })
-    let waited = false
-    const second = lock.run(
-      async () => {
-        order.push("second in")
-      },
-      () => (waited = true)
-    )
-    await Promise.resolve()
-    expect(waited).toBe(true)
-    expect(lock.busy()).toBe(true)
-    expect(order).toEqual(["first in"])
-    releaseFirst()
-    await Promise.all([first, second])
-    expect(order).toEqual(["first in", "first out", "second in"])
-    expect(lock.busy()).toBe(false)
-  })
-
-  test("a user that throws frees it", async () => {
-    const lock = createWorkspaceLock()
-    await expect(lock.run(async () => { throw new Error("x") })).rejects.toThrow("x")
-    let waited = false
-    expect(await lock.run(async () => 1, () => (waited = true))).toBe(1)
-    expect(waited).toBe(false)
   })
 })

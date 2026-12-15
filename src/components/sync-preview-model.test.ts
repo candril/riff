@@ -169,7 +169,18 @@ describe("the sync preview's code edits (spec 122)", () => {
         ],
       },
     ])
-    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 3 edits" })
+    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 3 edits", hint: "o ✗ to opencode" })
+  })
+
+  test("an edit drift lost is listed as not applying, and `o` is hinted on the Edits section", () => {
+    const options = { loading: false, edits: [edit("l", "a.ts", 4, ["gone"], ["G"])], lost: new Set(["l"]) }
+    const model = syncPreviewModel([], options)
+    expect(model.sections[0]!.cards[0]!.lines[0]).toEqual({ text: ":4  ✗ does not apply: its lines are gone from the head", tone: "failed" })
+    expect(model.footer.hint).toBe("o ✗ to opencode")
+    const withComments = syncPreviewModel(gatherSyncItems([NEW]), { ...options, focus: "edits" })
+    expect(withComments.footer.hint).toBe("tab comments / edits · o ✗ to opencode")
+    expect(syncPreviewModel(gatherSyncItems([NEW]), options).footer.hint).toBe("tab comments / edits")
+    expect(syncPreviewModel([], { ...options, lost: new Set() }).footer.hint).toBeUndefined()
   })
 
   test("a long hunk shows its first lines and counts the rest", () => {

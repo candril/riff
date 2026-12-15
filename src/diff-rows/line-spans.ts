@@ -88,6 +88,7 @@ export class LineSpans {
     const side = sideOf(lines, index)
     if (!line || !side) return undefined
     // A ghost row is drawn dimmed: it is not code yet (spec 122).
+    if (line.type === "ghost" && line.ghostNoteAt !== undefined) return [[line.ghostNoteAt, line.content.length, "edit.note"]]
     if (line.type === "no-newline" || line.type === "ghost") return NO_SPANS
     if (line.renderedCode) return this.codeSpans(line.renderedCode, line.renderedSpans ?? NO_SPANS)
     if (line.renderedSpans) return line.renderedSpans

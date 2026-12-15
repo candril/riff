@@ -5,6 +5,7 @@
  */
 
 import type { Edit } from "../features/edits/types"
+import { movedNote, type DrawnEdit } from "../features/edits/drawn"
 import type { DiffLine, GhostEdit } from "../vim-diff/types"
 
 /**
@@ -12,12 +13,13 @@ import type { DiffLine, GhostEdit } from "../vim-diff/types"
  * deletion writes nothing and only marks its lines; a hand edit's lines are
  * in the file already.
  */
-export function ghostEditsOf(edits: readonly Edit[]): Map<string, GhostEdit[]> {
+export function ghostEditsOf(edits: readonly (Edit | DrawnEdit)[]): Map<string, GhostEdit[]> {
   const byFile = new Map<string, GhostEdit[]>()
   for (const edit of edits) {
     if (edit.kind !== "pending" || edit.after.length === 0) continue
     // An insertion's endLine is the line it goes below already; a replacement's is its last replaced line.
-    const ghost: GhostEdit = { id: edit.id, below: edit.endLine, lines: edit.after }
+    const note = movedNote(edit)
+    const ghost: GhostEdit = { id: edit.id, below: edit.endLine, lines: edit.after, ...(note ? { note } : {}) }
     byFile.set(edit.path, [...(byFile.get(edit.path) ?? []), ghost])
   }
   return byFile
@@ -56,12 +58,16 @@ export function insertGhostRows(lines: readonly DiffLine[], ghosts: ReadonlyMap<
   const result: DiffLine[] = []
   const pushGhosts = (edits: readonly GhostEdit[] | undefined, anchor: DiffLine, anchorIndex: () => number) => {
     for (const ghost of edits ?? []) {
-      ghost.lines.forEach((content, part) => {
+      ghost.lines.forEach((line, part) => {
+        // The note trails the first row's text, two cells on, as the thread panel parts its notes.
+        const note = part === 0 && ghost.note ? ghost.note : undefined
+        const content = note ? `${line}  ${note}` : line
         result.push({
           visualIndex: result.length,
           type: "ghost",
           content,
-          rawLine: `+${content}`,
+          rawLine: `+${line}`,
+          ...(note ? { ghostNoteAt: line.length + 2 } : {}),
           ...(anchor.fileIndex !== undefined ? { fileIndex: anchor.fileIndex } : {}),
           ...(anchor.filename !== undefined ? { filename: anchor.filename } : {}),
           editId: ghost.id,

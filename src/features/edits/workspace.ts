@@ -93,36 +93,3 @@ export async function releaseEditWorkspace(directory: string, deps: Pick<EditWor
   const abandoned = await deps.exec(["jj", "abandon", "@"], directory)
   return abandoned.code === 0 ? null : failure("jj abandon", abandoned).reason
 }
-
-/**
- * One user of the edit workspace at a time, in this riff: a `ge` or an apply
- * that finds it busy waits for the one before it, and `onWait` lets it say so.
- */
-export function createWorkspaceLock() {
-  let tail: Promise<void> = Promise.resolve()
-  // Counted when a user arrives, not when it gets in, so one arriving behind another always waits.
-  let users = 0
-
-  return {
-    busy: () => users > 0,
-    async run<T>(work: () => Promise<T>, onWait?: () => void): Promise<T> {
-      if (users > 0) onWait?.()
-      users++
-      const previous = tail
-      let release!: () => void
-      tail = new Promise<void>((resolve) => (release = resolve))
-      await previous
-      try {
-        return await work()
-      } finally {
-        users--
-        release()
-      }
-    },
-  }
-}
-
-export type WorkspaceLock = ReturnType<typeof createWorkspaceLock>
-
-/** The lock every `ge` and apply in this process shares. */
-export const editWorkspaceLock: WorkspaceLock = createWorkspaceLock()

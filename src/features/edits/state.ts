@@ -9,6 +9,7 @@
 import { createSignal } from "solid-js"
 import type { FileContentCache } from "../file-content/state"
 import { cachedNewLines, editPlacement, placeEdits, type EditPlacement } from "./drift"
+import { drawnEdits, type DrawnEdit } from "./drawn"
 import type { Edit } from "./types"
 
 export type EditsLoader = () => readonly Edit[] | Promise<readonly Edit[]>
@@ -28,8 +29,8 @@ export interface EditCounts {
 /** What the frame carries of the edits, for the header, the diff signs and the sync preview. */
 export interface EditsSnapshot {
   edits: readonly Edit[]
-  /** The edits the diff draws: all but stale ones, which P1 does not place. */
-  drawn: readonly Edit[]
+  /** The edits the diff draws, where drift found them (drawn.ts): no lost ones, no stale ones it did not find. */
+  drawn: readonly DrawnEdit[]
   counts: EditCounts
   /** Where each edit is in the files as riff has them (drift.ts), by id. */
   placement: Readonly<Record<string, EditPlacement>>
@@ -97,12 +98,12 @@ export function createEditsState(
     placement,
     placements,
     stale: (): readonly Edit[] => edits().filter(isStale),
-    drawn: (): readonly Edit[] => edits().filter((edit) => !isStale(edit)),
+    drawn: (): readonly DrawnEdit[] => drawnEdits(edits(), placement, isStale),
     failed: (): readonly Edit[] => edits().filter(isFailed),
     lost: (): readonly Edit[] => edits().filter(isLost),
     snapshot: (): EditsSnapshot => ({
       edits: edits(),
-      drawn: edits().filter((edit) => !isStale(edit)),
+      drawn: drawnEdits(edits(), placement, isStale),
       counts: counts(),
       placement: placements(),
     }),

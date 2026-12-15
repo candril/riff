@@ -1,6 +1,8 @@
 # Edit from riff
 
-**Status**: Draft
+**Status**: Done — declining the push restores the edit workspace's operation from before the batch (`jj op restore`), so the local bookmark goes back to where origin has it and the next apply is not refused; the header reads `✎ N · K stale · F ✗`; the sync preview has no cursor, so `o` in its Edits section hands every edit marked ✗ to opencode in turn; the one lock for `ge` and apply (`src/features/edits/workspace-lock.ts`) holds within one riff process; ownership is read in `app.ts` (an unknown viewer counts as someone else's PR), with no `ownership.ts`
+
+**Not built**: a toast when `ge` on a PR with no clone, or a fork's, keeps nothing; placing or following a pending insertion made against an older head (it replaces no line, so neither apply nor drift has anything to find), or a hand deletion; the `moved` note for a pure deletion, which has no ghost row to carry it
 
 ## Description
 

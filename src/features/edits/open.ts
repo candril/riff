@@ -12,14 +12,8 @@ import type { EditFiles } from "../../storage/edits"
 import { splitLines } from "../../utils/line-diff"
 import { captureEdit, editsFromHunks, type EditOpener } from "./capture"
 import type { Edit, EditKind } from "./types"
-import {
-  editWorkspaceLock,
-  prepareEditWorkspace,
-  releaseEditWorkspace,
-  type EditWorkspaceDeps,
-  type EditWorkspacePr,
-  type WorkspaceLock,
-} from "./workspace"
+import { prepareEditWorkspace, releaseEditWorkspace, type EditWorkspaceDeps, type EditWorkspacePr } from "./workspace"
+import { editWorkspaceKey, editWorkspaceLock, type EditWorkspaceLock } from "./workspace-lock"
 
 /** Builds the opener for a file: `$EDITOR` in place (`ge`) or in a tmux window until it closes (`gE`). */
 export type EditorFor = (absolutePath: string, cwd: string) => EditOpener
@@ -140,7 +134,7 @@ export interface PrCaptureInput extends StoreFor {
 }
 
 export interface PrCaptureDeps extends EditWorkspaceDeps {
-  lock?: WorkspaceLock
+  lock?: EditWorkspaceLock
 }
 
 /**
@@ -152,7 +146,7 @@ export interface PrCaptureDeps extends EditWorkspaceDeps {
  */
 export async function capturePrEdit(input: PrCaptureInput, deps: PrCaptureDeps): Promise<CaptureOutcome> {
   const lock = deps.lock ?? editWorkspaceLock
-  return lock.run(async () => {
+  return lock.run(editWorkspaceKey(input.pr), async () => {
     input.progress?.("resetting the edit workspace to the head")
     const prepared = await prepareEditWorkspace(input.pr, input.head, deps)
     if (prepared.kind !== "ready") return prepared
@@ -178,7 +172,7 @@ export async function capturePrEdit(input: PrCaptureInput, deps: PrCaptureDeps):
     const notAbandoned = await releaseEditWorkspace(prepared.directory, deps)
     if (notAbandoned && outcome.kind === "kept") return { ...outcome, warning: notAbandoned }
     return outcome
-  }, input.onWait)
+  }, { onWait: input.onWait })
 }
 
 // ---------------------------------------------------------------- local mode

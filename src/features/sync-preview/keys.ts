@@ -1,6 +1,7 @@
 /**
  * Sync preview keys: Esc closes, Enter sends what has focus (comments or
- * edits), Tab moves focus between the two. The preview owns the keyboard
+ * edits), Tab moves focus between the two, `o` hands the edits marked ✗
+ * to opencode. The preview owns the keyboard
  * while it is up, and it has no field to type into.
  */
 
@@ -14,6 +15,8 @@ export interface SyncPreviewKeyDeps {
   onExecuteSync: () => void
   /** Applies the pending edits (spec 122); without it Enter only syncs. */
   onApplyEdits?: () => void
+  /** Hands the edits marked ✗ to the PR's opencode session (spec 122, P3); without it `o` does nothing. */
+  onHandToOpencode?: () => void
   /** Whether there are both comments and edits, so Tab has somewhere to go. */
   bothSections?: () => boolean
 }
@@ -56,8 +59,21 @@ export function registerSyncPreviewKeys(riffKeymap: RiffKeymap, deps: SyncPrevie
           deps.render()
         },
       },
+      {
+        name: "syncPreview.handToOpencode",
+        title: "Hand the edits that do not apply to opencode",
+        category: "Sync preview",
+        palette: false,
+        run: () => {
+          if (busy() || !deps.onHandToOpencode) return
+          // With edits alone listed they have focus, whatever focus was left at.
+          if (deps.syncPreview.focus() !== "edits" && deps.bothSections?.()) return
+          deps.onHandToOpencode()
+        },
+      },
     ],
     bindings: [
+      { key: "o", cmd: "syncPreview.handToOpencode" },
       ...anyModifiers("escape", "syncPreview.close"),
       ...anyModifiers("return", "syncPreview.sync"),
       // The parser calls the key "return", but the keymap matches an event

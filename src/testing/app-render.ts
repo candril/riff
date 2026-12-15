@@ -69,6 +69,7 @@ import { createSplitDiff } from "../app/split-diff"
 import { createAgentThreadPanelIsland } from "../app/agent-thread-panel"
 import { createAgentThreadsState } from "../features/agent-threads/state"
 import { createEditsState } from "../features/edits/state"
+import { drawnEditsKey } from "../features/edits/drawn"
 import type { Edit } from "../features/edits/types"
 import { createSessionPickerState } from "../features/agent-threads/session-picker-state"
 import { agentComposerActivity } from "../features/agent-threads/keys"
@@ -95,6 +96,7 @@ export async function mountApp(
     parse = async () => null,
     edits: storedEdits = [],
     head = null,
+    loadEdits,
   }: {
     width?: number
     height?: number
@@ -104,6 +106,8 @@ export async function mountApp(
     edits?: readonly Edit[]
     /** The loaded head on a PR, which says which pending edits are stale; null as in local mode. */
     head?: string | null
+    /** Loads the edits from a real store instead, as app.ts's loader does, for a test that writes them through ge. */
+    loadEdits?: () => Promise<Edit[]>
   } = {}
 ) {
   const setup = await createTestRenderer({ width, height })
@@ -125,13 +129,18 @@ export async function mountApp(
   // The store a test hands in, which X deletes from as app.ts's deleteEdit does.
   let stored = [...storedEdits]
   const deletedEdits: string[] = []
-  const edits = createEditsState(() => stored, () => head)
+  const edits = createEditsState(loadEdits ?? (() => stored), () => head, fileContent.contents)
   await edits.load()
   const deleteEdit = async (id: string) => {
     deletedEdits.push(id)
     stored = stored.filter((edit) => edit.id !== id)
   }
-  const buildMapping = () => buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, undefined, edits)
+  // The drawn edits the mapping's ghost rows were built from, as app.ts keeps it.
+  let mappedEdits = ""
+  const buildMapping = () => {
+    mappedEdits = drawnEditsKey(edits.drawn())
+    return buildLineMapping(state, diffOptions, fileContent, blockFolds, fileFolds, renderedMarkdown, nestedDiff, undefined, edits)
+  }
   let mapping = buildMapping()
   const fileTreePanel = createFileTreeIsland(renderer, { width: 35 })
   const parses = new FileParses(parse)
@@ -321,6 +330,7 @@ export async function mountApp(
       mapping.lineCount
     )
     if (renderedMarkdown.stale((filename) => fileContent.entry(filename)?.newContent || undefined)) mapping = buildMapping()
+    if (drawnEditsKey(edits.drawn()) !== mappedEdits) mapping = buildMapping()
     framePass()
   }
   // Keys tests reach the composer through the thread panel, and the frame

@@ -44,6 +44,8 @@ export interface SyncPreviewOptions {
   loading: boolean
   /** Pending code edits (spec 122); hand edits are a local review's and never listed. */
   edits?: readonly Edit[]
+  /** Pending edits whose replaced lines are gone from the loaded head (drift): listed as not applying. */
+  lost?: ReadonlySet<string>
   focus?: SyncFocus
   applying?: boolean
   status?: ApplyStatus | null
@@ -99,10 +101,12 @@ function section(title: string, items: SyncItem[], card: (item: SyncItem) => Syn
   return items.length > 0 ? [{ title: `${title} (${items.length})`, cards: items.map(card) }] : []
 }
 
-function hunkLines(edit: Edit): SyncLine[] {
+const LOST = "does not apply: its lines are gone from the head"
+
+function hunkLines(edit: Edit, lost: ReadonlySet<string>): SyncLine[] {
   const range = edit.before.length === 0 ? `below :${edit.endLine}` : edit.startLine === edit.endLine ? `:${edit.startLine}` : `:${edit.startLine}–${edit.endLine}`
-  const head: SyncLine =
-    edit.state.kind === "failed" ? { text: `${range}  ✗ ${edit.state.reason}`, tone: "failed" } : { text: range, tone: "muted" }
+  const failure = edit.state.kind === "failed" ? edit.state.reason : lost.has(edit.id) ? LOST : null
+  const head: SyncLine = failure !== null ? { text: `${range}  ✗ ${failure}`, tone: "failed" } : { text: range, tone: "muted" }
   const diff: SyncLine[] = [
     ...edit.before.map((text): SyncLine => ({ sign: "-", text: codeLine(text), tone: "removed" })),
     ...edit.after.map((text): SyncLine => ({ sign: "+", text: codeLine(text), tone: "added" })),
@@ -112,16 +116,24 @@ function hunkLines(edit: Edit): SyncLine[] {
 }
 
 /** One card per file, its hunks in line order, each under its range. */
-function editsSection(edits: readonly Edit[]): SyncSection[] {
+function editsSection(edits: readonly Edit[], lost: ReadonlySet<string>): SyncSection[] {
   const pending = edits.filter((edit) => edit.kind === "pending")
   if (pending.length === 0) return []
   const byPath = new Map<string, Edit[]>()
   for (const edit of pending) byPath.set(edit.path, [...(byPath.get(edit.path) ?? []), edit])
   const cards = [...byPath].map(([path, fileEdits]): SyncCard => ({
     location: path,
-    lines: [...fileEdits].sort((a, b) => a.startLine - b.startLine).flatMap(hunkLines),
+    lines: [...fileEdits].sort((a, b) => a.startLine - b.startLine).flatMap((edit) => hunkLines(edit, lost)),
   }))
   return [{ title: `Edits (${pending.length})`, cards }]
+}
+
+const NONE_LOST: ReadonlySet<string> = new Set()
+
+/** What Tab and `o` would do, while there is room beside no status. */
+function hintOf(both: boolean, handOff: boolean): { hint?: string } {
+  const parts = [...(both ? ["tab comments / edits"] : []), ...(handOff ? ["o ✗ to opencode"] : [])]
+  return parts.length > 0 ? { hint: parts.join(" · ") } : {}
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -133,8 +145,11 @@ export function syncPreviewModel(items: SyncItem[], options: SyncPreviewOptions)
     ...section("Edited Comments", items.filter((i) => i.type === "edit"), editCard),
     ...section("Replies", items.filter((i) => i.type === "reply"), replyCard),
   ]
-  const edits = editsSection(options.edits ?? [])
-  const editCount = (options.edits ?? []).filter((edit) => edit.kind === "pending").length
+  const lost = options.lost ?? NONE_LOST
+  const edits = editsSection(options.edits ?? [], lost)
+  const pending = (options.edits ?? []).filter((edit) => edit.kind === "pending")
+  const editCount = pending.length
+  const anyFailed = pending.some((edit) => edit.state.kind === "failed" || lost.has(edit.id))
   const both = commentSections.length > 0 && edits.length > 0
   const focus: SyncFocus = edits.length === 0 ? "comments" : commentSections.length === 0 ? "edits" : (options.focus ?? "comments")
 
@@ -159,7 +174,7 @@ export function syncPreviewModel(items: SyncItem[], options: SyncPreviewOptions)
       status: footerStatus,
       button,
       ...(loading || applying ? { busy: true } : {}),
-      ...(both && footerStatus.kind === "none" ? { hint: "tab comments / edits" } : {}),
+      ...(footerStatus.kind === "none" ? hintOf(both, focus === "edits" && anyFailed) : {}),
     },
   }
 }

@@ -21,6 +21,7 @@ import {
   type SessionStarterDeps,
 } from "../agent-threads/start-session"
 import { placeEdits, type Placed, type Unplaced } from "./placement"
+import { editWorkspaceName } from "./workspace"
 import type { Edit } from "./types"
 
 export const EDITS_COMMIT_MESSAGE = "riff: edits from review"
@@ -64,8 +65,6 @@ export type ApplyOutcome =
   | { kind: "nothing-applies"; unplaced: Unplaced[] }
   | { kind: "declined"; plan: PushPlan }
   | { kind: "pushed"; plan: PushPlan }
-
-export const editWorkspaceName = (repo: string) => `${repo}-riff-edits`
 
 const revsetString = (value: string) => JSON.stringify(value)
 const localBookmark = (bookmark: string) => `bookmarks(exact:${revsetString(bookmark)})`
