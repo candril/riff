@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { OpencodeEvent } from "./transport"
-import { createTracker, NO_SUBAGENT, NOT_STARTED, type ServerEvent } from "./transport-tracker"
+import { createTracker, NOT_STARTED, type ServerEvent } from "./transport-tracker"
 
 const LEAD = "ses_lead"
 const DIR = "/repo"
@@ -146,27 +146,83 @@ describe("state from busy and idle", () => {
 })
 
 describe("a child that never appears", () => {
-  test("stays queued while the lead works, and fails when it goes idle", () => {
+  const leadStarted = ev("session.execution.started", { sessionID: LEAD })
+
+  test("the lead ending its turn without one defers the thread, with the turn's last text", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
-    expect(run(t, [delivered("in1"), ev("session.execution.started", { sessionID: LEAD })])).toEqual([])
-    expect(run(t, [succeeded(LEAD)])).toEqual([{ kind: "failed", threadId: "thr-1", reason: NO_SUBAGENT }])
+    expect(run(t, [leadStarted, delivered("in1")])).toEqual([])
+    const events = run(t, [
+      text(LEAD, "m1", "Looking."),
+      text(LEAD, "m2", "Riff thread thr-1 is queued behind aa92bdc2, because both edit the same commit."),
+      succeeded(LEAD),
+      ev("session.idle", { sessionID: LEAD }),
+    ])
+    expect(events).toEqual([
+      { kind: "deferred", threadId: "thr-1", text: "Riff thread thr-1 is queued behind aa92bdc2, because both edit the same commit." },
+    ])
   })
 
-  test("the lead going idle before the prompt reached it does not fail the thread", () => {
+  test("a deferred thread is taken by the subagent that starts for it later, and ends done", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    run(t, [leadStarted, delivered("in1"), text(LEAD, "m1", "Queued."), succeeded(LEAD)])
+    // Later turns of the lead about other things leave it waiting.
+    expect(run(t, [leadStarted, text(LEAD, "m2", "Other work."), succeeded(LEAD)])).toEqual([])
+    const events = run(t, [leadStarted, created("ses_c", "riff thread thr-1: fix"), started("ses_c"), text("ses_c", "m3", "Fixed."), succeeded("ses_c")])
+    expect(events.map((e) => e.kind)).toEqual(["working", "result", "done"])
+  })
+
+  test("a lead that replied to the thread itself is not mirrored again", () => {
+    const t = createTracker(LEAD)
+    t.sent("245f5466-aaaa", "in1")
+    const events = run(t, [
+      leadStarted,
+      delivered("in1"),
+      ...tool(LEAD, "r", "shell", { command: 'riff threads reply 245f5466 "Queued behind aa92bdc2."' }, { exit: 0 }),
+      text(LEAD, "m1", "Replied in the thread."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([{ kind: "deferred", threadId: "245f5466-aaaa", text: "" }])
+  })
+
+  test("the lead going idle before the prompt reached it does not defer the thread", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
     expect(run(t, [succeeded(LEAD)])).toEqual([])
-    expect(run(t, [delivered("in1"), succeeded(LEAD)])).toEqual([
-      { kind: "failed", threadId: "thr-1", reason: NO_SUBAGENT },
-    ])
+    expect(run(t, [leadStarted, delivered("in1"), succeeded(LEAD)])).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
+  })
+
+  test("archiving or deleting the session fails what waits on it", () => {
+    for (const [type, reason] of [
+      ["session.archived", "the opencode session was archived"],
+      ["session.deleted", "the opencode session was deleted"],
+    ] as const) {
+      const t = createTracker(LEAD)
+      t.sent("thr-1", "in1")
+      run(t, [leadStarted, delivered("in1"), succeeded(LEAD)])
+      t.follow("thr-2")
+      expect(run(t, [ev(type, { sessionID: "ses_other" })])).toEqual([])
+      expect(run(t, [ev(type, { sessionID: LEAD })])).toEqual([
+        { kind: "failed", threadId: "thr-1", reason },
+        { kind: "failed", threadId: "thr-2", reason },
+      ])
+    }
+  })
+
+  test("a thread followed after a restart waits for its subagent", () => {
+    const t = createTracker(LEAD)
+    expect(t.follow("thr-1")).toEqual([])
+    expect(run(t, [leadStarted, succeeded(LEAD)])).toEqual([])
+    expect(run(t, [created("ses_c", "thr-1"), started("ses_c")])).toEqual([{ kind: "working", threadId: "thr-1" }])
+    expect(run(t, [ev("session.archived", { sessionID: LEAD })])).toEqual([])
   })
 
   test("delivery seen before the send returned still counts", () => {
     const t = createTracker(LEAD)
     run(t, [delivered("in1")])
     t.sent("thr-1", "in1")
-    expect(run(t, [succeeded(LEAD)])).toHaveLength(1)
+    expect(run(t, [succeeded(LEAD)])).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
   })
 
   test("a lead failure fails the waiting thread with its reason", () => {

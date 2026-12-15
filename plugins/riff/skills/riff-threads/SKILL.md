@@ -68,6 +68,13 @@ this session.
   thread found and did, since riff now sends only what is new.
 - Never put two threads in one subagent.
 
+When you cannot start the thread's subagent now (another subagent is
+editing the same files, say), reply to the thread in one line saying why
+and when, e.g. `riff threads reply 3f9c2a1e "Queued behind thread
+aa92bdc2, which edits the same commit; starting when it is done."`. riff
+shows the thread as queued, and picks up the subagent titled with its id
+whenever you start it.
+
 ## One edit at a time
 
 Subagents may read, search and explore in parallel. Only one of them edits

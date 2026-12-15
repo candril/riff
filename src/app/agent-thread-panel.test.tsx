@@ -67,12 +67,12 @@ test("riff's row says it is thinking, then fills in with what it has streamed", 
 
 test("a failure stays on opencode's row, its reason wrapping under it", async () => {
   const { island, frame } = await panel()
-  const reason = "opencode finished without starting a subagent for this thread, so nothing was changed"
+  const reason = "opencode failed before starting a subagent: rate limited, so nothing was changed"
   island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "failed", summary: reason, messages: ASKED })], { width: 50 }))
   const { lines, row } = linesOf(await frame())
   expect(lines[row("✗ failed")]).toMatch(/opencode\s+✗ failed\s*$/)
   expect(row("✗ failed")).toBeGreaterThan(row("/opencode set the status"))
-  expect(row("opencode finished without")).toBe(row("✗ failed") + 1)
+  expect(row("opencode failed before")).toBe(row("✗ failed") + 1)
   expect(lines.join("\n")).toContain("so nothing was")
 })
 

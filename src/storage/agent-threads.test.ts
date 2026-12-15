@@ -76,6 +76,20 @@ describe("agent thread store", () => {
     })
   })
 
+  test("a thread stored as failed for want of a subagent loads as queued by opencode; other failures stay failed", async () => {
+    await withHome(async () => {
+      await createThread(SOURCE, { id: "t1", anchor })
+      await patchThread(SOURCE, "t1", { state: "failed", summary: "opencode finished without starting a subagent for this thread" })
+      await createThread(SOURCE, { id: "t2", anchor })
+      await patchThread(SOURCE, "t2", { state: "failed", summary: "opencode failed before starting a subagent: boom" })
+      const threads = await loadAgentThreads(SOURCE)
+      expect(threads.map((t) => [t.id, t.state, t.summary])).toEqual([
+        ["t1", "queued", "by opencode"],
+        ["t2", "failed", "opencode failed before starting a subagent: boom"],
+      ])
+    })
+  })
+
   test("messages come back by time, whatever order they were written in", async () => {
     await withHome(async () => {
       await createThread(SOURCE, { id: "t1", anchor })

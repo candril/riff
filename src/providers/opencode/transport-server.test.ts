@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { OpencodeEvent, OpencodeTransport } from "./transport"
 import { basicAuth, connectLinkedSession, connectOpencode, readService } from "./transport-server"
-import { createTracker, NO_SUBAGENT, type ServerEvent } from "./transport-tracker"
+import { createTracker, type ServerEvent } from "./transport-tracker"
 
 // Recorded from opencode 2.4.4: a lead session asked to reply without a
 // subagent (thread fx-none), then a child titled "riff thread fx-1" that
@@ -21,10 +21,11 @@ const fixtureEvents = (): ServerEvent[] =>
 
 const expectedFixture: OpencodeEvent[] = [
   { kind: "queued", threadId: "fx-none" },
-  { kind: "failed", threadId: "fx-none", reason: NO_SUBAGENT },
+  { kind: "deferred", threadId: "fx-none", text: "ok" },
   { kind: "working", threadId: "fx-1" },
   { kind: "result", threadId: "fx-1", text: "Done. Want me to push?", summary: "edited 1 file", offersPush: true },
   { kind: "done", threadId: "fx-1" },
+  { kind: "failed", threadId: "fx-none", reason: "the opencode session was archived" },
 ]
 
 test("the recorded stream replays through the tracker", () => {

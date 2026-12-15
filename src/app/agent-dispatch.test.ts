@@ -155,14 +155,51 @@ test("a failed subagent fails the thread with its reason", async () => {
   const { app, transports, send } = setup()
   await app.relink()
   const thread = (await send("/opencode fix it"))!
-  transports[0]!.emit({ kind: "failed", threadId: thread.id, reason: "opencode finished without starting a subagent for this thread" })
+  transports[0]!.emit({ kind: "failed", threadId: thread.id, reason: "opencode failed before starting a subagent: rate limited" })
   await eventually(async () => {
     const failed = (await loadAgentThread(SOURCE, thread.id))!
     expect(failed.state).toBe("failed")
-    expect(failed.summary).toContain("without starting a subagent")
+    expect(failed.summary).toBe("opencode failed before starting a subagent: rate limited")
     // Said on opencode's row, not as a message of riff's.
     expect(failed.messages.at(-1)!.author).toBe("you")
   })
+})
+
+test("a thread opencode defers stays queued with its answer, and the subagent started later finishes it", async () => {
+  const { app, transports, send } = setup()
+  await app.relink()
+  const thread = (await send("/opencode fix it"))!
+  const transport = transports[0]!
+  transport.emit({ kind: "deferred", threadId: thread.id, text: "Queued behind aa92bdc2, which edits the same commit." })
+  await eventually(async () => {
+    const queued = (await loadAgentThread(SOURCE, thread.id))!
+    expect(queued.state).toBe("queued")
+    expect(queued.summary).toBe("by opencode")
+    expect(queued.messages.at(-1)).toMatchObject({ author: "opencode", body: "Queued behind aa92bdc2, which edits the same commit." })
+  })
+  transport.emit({ kind: "working", threadId: thread.id })
+  await eventually(async () => {
+    const working = (await loadAgentThread(SOURCE, thread.id))!
+    expect(working.state).toBe("working")
+    expect(working.summary).toBeNull()
+  })
+  transport.emit({ kind: "result", threadId: thread.id, text: "Fixed.", summary: "edited 1 file", offersPush: false })
+  transport.emit({ kind: "done", threadId: thread.id })
+  await eventually(async () => {
+    const done = (await loadAgentThread(SOURCE, thread.id))!
+    expect(done.state).toBe("done")
+    expect(done.summary).toBe("edited 1 file")
+    expect(done.messages.map((m) => m.author)).toEqual(["you", "opencode", "opencode"])
+  })
+})
+
+test("a deferral with nothing to say adds no message", async () => {
+  const { app, transports, send } = setup()
+  await app.relink()
+  const thread = (await send("/opencode fix it"))!
+  transports[0]!.emit({ kind: "deferred", threadId: thread.id, text: "" })
+  await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.summary).toBe("by opencode"))
+  expect((await loadAgentThread(SOURCE, thread.id))!.messages.map((m) => m.author)).toEqual(["you"])
 })
 
 test("two threads are tracked apart", async () => {

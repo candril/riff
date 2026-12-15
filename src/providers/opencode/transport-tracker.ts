@@ -44,6 +44,18 @@ interface Child {
 interface Pending {
   inboxId: string | null
   delivered: boolean
+  /**
+   * The lead's turn that took the invite ended without a subagent for it:
+   * the lead chose to wait (queued behind another thread, say). The thread
+   * stays queued for as long as the session is there.
+   */
+  deferred: boolean
+}
+
+/** What the lead says and runs in its current turn, read when the turn ends. */
+interface LeadTurn {
+  lastText: { messageId: string; parts: Map<number, string> } | null
+  commands: string[]
 }
 
 interface ToolCall {
@@ -56,7 +68,6 @@ interface ToolCall {
 const EDIT_TOOLS = new Set(["edit", "write", "patch", "multiedit", "apply_patch"])
 const SHELL_TOOLS = new Set(["shell", "bash"])
 
-export const NO_SUBAGENT = "opencode finished without starting a subagent for this thread"
 export const NOT_STARTED = "stopped before opencode started it"
 
 /** A child that finished while the stream was down; its final text has to be fetched. */
@@ -71,6 +82,7 @@ export function createTracker(leadId: string) {
   const pending = new Map<string, Pending>()
   const deliveredInbox = new Set<string>()
   const tools = new Map<string, ToolCall>()
+  let leadTurn: LeadTurn = { lastText: null, commands: [] }
 
   function str(value: unknown): string | undefined {
     return typeof value === "string" ? value : undefined
@@ -139,27 +151,60 @@ export function createTracker(leadId: string) {
     ]
   }
 
-  function joinText(child: Child): string {
-    if (!child.lastText) return ""
-    return [...child.lastText.parts.entries()]
+  function joinText(holder: { lastText: Child["lastText"] }): string {
+    if (!holder.lastText) return ""
+    return [...holder.lastText.parts.entries()]
       .sort(([a], [b]) => a - b)
       .map(([, text]) => text)
       .join("\n\n")
       .trim()
   }
 
+  /** The turn that took these invites failed: they fail with it. Threads the lead deferred earlier wait on. */
   function failUnstarted(reason: string): OpencodeEvent[] {
     const events: OpencodeEvent[] = []
     for (const [threadId, entry] of pending) {
-      if (!entry.delivered) continue
+      if (!entry.delivered || entry.deferred) continue
       pending.delete(threadId)
       events.push({ kind: "failed", threadId, reason })
     }
     return events
   }
 
-  function leadEnded(reason: string): OpencodeEvent[] {
-    return failUnstarted(reason)
+  /** The session is gone: nothing will ever start for a thread still waiting on it. */
+  function failAll(reason: string): OpencodeEvent[] {
+    const events: OpencodeEvent[] = [...pending.keys()].map((threadId) => ({ kind: "failed" as const, threadId, reason }))
+    pending.clear()
+    return events
+  }
+
+  /** Whether the lead answered the thread itself in this turn, with `riff threads reply <id or prefix>`. */
+  function repliedTo(threadId: string): boolean {
+    return leadTurn.commands.some((command) => {
+      const at = command.search(/\briff\s+threads\s+reply\b/)
+      if (at < 0) return false
+      const words = command.slice(at).split(/\s+/).slice(3)
+      return words.some((word) => {
+        const id = word.replace(/^["']|["']$/g, "")
+        return id.length >= 4 && threadId.startsWith(id)
+      })
+    })
+  }
+
+  /**
+   * The lead's turn ended with invites it took and started no subagent for:
+   * it deferred them. Each stays queued, and gets the turn's final text,
+   * which says why, unless the lead already replied to the thread itself.
+   */
+  function leadFinished(): OpencodeEvent[] {
+    const events: OpencodeEvent[] = []
+    const text = joinText(leadTurn)
+    for (const [threadId, entry] of pending) {
+      if (!entry.delivered || entry.deferred) continue
+      entry.deferred = true
+      events.push({ kind: "deferred", threadId, text: repliedTo(threadId) ? "" : text })
+    }
+    return events
   }
 
   function tracked(sessionId: string): boolean {
@@ -194,38 +239,46 @@ export function createTracker(leadId: string) {
         return []
       }
       case "session.execution.started": {
+        if (sessionId === leadId) {
+          leadTurn = { lastText: null, commands: [] }
+          return []
+        }
         const child = children.get(sessionId)
         if (!child) return []
         startRun(child)
         return child.threadId ? [{ kind: "working", threadId: child.threadId }] : []
       }
       case "session.execution.succeeded": {
-        if (sessionId === leadId) return leadEnded(NO_SUBAGENT)
+        if (sessionId === leadId) return leadFinished()
         const child = children.get(sessionId)
         return child ? finishRun(child, "succeeded", "") : []
       }
       case "session.execution.failed": {
         const error = data["error"] as { message?: string } | undefined
         const reason = error?.message || "failed"
-        if (sessionId === leadId) return leadEnded(`opencode failed before starting a subagent: ${reason}`)
+        if (sessionId === leadId) return failUnstarted(`opencode failed before starting a subagent: ${reason}`)
         const child = children.get(sessionId)
         return child ? finishRun(child, "failed", reason) : []
       }
       case "session.execution.interrupted": {
         const reason = `interrupted (${str(data["reason"]) ?? "unknown"})`
-        if (sessionId === leadId) return leadEnded(`opencode was ${reason} before starting a subagent`)
+        if (sessionId === leadId) return failUnstarted(`opencode was ${reason} before starting a subagent`)
         const child = children.get(sessionId)
         return child ? finishRun(child, "interrupted", reason) : []
       }
       case "session.idle": {
         // The execution events say how a run ended; idle only stands in when
         // the run's end was missed.
-        if (sessionId === leadId) return leadEnded(NO_SUBAGENT)
+        if (sessionId === leadId) return leadFinished()
         const child = children.get(sessionId)
         return child && child.phase === "running" ? finishRun(child, "succeeded", "") : []
       }
+      case "session.archived":
+        return sessionId === leadId ? failAll("the opencode session was archived") : []
+      case "session.deleted":
+        return sessionId === leadId ? failAll("the opencode session was deleted") : []
       case "session.text.ended": {
-        const child = children.get(sessionId)
+        const child = sessionId === leadId ? leadTurn : children.get(sessionId)
         const messageId = str(data["assistantMessageID"])
         const text = str(data["text"])
         if (!child || !messageId || text === undefined) return []
@@ -269,6 +322,7 @@ export function createTracker(leadId: string) {
           for (const path of paths) child.edited.add(relative(path, child.directory || directory))
         }
         const exit = metadata["exit"]
+        if (call.sessionId === leadId && call.command && (exit === undefined || exit === 0)) leadTurn.commands.push(call.command)
         if (call.command && isPushCommand(call.command) && (exit === undefined || exit === 0)) {
           if (child) child.pushed = true
           return [{ kind: "pushed" }]
@@ -286,14 +340,21 @@ export function createTracker(leadId: string) {
     /** The lead accepted a prompt for the thread; `inboxId` is the item it queued. */
     sent(threadId: string, inboxId: string | null): OpencodeEvent[] {
       followed.add(threadId)
-      pending.set(threadId, { inboxId, delivered: inboxId !== null && deliveredInbox.has(inboxId) })
+      pending.set(threadId, { inboxId, delivered: inboxId !== null && deliveredInbox.has(inboxId), deferred: false })
       return [{ kind: "queued", threadId }]
     },
 
+    /**
+     * A thread sent before this tracker existed. Until a subagent for it
+     * shows up it counts as deferred: it waits, and fails only when the
+     * session goes.
+     */
     follow(threadId: string): OpencodeEvent[] {
       followed.add(threadId)
       const events: OpencodeEvent[] = []
       for (const child of children.values()) events.push(...bind(child))
+      const taken = [...children.values()].some((child) => child.threadId === threadId)
+      if (!taken && !pending.has(threadId)) pending.set(threadId, { inboxId: null, delivered: true, deferred: true })
       return events
     },
 

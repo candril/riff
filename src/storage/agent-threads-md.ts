@@ -1,9 +1,10 @@
-import type {
-  AgentAuthor,
-  AgentMessage,
-  AgentThread,
-  AgentThreadAnchor,
-  AgentThreadState,
+import {
+  DEFERRED_SUMMARY,
+  type AgentAuthor,
+  type AgentMessage,
+  type AgentThread,
+  type AgentThreadAnchor,
+  type AgentThreadState,
 } from "../features/agent-threads/types"
 import { REACTION_CONTENT, type ReactionContent } from "../types"
 
@@ -27,6 +28,13 @@ export type Frontmatter = Map<string, string | Map<string, string>>
 
 const STATES: readonly AgentThreadState[] = ["idle", "queued", "working", "done", "failed"]
 const AUTHORS: readonly AgentAuthor[] = ["you", "riff", "opencode"]
+
+/**
+ * What riff once stored as failed when the lead's turn ended without a
+ * subagent. The lead may only have queued the thread, so it reads as
+ * waiting, and a subagent that starts for it later still takes it.
+ */
+const NO_SUBAGENT_FAILURE = "opencode finished without starting a subagent for this thread"
 
 function encodeValue(value: string): string {
   const plain = value !== "" && value.trim() === value && !/[\n\r]/.test(value) && !value.startsWith('"')
@@ -139,13 +147,15 @@ export function parseThreadMeta(id: string, content: string): Omit<StoredAgentTh
   const opencode = group(meta, "opencode")
   const childId = opencode?.get("childId")
   const riffSessionId = str(meta, "riffSessionId")
+  const summary = opencode?.get("summary") ?? null
+  const deferred = state === "failed" && summary !== null && summary.startsWith(NO_SUBAGENT_FAILURE)
   return {
     id,
     anchor: threadAnchor,
     createdAt: createdAt ?? "",
     resolved: str(meta, "resolved") === "true",
-    state: state && STATES.includes(state) ? state : "idle",
-    summary: opencode?.get("summary") ?? null,
+    state: deferred ? "queued" : state && STATES.includes(state) ? state : "idle",
+    summary: deferred ? DEFERRED_SUMMARY : summary,
     ...(childId ? { opencodeChildId: childId } : {}),
     ...(riffSessionId ? { riffSessionId } : {}),
   }

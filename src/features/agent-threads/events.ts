@@ -8,6 +8,7 @@
 import type { OpencodeEvent, OpencodeTransport } from "../../providers/opencode/transport"
 import { appendMessage, patchThread } from "../../storage/agent-threads"
 import type { ThreadStore } from "./riff-answer"
+import { DEFERRED_SUMMARY } from "./types"
 
 const fileStore: ThreadStore = { appendMessage, patchThread }
 
@@ -40,8 +41,19 @@ export function followOpencodeEvents(transport: Pick<OpencodeTransport, "on">, d
 
   function apply(event: OpencodeEvent) {
     switch (event.kind) {
-      case "queued":
       case "working":
+        // A summary left from waiting or an earlier run says nothing about this one.
+        write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: "working", summary: null }))
+        return
+      case "deferred":
+        write(event.threadId, async () => {
+          if (event.text.trim()) {
+            await store.appendMessage(deps.source, event.threadId, { author: "opencode", at: now().toISOString(), body: event.text.trim() })
+          }
+          await store.patchThread(deps.source, event.threadId, { state: "queued", summary: DEFERRED_SUMMARY })
+        })
+        return
+      case "queued":
       case "done":
         write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: event.kind }))
         return
