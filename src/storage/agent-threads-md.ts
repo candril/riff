@@ -1,5 +1,4 @@
 import {
-  DEFERRED_SUMMARY,
   type AgentAuthor,
   type AgentMessage,
   type AgentThread,
@@ -147,7 +146,9 @@ export function parseThreadMeta(id: string, content: string): Omit<StoredAgentTh
   const opencode = group(meta, "opencode")
   const childId = opencode?.get("childId")
   const riffSessionId = str(meta, "riffSessionId")
-  const summary = opencode?.get("summary") ?? null
+  const stored = opencode?.get("summary") ?? null
+  // Earlier builds stored a deferred thread's chip text as its summary; the chip says queued on its own.
+  const summary = state === "queued" && stored === "by opencode" ? null : stored
   const deferred = state === "failed" && summary !== null && summary.startsWith(NO_SUBAGENT_FAILURE)
   return {
     id,
@@ -155,7 +156,7 @@ export function parseThreadMeta(id: string, content: string): Omit<StoredAgentTh
     createdAt: createdAt ?? "",
     resolved: str(meta, "resolved") === "true",
     state: deferred ? "queued" : state && STATES.includes(state) ? state : "idle",
-    summary: deferred ? DEFERRED_SUMMARY : summary,
+    summary: deferred ? null : summary,
     ...(childId ? { opencodeChildId: childId } : {}),
     ...(riffSessionId ? { riffSessionId } : {}),
   }

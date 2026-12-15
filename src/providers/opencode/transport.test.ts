@@ -14,6 +14,21 @@ describe("titleNamesThread", () => {
     expect(titleNamesThread("a1b2-3 then a1b2", "a1b2")).toBe(true)
     expect(titleNamesThread("anything", "")).toBe(false)
   })
+
+  const uuid = "5836ca3b-d5ab-4a06-a9b6-0d71edea6ae2"
+
+  test("a uuid by its first eight characters or more, as the lead titles its subagents", () => {
+    expect(titleNamesThread("riff 5836ca3b", uuid)).toBe(true)
+    expect(titleNamesThread("riff thread 5836ca3b-d5ab: drop the comment", uuid)).toBe(true)
+    expect(titleNamesThread(`riff thread ${uuid}`, uuid)).toBe(true)
+  })
+
+  test("not by a shorter prefix, another id's, or one glued to more", () => {
+    expect(titleNamesThread("riff 5836ca3", uuid)).toBe(false)
+    expect(titleNamesThread("riff 5836ca3c", uuid)).toBe(false)
+    expect(titleNamesThread("riff x5836ca3b", uuid)).toBe(false)
+    expect(titleNamesThread("riff 5836ca3b0", uuid)).toBe(false)
+  })
 })
 
 describe("resultSummary", () => {

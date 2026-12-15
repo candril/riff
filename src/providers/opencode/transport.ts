@@ -39,25 +39,22 @@ export type OpencodeEvent =
   // reliable sha, so there is none.
   | { kind: "pushed"; sha?: string }
 
-const ID_CHARS = /[A-Za-z0-9_-]/
+const ID_TOKEN = /[A-Za-z0-9_-]+/g
+
+/** The shortest prefix of a thread id a title may name it by: a uuid's first group, as the lead writes it. */
+export const SHORT_ID_LENGTH = 8
 
 /**
- * Whether a child's title names the thread. The id must stand on its own, so
- * thread `t1` is not found in a title naming `t12`.
+ * Whether a child's title names the thread: the id, or its first eight or
+ * more characters, standing on its own, so thread `t1` is not found in a
+ * title naming `t12`. The lead writes `riff 5836ca3b` as often as the whole
+ * uuid riff sent it.
  */
 export function titleNamesThread(title: string, threadId: string): boolean {
   if (!threadId) return false
-  let from = 0
-  for (;;) {
-    const at = title.indexOf(threadId, from)
-    if (at < 0) return false
-    const before = title[at - 1]
-    const after = title[at + threadId.length]
-    if ((before === undefined || !ID_CHARS.test(before)) && (after === undefined || !ID_CHARS.test(after))) {
-      return true
-    }
-    from = at + 1
-  }
+  return (title.match(ID_TOKEN) ?? []).some(
+    (token) => token === threadId || (token.length >= SHORT_ID_LENGTH && threadId.startsWith(token))
+  )
 }
 
 export function resultSummary(editedFiles: number, pushed: boolean): string {

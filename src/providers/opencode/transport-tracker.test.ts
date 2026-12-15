@@ -75,6 +75,23 @@ describe("matching children to threads", () => {
     })
   })
 
+  test("a child titled with the uuid's first eight characters takes the thread, and the lead's turn defers nothing", () => {
+    // As Dg.GalaxusAbos#1827's lead did: riff sent the whole uuid, the lead titled its subagent `riff 5836ca3b`.
+    const t = createTracker(LEAD)
+    const thread = "5836ca3b-d5ab-4a06-a9b6-0d71edea6ae2"
+    t.sent(thread, "in1")
+    const events = run(t, [
+      delivered("in1"),
+      ev("session.execution.started", { sessionID: LEAD }),
+      created("ses_c", "riff 5836ca3b"),
+      started("ses_c"),
+      text(LEAD, "m0", "A subagent is removing the comment for riff thread 5836ca3b."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([{ kind: "working", threadId: thread }])
+    expect(t.childOf(thread)).toBe("ses_c")
+  })
+
   test("follow ties a thread from before a restart to a child already there", () => {
     const t = createTracker(LEAD)
     run(t, [created("ses_c", "thr-9"), started("ses_c")])

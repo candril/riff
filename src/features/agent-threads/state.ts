@@ -65,6 +65,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const view = (): AgentPanelView => ({ streaming: streaming(), openShelves: openShelves(), toggledThreads: toggledThreads(), openOnly: openOnly(), filter: filter() })
   // Only the mention picker's session is used, for the `/` command picker (slash.ts); the rest go unset.
   const pickers = createComposerPickersState()
+  // The folds before a new thread's composer folded every thread, for Escape to put back.
+  let foldsBeforeNew: ReadonlySet<string> | null = null
   let loadsStarted = 0
   let loadApplied = 0
 
@@ -218,12 +220,30 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     slash: pickers.mention,
     setSlash: pickers.setMention,
     moveSlash: pickers.moveMention,
+    /** A new thread folds every other as its composer opens, before anything is sent: it is what the reviewer is on now. */
     compose(next: AgentComposing) {
       pickers.clear()
+      if (next.kind === "new" && composing()?.kind !== "new") {
+        foldsBeforeNew = toggledThreads()
+        foldAllBut(null)
+        clampHighlight(threads())
+      }
       setComposing(next)
     },
+    /** The message went: the folds stay as the new thread left them. */
     stopComposing() {
       pickers.clear()
+      foldsBeforeNew = null
+      setComposing(null)
+    },
+    /** Escape: the message dropped, and the folds a new thread's composer made put back as they were. */
+    cancelComposing() {
+      pickers.clear()
+      if (foldsBeforeNew) {
+        setToggledThreads(foldsBeforeNew)
+        clampHighlight(threads())
+      }
+      foldsBeforeNew = null
       setComposing(null)
     },
     /** A thread riff itself wrote, which the watcher does not report back. */
@@ -263,6 +283,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     hide() {
       setOpen(false)
       pickers.clear()
+      foldsBeforeNew = null
       setComposing(null)
     },
     /** j and k: one stop down or up, held at the ends. */
@@ -279,6 +300,7 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     reset() {
       // A read still out belongs to the review left behind.
       loadApplied = loadsStarted
+      foldsBeforeNew = null
       setThreads([])
       setOpen(false)
       setHighlightedIndex(0)

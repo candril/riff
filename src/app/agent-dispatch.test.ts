@@ -174,7 +174,7 @@ test("a thread opencode defers stays queued with its answer, and the subagent st
   await eventually(async () => {
     const queued = (await loadAgentThread(SOURCE, thread.id))!
     expect(queued.state).toBe("queued")
-    expect(queued.summary).toBe("by opencode")
+    expect(queued.summary).toBeNull()
     expect(queued.messages.at(-1)).toMatchObject({ author: "opencode", body: "Queued behind aa92bdc2, which edits the same commit." })
   })
   transport.emit({ kind: "working", threadId: thread.id })
@@ -198,8 +198,13 @@ test("a deferral with nothing to say adds no message", async () => {
   await app.relink()
   const thread = (await send("/opencode fix it"))!
   transports[0]!.emit({ kind: "deferred", threadId: thread.id, text: "" })
-  await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.summary).toBe("by opencode"))
-  expect((await loadAgentThread(SOURCE, thread.id))!.messages.map((m) => m.author)).toEqual(["you"])
+  // Each thread's writes run in order, so once the second deferral's message is there the first has been written.
+  transports[0]!.emit({ kind: "deferred", threadId: thread.id, text: "Still waiting." })
+  await eventually(async () => {
+    const queued = (await loadAgentThread(SOURCE, thread.id))!
+    expect(queued.messages.map((m) => m.body)).toEqual(["/opencode fix it", "Still waiting."])
+    expect(queued.state).toBe("queued")
+  })
 })
 
 test("two threads are tracked apart", async () => {

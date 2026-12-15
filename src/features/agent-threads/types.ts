@@ -8,9 +8,6 @@ import type { AnchorPlacement, ReactionContent } from "../../types"
 /** Where the thread's subagent is, as the session reports it; `idle` while no subagent has it. */
 export type AgentThreadState = "idle" | "queued" | "working" | "done" | "failed"
 
-/** The summary of a thread opencode took and chose to start later, while it waits. */
-export const DEFERRED_SUMMARY = "by opencode"
-
 export type AgentAuthor = "you" | "riff" | "opencode"
 
 export interface AgentMessage {

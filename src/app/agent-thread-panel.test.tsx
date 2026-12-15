@@ -51,6 +51,21 @@ test("opencode's row ends the thread while it has it: queued, then working, the 
   }
 })
 
+test("a thread opencode deferred ends in its answer, the spinner on that answer's header: one opencode row, no second", async () => {
+  const { island, frame } = await panel()
+  const deferred = [...ASKED, { author: "opencode" as const, at: "2026-12-14T11:53:00Z", body: "A subagent is removing the comment." }]
+  for (const state of ["queued", "working"] as const) {
+    island.update(agentPanelInput([agentThread("pr", { anchor: null, state, messages: deferred })], { width: 70 }))
+    const { lines, row } = linesOf(await frame())
+    expect(lines[row(`${SPIN} ${state}`)]).toMatch(new RegExp(`opencode\\s+${SPIN} ${state}\\s+7m\\s*$`))
+    expect(row("A subagent is removing")).toBe(row(`${SPIN} ${state}`) + 1)
+    expect(lines.filter((line) => /\bopencode\b/.test(line) && !line.includes("/opencode"))).toHaveLength(1)
+    expect(lines.join("\n")).not.toContain("by opencode")
+  }
+  island.update(agentPanelInput([agentThread("pr", { anchor: null, state: "queued", messages: deferred })], { width: 70 }, { toggledThreads: new Set(["pr"]) }))
+  expect(linesOf(await frame()).lines.find((line) => line.includes("4 msgs"))).toMatch(new RegExp(`${SPIN} opencode queued\\s*$`))
+})
+
 test("riff's row says it is thinking, then fills in with what it has streamed", async () => {
   const { island, frame } = await panel()
   const thread = agentThread("pr", { anchor: null, messages: ASKED.slice(0, 1) })

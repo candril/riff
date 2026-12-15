@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { mountApp } from "../testing/app-render"
-import { keysOn, moveTo } from "../testing/chat-keys"
+import { escape, keysOn, moveTo } from "../testing/chat-keys"
 import { agentThread } from "../testing/agent-threads"
 import { executeAction, type ActionHandlers } from "../features/action-menu/execute"
 import { paletteCommandRunner } from "./palette-commands"
@@ -238,6 +238,31 @@ test("Ctrl-r opens the panel on the thread at the diff's cursor, and Ctrl-r insi
   await mounted.frame()
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+})
+
+test("A folds every other thread as the composer opens, before anything is typed; Escape puts the folds back as they were", async () => {
+  const { mounted } = await agentApp()
+  moveTo(mounted, () => mounted.ctx.getVimState(), "export const line4 = 4")
+  mounted.setup.mockInput.pressKey("r", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a3"]))
+  mounted.setup.mockInput.pressKey("h", { ctrl: true })
+  await mounted.frame()
+  expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+
+  moveTo(mounted, () => mounted.ctx.getVimState(), "export const line6 = 6")
+  mounted.setup.mockInput.pressKey("A", { shift: true })
+  let drawn = await mounted.frame()
+  expect(mounted.agentThreads.composing()).toMatchObject({ kind: "new" })
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a2", "a3"]))
+  expect(drawn).toMatch(/:4 +second agent ask +1 msg +\S opencode queued/)
+  expect(drawn).not.toContain("opencode  ✗ failed")
+
+  await escape(mounted)
+  drawn = await mounted.frame()
+  expect(mounted.agentThreads.composing()).toBeNull()
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["a1", "a3"]))
+  expect(drawn).not.toMatch(/:4 +second agent ask +1 msg/)
 })
 
 test("a thread unfolded by hand stays open through redraws and a reload, and a folded one stays folded as a message arrives", async () => {

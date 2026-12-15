@@ -91,7 +91,7 @@ test("React… acts on the highlighted message, with its reactions, and on no pe
   expect(target).toEqual({ kind: "agent-message", threadId: "t1", index: 2, author: "opencode", reactions: [] })
   await toggleAgentReactionOn(deps, target as Extract<typeof target, { kind: "agent-message" }>, "+1")
   expect(agentReactionTarget(agentThreads)).toMatchObject({ index: 2, reactions: [{ content: "+1", count: 1, viewerHasReacted: true }] })
-  agentThreads.upsert({ ...agentThreads.threads()[0]!, state: "queued" })
+  agentThreads.upsert({ ...agentThreads.threads()[0]!, state: "failed", summary: "rate limited" })
   agentThreads.highlight(3)
   expect(agentReactionTarget(agentThreads)).toBeNull()
 })

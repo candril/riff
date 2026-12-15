@@ -111,7 +111,7 @@ export function agentThreadsAsComments(
       ...stored,
       ...(answering !== undefined ? [comment(streamingId(thread.id), { author: "riff", at: after(1), body: answering.trim() }, true)] : []),
       // Why it failed, or how far a session riff starts for it got, is the row's text, which wraps as a message does.
-      ...(opencodePending(thread)
+      ...(opencodePending(thread) && !pendingOnLastMessage(thread)
         ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: thread.state === "failed" || thread.state === "queued" ? (thread.summary ?? "") : "" }, true)]
         : []),
     ]
@@ -124,9 +124,21 @@ function opencodePending(thread: AgentThread): boolean {
 }
 
 /**
+ * Whether opencode's state goes on its own last message rather than a row
+ * of its own: a second opencode row with nothing to say under one that just
+ * spoke (the lead saying why it waits, say) reads as two answers. A row that
+ * has text, why it failed or how far a start got, keeps its row.
+ */
+function pendingOnLastMessage(thread: AgentThread): boolean {
+  const quiet = thread.state === "working" || (thread.state === "queued" && !thread.summary)
+  return quiet && thread.messages.at(-1)?.author === "opencode"
+}
+
+/**
  * What each pending row says, by its id: riff thinking until its first
  * word and answering after, opencode queued, working or failed (the
- * reason is the row's text). The stored messages carry none, but the last
+ * reason is the row's text), on opencode's own last message when that is
+ * what the thread ends in. The other stored messages carry none, but the last
  * of opencode's says it is done, and what it touched, once it is.
  */
 export function agentThreadStatuses(
@@ -139,7 +151,10 @@ export function agentThreadStatuses(
       const answering = streaming.get(thread.id)
       const riff: [string, AgentThreadStatus][] =
         answering !== undefined ? [[streamingId(thread.id), { state: answering.trim() ? "answering" : "thinking", summary: null }]] : []
-      if (opencodePending(thread)) return [...riff, [opencodePendingId(thread.id), { state: thread.state, summary: null }]]
+      if (opencodePending(thread)) {
+        const row = pendingOnLastMessage(thread) ? agentMessageId(thread.id, thread.messages.length - 1) : opencodePendingId(thread.id)
+        return [...riff, [row, { state: thread.state, summary: null }]]
+      }
       const answered = thread.messages.findLastIndex((m) => m.author === "opencode")
       if (thread.state === "done" && answered >= 0) return [...riff, [agentMessageId(thread.id, answered), { state: "done", summary: thread.summary }]]
       return riff

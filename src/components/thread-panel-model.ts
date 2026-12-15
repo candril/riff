@@ -518,7 +518,11 @@ function foldedAgentStatus(thread: Thread, input: ThreadPanelInput & { now: numb
 
 function foldedAgentState(thread: Thread, input: ThreadPanelInput & { now: number }): Segment[] | null {
   if (thread.resolved) return [{ text: "✓ resolved", fg: theme.overlay0 }]
-  const pending = thread.comments.filter((comment) => isPendingRow(comment.id)).findLast((comment) => agentStatusOf(comment, input) !== null)
+  // opencode's state may sit on its own last message rather than a pending row (adapter.ts).
+  const pending = thread.comments.findLast((comment) => {
+    const status = agentStatusOf(comment, input)
+    return status !== null && (isPendingRow(comment.id) || status.state !== "done")
+  })
   const state = pending ? agentStatusOf(pending, input)!.state : null
   if (state === "failed") return [{ text: `${STATUS_SIGN.failed} failed`, fg: STATUS_FG.failed }]
   if (pending && state && state !== "idle" && state !== "done") {
@@ -662,7 +666,7 @@ function commentModel(
     authorFg: authorColour(comment.author, input.viewer),
     notes: notesOn(comment, row.thread, comment.id === input.editingId, row.status && statusChip(row.status, input.now)),
     // An agent's pending row is no message yet, and has no time of its own.
-    time: row.status && row.status.state !== "done" ? "" : formatTimeAgo(comment.createdAt, input.now),
+    time: isPendingRow(comment.id) ? "" : formatTimeAgo(comment.createdAt, input.now),
     unseen: input.unseenIds.has(comment.id),
     highlighted: row.highlighted,
     dim: row.dim,

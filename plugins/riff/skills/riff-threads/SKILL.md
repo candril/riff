@@ -16,7 +16,7 @@ way in.
 A prompt that starts with `riff thread <id>` comes from riff:
 
 ```
-riff thread 3f9c2a1e · owner/repo#7 · src/greet.ts:10-12
+riff thread 3f9c2a1e-7b04-4c1d-9e2a-5d8f6b3c0a17 · owner/repo#7 · src/greet.ts:10-12
 
 you: why a template literal?
 riff: It reads better than concatenation.
@@ -42,7 +42,7 @@ A reaction comes the same way, the reviewer's answer to one of your
 messages in the thread, which the line quotes:
 
 ```
-riff thread 3f9c2a1e · owner/repo#7 · src/greet.ts:10-12
+riff thread 3f9c2a1e-7b04-4c1d-9e2a-5d8f6b3c0a17 · owner/repo#7 · src/greet.ts:10-12
 
 you reacted 👍 (yes: do what you asked or suggested) to opencode: "Want me to switch the farewell too?"
 ```
@@ -58,11 +58,12 @@ you reacted 👍 (yes: do what you asked or suggested) to opencode: "Want me to 
 Hand each riff thread message to its own subagent. Do the work there, not in
 this session.
 
-- The subagent's title must contain the thread id as a whole token, e.g.
+- The subagent's title must contain the thread id from the header, whole
+  or its first eight characters, as a token of its own, e.g.
   `riff thread 3f9c2a1e: fix null check`. riff finds the subagent by that id
-  in its title and shows its progress in the thread; a title without it, or
-  with the id glued to other letters or digits, leaves the thread stuck at
-  queued.
+  in its title and shows its progress in the thread; a title without it, with
+  fewer than eight of its characters, or with the id glued to other letters
+  or digits, leaves the thread stuck at queued.
 - A later message for the same thread id goes to a new subagent titled the
   same way. Hand it what riff sent, and what the earlier subagent for that
   thread found and did, since riff now sends only what is new.

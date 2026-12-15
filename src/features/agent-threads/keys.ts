@@ -444,7 +444,7 @@ function registerAgentComposerKeys(riffKeymap: RiffKeymap, deps: AgentThreadsKey
     commands: [
       command("send", "Send the message", () => void sendComposed(deps)),
       command("cancel", "Drop the message", () => {
-        deps.agentThreads.stopComposing()
+        deps.agentThreads.cancelComposing()
         deps.render()
       }),
     ],

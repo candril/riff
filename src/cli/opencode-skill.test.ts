@@ -35,8 +35,8 @@ describe("riff-threads skill", () => {
     expect(RIFF_THREADS_SKILL).toStartWith("---\nname: riff-threads\n")
   })
 
-  test("tells the lead to title each subagent with its thread id as a whole token", () => {
-    expect(RIFF_THREADS_SKILL).toContain("title must contain the thread id as a whole token")
+  test("tells the lead to title each subagent with its thread id, whole or its first eight characters, as a token of its own", () => {
+    expect(RIFF_THREADS_SKILL).toContain("title must contain the thread id from the header, whole\n  or its first eight characters, as a token of its own")
     expect(RIFF_THREADS_SKILL).toContain("riff thread 3f9c2a1e")
   })
 
