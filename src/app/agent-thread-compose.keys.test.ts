@@ -113,6 +113,32 @@ test("A in the diff starts an agent thread on the cursor's line, anchored as a c
   expect(mounted.ctx.getState().comments).toEqual([])
 })
 
+test("a thread started with A opens alone: every other thread folds, the one unfolded by hand among them", async () => {
+  const first = await createThread(SOURCE, { id: "t1", anchor: { filename: "src/greet.ts", line: 2, side: "RIGHT" }, message: you("first?") })
+  const second = await createThread(SOURCE, { id: "t2", anchor: { filename: "src/greet.ts", line: 5, side: "RIGHT" }, message: you("second?", "2026-12-14T09:01:00.000Z") })
+  const panel = await agentPanel({ threads: [first, second] })
+  const { mounted, keys } = panel
+  // Opened on t2, the latest; t1 unfolded by hand.
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["t1"]))
+  mounted.agentThreads.highlight(0)
+  panel.press("z")
+  panel.press("a")
+  expect(mounted.agentThreads.toggledThreads().size).toBe(0)
+
+  panel.press("h", { ctrl: true })
+  moveTo(mounted, keys.vimState, "export const line8 = 8")
+  panel.press("A", { shift: true })
+  await mounted.frame()
+  await sendText(panel, "why eight?")
+  const created = panel.sent[0]!.thread.id
+  expect(mounted.agentThreads.toggledThreads()).toEqual(new Set(["t1", "t2"]))
+  const drawn = await mounted.frame()
+  expect(drawn).toContain("why eight?")
+  expect(drawn).toMatch(/:2 +first\? +1 msg/)
+  expect(drawn).toMatch(/:5 +second\? +1 msg/)
+  expect(mounted.agentThreads.threads().map((t) => t.id)).toContain(created)
+})
+
 test("A on a visual selection starts the thread on the range, its last line the anchor and its first the start", async () => {
   const panel = await agentPanel()
   const { mounted, keys } = panel

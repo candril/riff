@@ -20,6 +20,11 @@ function foldedByDefault(thread: AgentThread): boolean {
   return thread.resolved || thread.placement?.kind === "lost"
 }
 
+function latestOpenThread(threads: readonly AgentThread[]): AgentThread | null {
+  const latest = (thread: AgentThread) => Math.max(...thread.messages.map((m) => Date.parse(m.at)))
+  return threads.filter((t) => !foldedByDefault(t) && t.messages.length > 0).reduce<AgentThread | null>((best, t) => (!best || latest(t) >= latest(best) ? t : best), null)
+}
+
 /** What the panel's composer writes: a new thread on a line, a range or the PR (a null anchor), or a reply. */
 export type AgentComposing = { kind: "new"; anchor: AgentThreadAnchor | null } | { kind: "reply"; threadId: string }
 
@@ -73,6 +78,9 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     if (kept >= 0) setHighlightedIndex(kept)
     else clampHighlight(threads())
   }
+  // The flips that leave `threadId` drawn open and every other thread folded, whatever its default.
+  const foldAllBut = (threadId: string | null) =>
+    setToggledThreads(new Set(threads().filter((t) => (t.id === threadId) === foldedByDefault(t)).map((t) => t.id)))
   const setToggled = (threadId: string, on: boolean) =>
     setToggledThreads((current) => {
       if (current.has(threadId) === on) return current
@@ -81,6 +89,26 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       else next.delete(threadId)
       return next
     })
+  /**
+   * The highlight on a thread, drawn open: its shelf opened if it is
+   * resolved and its fold flipped if it is folded, as the human panel's
+   * `expandThreadFor` opens the thread it is asked for.
+   */
+  const openOn = (threadId: string) => {
+    const thread = threads().find((t) => t.id === threadId)
+    if (!thread) return
+    // Asked for by name, a resolved thread is shown even under H, and one `/` left out even under the filter.
+    if (thread.resolved && openOnly()) setOpenOnly(false)
+    if (!agentPanelThreads(threads(), view()).includes(thread)) {
+      setFilterText("")
+      setFilterInput(false)
+    }
+    const shelf = thread.anchor?.filename ?? ""
+    if (thread.resolved && !openShelves().has(shelf)) setOpenShelves((current) => new Set([...current, shelf]))
+    if (foldedByDefault(thread) !== toggledThreads().has(threadId)) setToggled(threadId, !toggledThreads().has(threadId))
+    const at = agentThreadStopOf(threads(), threadId, view())
+    if (at !== null) setHighlightedIndex(at)
+  }
 
   return {
     /** The threads where the files have them now (`placeAgentThreads`); what the panel, the signs and the keys read. */
@@ -100,7 +128,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     openShelves,
     /**
      * The threads flipped away from their default fold: a resolved thread is folded unless it is here, an open one
-     * is folded while it is. Kept by id, so a fold outlasts the reloads that rebuild the threads.
+     * is folded while it is. Kept by id, so a fold outlasts the reloads that rebuild the threads; set afresh only
+     * as the panel opens (`openFocused`) and as a thread is started.
      */
     toggledThreads,
     /** H, as on the human panel: resolved threads left out, shelf and all. */
@@ -167,25 +196,18 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       setToggled(threadId, false)
       clampHighlight(threads())
     },
+    openOn,
     /**
-     * The highlight on a thread, drawn open: its shelf opened if it is
-     * resolved and its fold flipped if it is folded, as the human panel's
-     * `expandThreadFor` opens the thread it is asked for.
+     * Unlike the human panel, the agent panel opens on one thread: the one
+     * asked for (Ctrl-r at a thread's line), else the open thread with the
+     * latest message, drawn open and highlighted, every other folded to its
+     * row, which still says when its agent is working or has answered.
      */
-    openOn(threadId: string) {
-      const thread = threads().find((t) => t.id === threadId)
-      if (!thread) return
-      // Asked for by name, a resolved thread is shown even under H, and one `/` left out even under the filter.
-      if (thread.resolved && openOnly()) setOpenOnly(false)
-      if (!agentPanelThreads(threads(), view()).includes(thread)) {
-        setFilterText("")
-        setFilterInput(false)
-      }
-      const shelf = thread.anchor?.filename ?? ""
-      if (thread.resolved && !openShelves().has(shelf)) setOpenShelves((current) => new Set([...current, shelf]))
-      if (foldedByDefault(thread) !== toggledThreads().has(threadId)) setToggled(threadId, !toggledThreads().has(threadId))
-      const at = agentThreadStopOf(threads(), threadId, view())
-      if (at !== null) setHighlightedIndex(at)
+    openFocused(threadId: string | null) {
+      const focus = threadId ?? latestOpenThread(agentPanelThreads(threads(), view()))?.id ?? null
+      foldAllBut(focus)
+      if (focus) openOn(focus)
+      else clampHighlight(threads())
     },
     /** J and K: the first row of the next or the previous thread or shelf, held at the ends. */
     moveThread(delta: 1 | -1) {
@@ -213,6 +235,8 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       const own = placement && at >= 0 ? { ...rest, anchor: list[at]!.anchor } : rest
       const next = at < 0 ? [...list, own] : list.map((t, i) => (i === at ? own : t))
       setThreads(next)
+      // A thread new to the list is one the reviewer just started (A, n): it is what they are on now.
+      if (at < 0) foldAllBut(thread.id)
       clampHighlight(next)
     },
     /** Whether any thread has a pending row (opencode queued or working, riff thinking or answering), which keeps its spinner turning. */
