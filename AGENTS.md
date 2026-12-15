@@ -447,7 +447,8 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Diff File in $EDITOR | gd | Both versions side by side; gD does it in a tmux pane |
 | Refresh | gr | Reload diff, commits, and comments — keeping your place |
 | Submit Review | gS | Submit review (PR mode) |
-| Sync Changes | gs | Sync local comments/edits/replies |
+| Sync Changes | gs | Sync local comments/edits/replies; Tab moves to the pending code edits, where Enter applies them (spec 122) |
+| Apply edits | — | The sync preview on its Edits section: the pending edits as one batch in riff's edit workspace, absorbed into your own PR's stack or one commit on someone else's, confirmed, pushed (palette only) |
 | Create/Edit PR | gP | Create PR (local) or edit PR (PR mode) |
 | Open in Browser | go | Open PR in browser |
 | Toggle Rendered Markdown | gR | The markdown file at the cursor rendered in place of its diff (spec 111); gR again brings the diff back |

@@ -116,8 +116,10 @@ import { createThreadPanelIsland } from "./app/thread-panel"
 import { createAgentThreadPanelIsland } from "./app/agent-thread-panel"
 import { createAgentThreadsState } from "./features/agent-threads/state"
 import { createEditsState } from "./features/edits/state"
-import { deleteEdit, editFiles, loadEdits } from "./storage/edits"
+import { deleteEdit, editFiles, loadEdits, writeEdit } from "./storage/edits"
 import { liveKeepEditsDeps } from "./features/edits/ge"
+import { liveApplyDeps, type ApplyEditsContext } from "./features/edits/apply-handler"
+import { pendingEditCount } from "./features/edits/state"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
 import { anchorFilesToRead } from "./features/agent-threads/drift"
@@ -1153,6 +1155,7 @@ export async function createApp(options: AppOptions = {}) {
     toast,
     render,
     syncPreview,
+    pendingEdits: () => pendingEditCount(edits.counts()),
   }
 
   const prInfoPanelOpenContext: prInfoPanelFeature.PRInfoPanelOpenContext = {
@@ -1290,6 +1293,12 @@ export async function createApp(options: AppOptions = {}) {
     void agentDispatch.relink().then(() => render())
   }
   const reloadAgentThreads = () => agentThreads.load().then(() => render())
+  // An agent's push and an edits apply both land on the PR's branch: one refresh, one settler ladder.
+  const afterPush = createAfterPush({
+    refresh: () => refresh.handleRefresh(refreshContext),
+    prInfo: () => state.prInfo,
+    settle: settlePrInfo,
+  })
   const agentDispatch = createAgentDispatch({
     demo: options.demo === true,
     agent: () =>
@@ -1308,11 +1317,7 @@ export async function createApp(options: AppOptions = {}) {
     files: () => state.files,
     reload: reloadAgentThreads,
     render: () => render(),
-    afterPush: createAfterPush({
-      refresh: () => refresh.handleRefresh(refreshContext),
-      prInfo: () => state.prInfo,
-      settle: settlePrInfo,
-    }),
+    afterPush,
     start: {
       pr: () => {
         const pr = state.prInfo
@@ -1340,6 +1345,27 @@ export async function createApp(options: AppOptions = {}) {
   renderer.on("destroy", () => agentDispatch.close())
   // On load; a switch to another review links again from followAgentThreads' reset.
   void agentDispatch.relink().then(() => render())
+
+  const applyEditsContext: ApplyEditsContext = {
+    target: async () => {
+      const pr = state.prInfo
+      if (!pr || state.appMode !== "pr") return null
+      if (pr.headRepoOwner && pr.headRepoOwner.toLowerCase() !== pr.owner.toLowerCase()) return null
+      // Not knowing who reads is someone else's PR: a commit on top rewrites nothing.
+      cachedCurrentUser ??= await getCurrentUser().catch(() => null)
+      const { owner, repo, number, url, headRef } = pr
+      return { owner, repo, number, url, headRef, fork: null, own: cachedCurrentUser === pr.author }
+    },
+    source: () => state.source,
+    edits,
+    store: { writeEdit, deleteEdit },
+    syncPreview,
+    confirm,
+    toast,
+    render: () => render(),
+    afterPush,
+    deps: liveApplyDeps(() => state.prInfo?.url ?? null),
+  }
 
   const prOperationsContext: prOperations.PrOperationsContext = {
     getState: () => state,
@@ -1449,6 +1475,7 @@ export async function createApp(options: AppOptions = {}) {
     handleRefresh: refreshPr,
     handleOpenReviewPreview: () => reviewPreviewFeature.handleOpenReviewPreview(reviewPreviewOpenContext),
     handleOpenSyncPreview: () => syncPreviewFeature.handleOpenSyncPreview(syncPreviewOpenContext),
+    handleOpenApplyEdits: () => syncPreviewFeature.handleOpenSyncPreview(syncPreviewOpenContext, "edits"),
     handleSubmitSingleComment: () => commentsFeature.handleSubmitSingleComment(commentsContext),
     handleDeleteComment: () => commentsFeature.handleDeleteComment(commentsContext),
     handleClearLocalComments: () => commentsFeature.handleClearLocalComments(commentsContext),
@@ -1667,6 +1694,7 @@ export async function createApp(options: AppOptions = {}) {
     readReviewSummary: islands.reviewPreview.summaryValue,
     composer: threadPanel.composer,
     syncPreviewOpenContext,
+    applyEditsContext,
     prInfoPanelOpenContext,
     threadMotionContext,
     marksContext,

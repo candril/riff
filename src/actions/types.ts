@@ -50,6 +50,8 @@ export interface Action {
  */
 export interface ActionFocus {
   reactionTarget: ReactionTarget | null
+  /** Pending code edits the review holds (spec 122), which Apply edits needs; none where absent. */
+  pendingEdits?: number
 }
 
 /**

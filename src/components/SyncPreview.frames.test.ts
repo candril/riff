@@ -1,6 +1,7 @@
 import { test, expect, describe, afterEach } from "bun:test"
 import type { SyncItem } from "./sync-items"
-import { syncPreviewModel } from "./sync-preview-model"
+import { syncPreviewModel, type SyncPreviewOptions } from "./sync-preview-model"
+import type { Edit } from "../features/edits/types"
 import { createSyncPreviewIsland } from "../app/sync-preview"
 import { bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
 import { theme } from "../theme"
@@ -18,11 +19,11 @@ afterEach(async () => {
   mounted = null
 })
 
-async function show(items: SyncItem[], { loading = false } = {}, height = 30) {
+async function show(items: SyncItem[], { loading = false, ...rest }: Partial<SyncPreviewOptions> = {}, height = 30) {
   mounted = await mountRenderable(
     (renderer) => {
       const island = createSyncPreviewIsland(renderer)
-      island.update(syncPreviewModel(items, { loading }))
+      island.update(syncPreviewModel(items, { loading, ...rest }))
       return island.host
     },
     { width: 100, height }
@@ -70,7 +71,7 @@ const PANEL = [
   "             + Rename this",
   "",
   "",
-  "            Edits (1)",
+  "            Edited Comments (1)",
   "",
   "",
   "             src/greet.ts:8",
@@ -272,5 +273,69 @@ describe("the sync preview", () => {
     expect(fgAt(spans, 72, 25)).toEqual(ints(theme.base))
     expect(bgAt(spans, 70, 24)).toEqual(ints(theme.mantle))
     expect(bgAt(spans, 70, 26)).toEqual(ints(theme.mantle))
+  })
+
+  describe("with code edits (spec 122)", () => {
+    const edit = (id: string, startLine: number, before: string[], after: string[], extra: Partial<Edit> = {}): Edit => ({
+      id,
+      kind: "pending",
+      path: "src/greet.ts",
+      base: "h",
+      startLine,
+      endLine: startLine + before.length - 1,
+      before,
+      after,
+      beforeHash: "x",
+      capture: "c",
+      created: "2026-12-15T10:00:00Z",
+      state: { kind: "pending" },
+      ...extra,
+    })
+    const EDITS = [edit("a", 4, ["  if (a > b) {"], ["  if (a >= b) {"]), edit("b", 9, ["old"], [], { state: { kind: "failed", reason: "does not apply" } })]
+
+    test("lists each file's hunks under their range, focused on the edits, with Apply as the button", async () => {
+      const { lines, spans } = await show([NEW], { edits: EDITS, focus: "edits" }, 40)
+      const top = lines.findIndex((line) => line.includes("Sync Changes"))
+      expect(lines.slice(top, top + 23)).toEqual([
+        "            Sync Changes                                                             esc",
+        "",
+        "",
+        "            New Comments (1)",
+        "",
+        "",
+        "             src/greet.ts:3",
+        "             + Rename this",
+        "",
+        "",
+        "            Edits (2)",
+        "",
+        "",
+        "             src/greet.ts",
+        "             :4",
+        "             -   if (a > b) {",
+        "             +   if (a >= b) {",
+        "             :9  ✗ does not apply",
+        "             - old",
+        "",
+        "",
+        "",
+        "            tab comments / edits                                         Apply 2 edits",
+      ])
+      expect(fgAt(spans, 12, top + 3)).toEqual(ints(theme.subtext0))
+      expect(fgAt(spans, 12, top + 10)).toEqual(ints(theme.blue))
+      expect(fgAt(spans, 13, top + 14)).toEqual(ints(theme.overlay0))
+      expect(fgAt(spans, 13, top + 15)).toEqual(ints(theme.red))
+      expect(fgAt(spans, 13, top + 16)).toEqual(ints(theme.green))
+      expect(fgAt(spans, 13, top + 17)).toEqual(ints(theme.red))
+      expect(fgAt(spans, 12, top + 22)).toEqual(ints(theme.overlay0))
+    })
+
+    test("an apply's step shows in the status line in its tone, the button greyed", async () => {
+      const { lines, spans } = await show([], { edits: EDITS, applying: true, status: { tone: "error", text: "jj git push failed: denied" } }, 30)
+      const footer = lines.findIndex((line) => line.includes("Apply 2 edits"))
+      expect(lines[footer]).toBe("            jj git push failed: denied                                   Apply 2 edits")
+      expect(fgAt(spans, 12, footer)).toEqual(ints(theme.red))
+      expect(bgAt(spans, 72, footer)).toEqual(ints(theme.overlay0))
+    })
   })
 })

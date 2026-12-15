@@ -27,6 +27,7 @@ import type { EmojiPickerState, MentionPickerState, SymbolPickerState } from "..
 import type { AgentThread } from "../features/agent-threads/types"
 import type { AgentComposing } from "../features/agent-threads/state"
 import type { EditsSnapshot } from "../features/edits/state"
+import type { SyncPreviewSnapshot } from "../features/sync-preview/state"
 
 /** The agent panel's state, read off its factory (spec 121). */
 export interface AgentThreadsSnapshot {
@@ -89,7 +90,7 @@ export interface Frame {
   /** The opencode session picker (spec 121), or null while it is closed; absent where riff never asks. */
   sessionPicker?: SessionPickerModel | null
   /** The sync preview's state, read off its factory, or null while it is closed. */
-  syncPreview: { loading: boolean } | null
+  syncPreview: SyncPreviewSnapshot | null
   /** Submit Review's state, read off its factory, or null while it is closed. */
   reviewPreview: ReviewPreviewSnapshot | null
   /** GitHub's pending review, read off its factory, for Submit Review's banner; null when there is none. */

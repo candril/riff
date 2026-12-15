@@ -3,6 +3,9 @@ import type { AppKeyContext } from "./key-context"
 import { reviewCandidates } from "../utils/publishable"
 import { registerReviewPreviewKeys } from "../features/review-preview"
 import { registerSyncPreviewKeys } from "../features/sync-preview"
+import { syncHasBothSections } from "../features/sync-preview/handlers"
+import { handleApplyEdits } from "../features/edits/apply-handler"
+import { pendingEditCount } from "../features/edits/state"
 import * as commentsFeature from "../features/comments"
 import * as prOperations from "../features/pr-operations"
 
@@ -29,5 +32,7 @@ export function registerPreviewKeys(riffKeymap: RiffKeymap, ctx: AppKeyContext):
     syncPreview: ctx.syncPreview,
     render,
     onExecuteSync: () => prOperations.handleExecuteSync(ctx.prOperationsContext),
+    onApplyEdits: ctx.applyEditsContext ? () => void handleApplyEdits(ctx.applyEditsContext!) : undefined,
+    bothSections: () => syncHasBothSections(ctx.getState(), ctx.edits ? pendingEditCount(ctx.edits.counts()) : 0),
   })
 }

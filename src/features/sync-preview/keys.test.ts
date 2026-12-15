@@ -8,13 +8,16 @@ const SEQUENCES: Record<string, string> = {
   escape: "\x1b",
   "shift+return": "\x1b[13;2u",
   "ctrl+escape": "\x1b[27;5u",
+  tab: "\t",
 }
 
-async function harness({ open = true, loading = false } = {}) {
+async function harness({ open = true, loading = false, both = false, focus = "comments" as "comments" | "edits", applying = false } = {}) {
   const syncPreview = createSyncPreviewState()
-  if (open) syncPreview.show()
+  if (open) syncPreview.show(focus)
   if (loading) syncPreview.startSync()
+  if (applying) syncPreview.startApply()
   let syncs = 0
+  let applies = 0
   const { riffKeymap, leftKeys, press: pressSequence } = await keymapHarness()
   registerSyncPreviewKeys(riffKeymap, {
     syncPreview,
@@ -22,6 +25,10 @@ async function harness({ open = true, loading = false } = {}) {
     onExecuteSync: () => {
       syncs++
     },
+    onApplyEdits: () => {
+      applies++
+    },
+    bothSections: () => both,
   })
   /** Whether the preview kept the key from the chain, and whether it prevented it. */
   const press = (name: string, rename?: string) => {
@@ -29,7 +36,7 @@ async function harness({ open = true, loading = false } = {}) {
     const key = pressSequence(SEQUENCES[name] ?? name, rename)
     return { kept: leftKeys.length === before, prevented: key.defaultPrevented }
   }
-  return { press, open: syncPreview.open, syncs: () => syncs }
+  return { press, open: syncPreview.open, focus: syncPreview.focus, syncs: () => syncs, applies: () => applies }
 }
 
 describe("the sync preview's keys", () => {
@@ -64,5 +71,27 @@ describe("the sync preview's keys", () => {
     for (const name of ["j", "q", "s"]) expect(h.press(name)).toEqual({ kept: true, prevented: false })
     expect(h.open()).toBe(true)
     expect(h.syncs()).toBe(0)
+  })
+
+  test("Enter on the edits applies them instead of syncing, and not while an apply runs", async () => {
+    const h = await harness({ focus: "edits" })
+    h.press("return")
+    expect([h.syncs(), h.applies()]).toEqual([0, 1])
+    const busy = await harness({ focus: "edits", applying: true })
+    busy.press("return")
+    expect(busy.applies()).toBe(0)
+  })
+
+  test("Tab moves between comments and edits only when there are both", async () => {
+    const h = await harness({ both: true })
+    expect(h.press("tab")).toEqual({ kept: true, prevented: true })
+    expect(h.focus()).toBe("edits")
+    h.press("return")
+    expect(h.applies()).toBe(1)
+    h.press("tab")
+    expect(h.focus()).toBe("comments")
+    const single = await harness()
+    single.press("tab")
+    expect(single.focus()).toBe("comments")
   })
 })

@@ -40,6 +40,8 @@ export interface ActionHandlers {
   handleRefresh: () => Promise<void>
   handleOpenReviewPreview: () => Promise<void>
   handleOpenSyncPreview: () => void
+  /** The sync preview opened on its Edits section (spec 122). */
+  handleOpenApplyEdits?: () => void
   handleSubmitSingleComment: () => Promise<void>
   handleDeleteComment: () => Promise<void>
   handleClearLocalComments: () => Promise<void>
@@ -224,6 +226,10 @@ export async function executeAction(
 
     case "sync-changes":
       handlers.handleOpenSyncPreview()
+      break
+
+    case "apply-edits":
+      handlers.handleOpenApplyEdits?.()
       break
 
     case "submit-comment":

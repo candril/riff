@@ -2,6 +2,7 @@ import { test, expect, describe } from "bun:test"
 import { gatherSyncItems, type SyncItem } from "./sync-items"
 import { syncPreviewModel } from "./sync-preview-model"
 import type { Comment } from "../types"
+import type { Edit } from "../features/edits/types"
 
 function comment(id: string, extra: Partial<Comment> = {}): Comment {
   return {
@@ -71,7 +72,7 @@ const REPLY: SyncItem = {
 describe("syncPreviewModel", () => {
   test("puts new comments, edits and replies in that order, counted in their titles", () => {
     const model = syncPreviewModel([REPLY, NEW, EDIT, NEW], IDLE)
-    expect(model.sections.map((s) => s.title)).toEqual(["New Comments (2)", "Edits (1)", "Replies (1)"])
+    expect(model.sections.map((s) => s.title)).toEqual(["New Comments (2)", "Edited Comments (1)", "Replies (1)"])
   })
 
   test("a new comment is one added line, an edit a removed and an added one, a reply a plain line to its author", () => {
@@ -118,5 +119,90 @@ describe("syncPreviewModel", () => {
   test("the footer says it is syncing while it is", () => {
     expect(syncPreviewModel([NEW], { loading: true }).footer.status).toEqual({ kind: "loading" })
     expect(syncPreviewModel([NEW], IDLE).footer.status).toEqual({ kind: "none" })
+  })
+})
+
+describe("the sync preview's code edits (spec 122)", () => {
+  const edit = (id: string, path: string, startLine: number, before: string[], after: string[], extra: Partial<Edit> = {}): Edit => ({
+    id,
+    kind: "pending",
+    path,
+    base: "h",
+    startLine,
+    endLine: startLine + before.length - 1,
+    before,
+    after,
+    beforeHash: "x",
+    capture: "c",
+    created: "2026-12-15T10:00:00Z",
+    state: { kind: "pending" },
+    ...extra,
+  })
+  const NEW = comment("n", { body: "Rename this" })
+
+  test("one card per file, hunks in line order under their range, a failed one marked ✗, hand edits left out", () => {
+    const model = syncPreviewModel([], {
+      loading: false,
+      edits: [
+        edit("b", "src/a.ts", 9, ["  return a > b"], ["  return a >= b"]),
+        edit("a", "src/a.ts", 2, ["x", "y"], [], { state: { kind: "failed", reason: "does not apply" } }),
+        { ...edit("i", "src/b.ts", 4, [], ["// new"]), endLine: 3 },
+        edit("h", "src/c.ts", 1, ["q"], ["Q"], { kind: "hand" }),
+      ],
+    })
+    expect(model.sections).toEqual([
+      {
+        title: "Edits (3)",
+        cards: [
+          {
+            location: "src/a.ts",
+            lines: [
+              { text: ":2–3  ✗ does not apply", tone: "failed" },
+              { sign: "-", text: "x", tone: "removed" },
+              { sign: "-", text: "y", tone: "removed" },
+              { text: ":9", tone: "muted" },
+              { sign: "-", text: "  return a > b", tone: "removed" },
+              { sign: "+", text: "  return a >= b", tone: "added" },
+            ],
+          },
+          { location: "src/b.ts", lines: [{ text: "below :3", tone: "muted" }, { sign: "+", text: "// new", tone: "added" }] },
+        ],
+      },
+    ])
+    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 3 edits" })
+  })
+
+  test("a long hunk shows its first lines and counts the rest", () => {
+    const model = syncPreviewModel([], { loading: false, edits: [edit("l", "a.ts", 1, [], Array.from({ length: 12 }, (_, i) => `l${i}`))] })
+    const lines = model.sections[0]!.cards[0]!.lines
+    expect(lines).toHaveLength(9)
+    expect(lines.at(-1)).toEqual({ text: "… 5 more lines", tone: "muted" })
+  })
+
+  test("with comments too, focus picks what Enter sends, the focused title is marked, and Tab is hinted", () => {
+    const options = { loading: false, edits: [edit("a", "a.ts", 1, ["q"], ["Q"])] }
+    const comments = syncPreviewModel(gatherSyncItems([NEW]), options)
+    expect(comments.sections.map((s) => [s.title, s.focused])).toEqual([
+      ["New Comments (1)", true],
+      ["Edits (1)", false],
+    ])
+    expect(comments.footer).toEqual({ status: { kind: "none" }, button: "Sync 1 change", hint: "tab comments / edits" })
+    const edits = syncPreviewModel(gatherSyncItems([NEW]), { ...options, focus: "edits" })
+    expect(edits.sections.map((s) => s.focused)).toEqual([false, true])
+    expect(edits.footer.button).toBe("Apply 1 edit")
+  })
+
+  test("an apply's step takes the status line, cut to the room the button leaves, and greys the button", () => {
+    const model = syncPreviewModel([], {
+      loading: false,
+      edits: [edit("a", "a.ts", 1, ["q"], ["Q"])],
+      applying: true,
+      status: { tone: "progress", text: "fetching in " + "/very/long/path".repeat(8) },
+    })
+    expect(model.footer.busy).toBe(true)
+    expect(model.footer.status).toMatchObject({ kind: "apply", tone: "progress" })
+    const text = (model.footer.status as { text: string }).text
+    expect(text.length).toBe(76 - "Apply 1 edit".length - 5)
+    expect(text.endsWith("…")).toBe(true)
   })
 })

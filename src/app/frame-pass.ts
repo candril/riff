@@ -53,7 +53,7 @@ import type { ComposerPickersState } from "../features/inline-comment-overlay/co
 import type { CodePeekState } from "../features/inline-comment-overlay/code-peek-state"
 import type { ChatColumnState } from "../features/chat/column-state"
 import type { AgentThreadsState } from "../features/agent-threads/state"
-import type { EditsState } from "../features/edits/state"
+import { pendingEditCount, type EditsState } from "../features/edits/state"
 
 export interface FramePassContext {
   // Mutable state accessors
@@ -161,7 +161,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
     const confirmDialog = asked ? confirmDialogModel(asked) : null
     const pickingSession = ctx.sessionPicker?.snapshot() ?? null
     const sessionPicker = pickingSession ? sessionPickerModel(pickingSession, ctx.renderer.height, now) : null
-    const syncPreview = ctx.syncPreview.open() ? { loading: ctx.syncPreview.loading() } : null
+    const syncPreview = ctx.syncPreview.open() ? ctx.syncPreview.snapshot() : null
     const reviewPreview = ctx.reviewPreview.open() ? ctx.reviewPreview.snapshot() : null
     const filePicker = ctx.filePicker.open() ? ctx.filePicker.snapshot() : null
     const commentsPicker = ctx.commentsPicker.open() ? ctx.commentsPicker.snapshot() : null
@@ -264,7 +264,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
       visit,
       commitPicker,
       actionMenu,
-      actionFocus: { reactionTarget: ctx.reactionTarget() },
+      actionFocus: { reactionTarget: ctx.reactionTarget(), pendingEdits: pendingEditCount(ctx.edits?.snapshot().counts ?? { pending: 0, stale: 0, failed: 0, hand: 0 }) },
       linePeek,
       blamePeek,
       mentions: { pool: ctx.mentions.pool(), searching: ctx.mentions.searching() },
@@ -307,3 +307,4 @@ export function createFramePass(ctx: FramePassContext): () => void {
 function threadPanelShows(state: AppState, commentId: string): boolean {
   return state.inlineCommentOverlay.open && getInlineCommentOverlayComments(state).some((c) => c.id === commentId)
 }
+

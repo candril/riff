@@ -6,7 +6,15 @@ const TONE: Record<SyncLineTone, string> = {
   added: theme.green,
   removed: theme.red,
   plain: theme.text,
+  muted: theme.overlay0,
+  failed: theme.red,
 }
+
+const APPLY_TONE = {
+  progress: theme.yellow,
+  error: theme.red,
+  done: theme.green,
+} as const
 
 function Line(props: { line: SyncLine }) {
   return (
@@ -40,12 +48,15 @@ function Status(props: { status: SyncStatus }) {
       <Match when={props.status.kind === "loading"}>
         <text fg={theme.yellow}>Syncing...</text>
       </Match>
+      <Match when={props.status.kind === "apply" && props.status}>
+        {(status: () => Extract<SyncStatus, { kind: "apply" }>) => <text fg={APPLY_TONE[status().tone]}>{status().text}</text>}
+      </Match>
     </Switch>
   )
 }
 
 export function SyncPreview(props: { model: SyncPreviewModel }) {
-  const loading = () => props.model.footer.status.kind === "loading"
+  const loading = () => props.model.footer.busy === true || props.model.footer.status.kind === "loading"
   return (
     <box width={80} maxHeight="80%" flexDirection="column" backgroundColor={theme.mantle} overflow="hidden">
       {/* Only the list gives way to the panel's maxHeight: a squeezed title or
@@ -71,7 +82,7 @@ export function SyncPreview(props: { model: SyncPreviewModel }) {
           <For each={props.model.sections}>
             {(section) => (
               <box flexDirection="column" gap={1}>
-                <text fg={theme.subtext0}>{section.title}</text>
+                <text fg={section.focused ? theme.blue : theme.subtext0}>{section.title}</text>
                 <For each={section.cards}>{(card) => <Card card={card} />}</For>
               </box>
             )}
@@ -79,7 +90,9 @@ export function SyncPreview(props: { model: SyncPreviewModel }) {
         </box>
       </box>
       <box flexDirection="row" justifyContent="space-between" alignItems="center" paddingX={2} paddingY={1} flexShrink={0}>
-        <Status status={props.model.footer.status} />
+        <Show when={props.model.footer.hint} fallback={<Status status={props.model.footer.status} />}>
+          {(hint: () => string) => <text fg={theme.overlay0}>{hint()}</text>}
+        </Show>
         <Show when={props.model.footer.button}>
           {(label: () => string) => (
             <box paddingX={2} backgroundColor={loading() ? theme.overlay0 : theme.blue}>

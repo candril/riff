@@ -92,3 +92,8 @@ export function createEditsState(loader: EditsLoader = noEdits, head: () => stri
     },
   }
 }
+
+/** What Apply edits would take: every pending edit, stale or marked `✗` included; hand edits never. */
+export function pendingEditCount(counts: EditCounts): number {
+  return counts.pending + counts.stale + counts.failed
+}

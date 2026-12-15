@@ -27,6 +27,7 @@ import type { ConfirmState } from "../features/confirm/state"
 import type { PreviewDeploys } from "../features/preview-deploys"
 import type { JumpListState } from "../features/jumplist/state"
 import type { SyncPreviewState } from "../features/sync-preview/state"
+import type { ApplyEditsContext } from "../features/edits/apply-handler"
 import type { ReviewPreviewState } from "../features/review-preview/state"
 import type { FilePickerState } from "../features/file-picker/state"
 import type { CommentsPickerState } from "../features/comments-picker/state"
@@ -144,6 +145,8 @@ export interface AppKeyContext {
   /** The comment composer's textarea, which the overlay's keys read and fill. */
   composer: ComposerHandle
   syncPreviewOpenContext: syncPreview.SyncPreviewOpenContext
+  /** Applying the pending edits from the sync preview (spec 122); absent where nothing loads edits. */
+  applyEditsContext?: ApplyEditsContext
   prInfoPanelOpenContext: prInfoPanelFeature.PRInfoPanelOpenContext
   threadMotionContext: threadMotion.ThreadMotionContext
   marksContext: marks.MarksContext

@@ -139,7 +139,7 @@ describe("overlayModels", () => {
       frame({
         comments: [hunked],
         inlineCommentOverlay: threadPanel(true),
-      }, { toast: { message: "Saved", type: "success" }, help: { open: true, scroll: 2 }, confirmDialog: dialog, syncPreview: { loading: false }, reviewPreview: review, linePeek, blamePeek, codePeekId: "c1" })
+      }, { toast: { message: "Saved", type: "success" }, help: { open: true, scroll: 2 }, confirmDialog: dialog, syncPreview: { loading: false, focus: "comments", applying: false, status: null }, reviewPreview: review, linePeek, blamePeek, codePeekId: "c1" })
     )
     const state = frame().state
     expect(open.toast).toEqual(toastModel("Saved", "success"))

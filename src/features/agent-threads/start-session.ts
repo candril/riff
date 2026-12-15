@@ -57,13 +57,53 @@ export const prWorkspaceName = (repo: string, number: number) => `${repo}-pr-${n
 const revsetString = (value: string) => JSON.stringify(value)
 
 /** The head branch on origin, as fetched; `@` of the new workspace sits on top of it. */
-export function headRevision(pr: PrHead): string {
+export function headRevision(pr: Pick<PrHead, "headRef">): string {
   return `remote_bookmarks(exact:${revsetString(pr.headRef)}, exact:"origin")`
 }
 
-function failure(step: string, result: ExecOutcome): StartOutcome {
+/** A failed command as one line: the step, and the last thing it said. */
+export function failureReason(step: string, result: ExecOutcome): string {
   const said = (result.stderr || result.stdout).trim().split("\n").filter(Boolean).at(-1)
-  return { kind: "failed", reason: `${step} failed${said ? `: ${said}` : ` (exit ${result.code})`}` }
+  return `${step} failed${said ? `: ${said}` : ` (exit ${result.code})`}`
+}
+
+export type WorkspaceOutcome =
+  | { kind: "no-clone" }
+  | { kind: "failed"; reason: string }
+  | { kind: "ready"; clone: string; directory: string; reused: boolean }
+
+/**
+ * Finds the reader's clone of the PR's repo, fetches there, and finds or
+ * adds the jj workspace `name` beside the clone at the PR's head. Session
+ * starts and riff's edit workspace (spec 122) both stand on it.
+ */
+export async function prepareWorkspace(
+  pr: Pick<PrHead, "owner" | "repo" | "number" | "headRef" | "fork">,
+  name: string,
+  deps: Pick<SessionStarterDeps, "findClone" | "exec" | "exists" | "progress">
+): Promise<WorkspaceOutcome> {
+  deps.progress("finding the clone")
+  const found = await deps.findClone(pr.owner, pr.repo)
+  if (!found) return { kind: "no-clone" }
+  if (pr.fork) return { kind: "failed", reason: `#${pr.number}'s branch is on the fork ${pr.fork}, not on origin` }
+
+  // The clone may itself be one of the agents' workspaces; theirs sit beside the default one.
+  const root = await deps.exec(["jj", "workspace", "root", "--name", "default"], found)
+  if (root.code !== 0) return { kind: "failed", reason: failureReason("jj workspace root", root) }
+  const clone = root.stdout.trim() || found
+
+  deps.progress(`fetching in ${clone}`)
+  const fetched = await deps.exec(["jj", "git", "fetch"], clone)
+  if (fetched.code !== 0) return { kind: "failed", reason: failureReason("jj git fetch", fetched) }
+
+  const directory = join(dirname(clone), "agents", name)
+  const reused = deps.exists(directory)
+  if (!reused) {
+    deps.progress(`adding workspace ${directory}`)
+    const added = await deps.exec(["jj", "workspace", "add", "--name", name, "-r", headRevision(pr), directory], clone)
+    if (added.code !== 0) return { kind: "failed", reason: failureReason("jj workspace add", added) }
+  }
+  return { kind: "ready", clone, directory, reused }
 }
 
 /**
@@ -72,30 +112,9 @@ function failure(step: string, result: ExecOutcome): StartOutcome {
  * origin, so riff does not start a session for it.
  */
 export async function startPrSession(pr: PrHead, deps: SessionStarterDeps): Promise<StartOutcome> {
-  deps.progress("finding the clone")
-  const found = await deps.findClone(pr.owner, pr.repo)
-  if (!found) return { kind: "no-clone" }
-  if (pr.fork) return { kind: "failed", reason: `#${pr.number}'s branch is on the fork ${pr.fork}, not on origin` }
-
-  // The clone may itself be one of the agents' workspaces; theirs sit beside the default one.
-  const root = await deps.exec(["jj", "workspace", "root", "--name", "default"], found)
-  if (root.code !== 0) return failure("jj workspace root", root)
-  const clone = root.stdout.trim() || found
-
-  deps.progress(`fetching in ${clone}`)
-  const fetched = await deps.exec(["jj", "git", "fetch"], clone)
-  if (fetched.code !== 0) return failure("jj git fetch", fetched)
-
-  const directory = prWorkspaceDir(clone, pr.repo, pr.number)
-  const reused = deps.exists(directory)
-  if (!reused) {
-    deps.progress(`adding workspace ${directory}`)
-    const added = await deps.exec(
-      ["jj", "workspace", "add", "--name", prWorkspaceName(pr.repo, pr.number), "-r", headRevision(pr), directory],
-      clone
-    )
-    if (added.code !== 0) return failure("jj workspace add", added)
-  }
+  const workspace = await prepareWorkspace(pr, prWorkspaceName(pr.repo, pr.number), deps)
+  if (workspace.kind !== "ready") return workspace
+  const { directory, reused } = workspace
 
   deps.progress("starting the session")
   try {

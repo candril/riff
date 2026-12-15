@@ -25,4 +25,18 @@ describe("the sync preview's state", () => {
     syncPreview.show()
     expect(read(syncPreview)).toEqual({ open: true, loading: false })
   })
+
+  test("an apply's status outlives close and a reopen while it runs, and is cleared on the next open after", () => {
+    const syncPreview = createSyncPreviewState()
+    syncPreview.show("edits")
+    expect(syncPreview.focus()).toBe("edits")
+    syncPreview.startApply()
+    syncPreview.setStatus({ tone: "progress", text: "fetching" })
+    syncPreview.close()
+    syncPreview.show()
+    expect(syncPreview.snapshot()).toEqual({ loading: false, focus: "comments", applying: true, status: { tone: "progress", text: "fetching" } })
+    syncPreview.finishApply()
+    syncPreview.show()
+    expect(syncPreview.status()).toBeNull()
+  })
 })

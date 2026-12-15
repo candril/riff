@@ -452,6 +452,13 @@ export const actions: Action[] = [
     available: (state) => state.appMode === "pr",
   },
   {
+    id: "apply-edits",
+    label: "Apply edits",
+    description: "Apply the pending code edits to the PR's branch and push them",
+    category: "github",
+    available: (state, _vimState, focus) => state.appMode === "pr" && (focus?.pendingEdits ?? 0) > 0,
+  },
+  {
     id: "sync-changes",
     label: "Sync Changes",
     description: "Sync local comments, edits, and replies to GitHub",
