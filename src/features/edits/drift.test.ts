@@ -74,7 +74,7 @@ describe("edits state with the files read", () => {
     expect(state.placement(here).kind).toBe("here")
     expect(state.isLost(lost)).toBe(true)
     expect(state.lost().map((e) => e.id)).toEqual(["lost"])
-    expect(state.counts()).toEqual({ pending: 1, stale: 0, failed: 1, hand: 0 })
+    expect(state.counts()).toEqual({ pending: 1, stale: 0, failed: 1, hand: 0, withOpencode: 0, verified: 0 })
     expect(state.snapshot().placement).toEqual({
       here: { kind: "here", startLine: 2, endLine: 3 },
       lost: { kind: "lost" },

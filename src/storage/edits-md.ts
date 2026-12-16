@@ -29,6 +29,10 @@ export function serializeEdit(edit: Edit): string {
     ["state", edit.state.kind],
   ])
   if (edit.state.kind === "failed") meta.set("reason", edit.state.reason)
+  if (edit.opencode) {
+    meta.set("opencode", edit.opencode.thread)
+    if (edit.opencode.verified) meta.set("verified", "true")
+  }
   const lines = [...edit.before.map((line) => `-${line}`), ...edit.after.map((line) => `+${line}`)]
   const fence = fenceFor(lines)
   return serializeFrontmatter(meta, [`${fence}diff`, ...lines, fence].join("\n"))
@@ -89,7 +93,9 @@ export function parseEdit(content: string): Edit | null {
   const hunk = parseHunk(parsed.body)
   if (!hunk || hunk.before.length !== endLine - startLine + 1) return null
   const reason = str(meta, "reason")
+  const thread = str(meta, "opencode")
   return {
+    ...(thread ? { opencode: { thread, ...(str(meta, "verified") === "true" ? { verified: true } : {}) } } : {}),
     id,
     kind,
     path,

@@ -102,11 +102,16 @@ function section(title: string, items: SyncItem[], card: (item: SyncItem) => Syn
 }
 
 const LOST = "does not apply: its lines are gone from the head"
+const WITH_OPENCODE = "✎ with opencode"
 
 function hunkLines(edit: Edit, lost: ReadonlySet<string>): SyncLine[] {
   const range = edit.before.length === 0 ? `below :${edit.endLine}` : edit.startLine === edit.endLine ? `:${edit.startLine}` : `:${edit.startLine}–${edit.endLine}`
-  const failure = edit.state.kind === "failed" ? edit.state.reason : lost.has(edit.id) ? LOST : null
-  const head: SyncLine = failure !== null ? { text: `${range}  ✗ ${failure}`, tone: "failed" } : { text: range, tone: "muted" }
+  // opencode has it: whether it applies is its to find out, and the push it waits for moves the head under it.
+  const failure = edit.opencode ? null : edit.state.kind === "failed" ? edit.state.reason : lost.has(edit.id) ? LOST : null
+  const head: SyncLine =
+    failure !== null
+      ? { text: `${range}  ✗ ${failure}`, tone: "failed" }
+      : { text: edit.opencode ? `${range}  ${WITH_OPENCODE}` : range, tone: "muted" }
   const diff: SyncLine[] = [
     ...edit.before.map((text): SyncLine => ({ sign: "-", text: codeLine(text), tone: "removed" })),
     ...edit.after.map((text): SyncLine => ({ sign: "+", text: codeLine(text), tone: "added" })),
@@ -130,9 +135,9 @@ function editsSection(edits: readonly Edit[], lost: ReadonlySet<string>): SyncSe
 
 const NONE_LOST: ReadonlySet<string> = new Set()
 
-/** What Tab and `o` would do, while there is room beside no status. */
-function hintOf(both: boolean, handOff: boolean): { hint?: string } {
-  const parts = [...(both ? ["tab comments / edits"] : []), ...(handOff ? ["o ✗ to opencode"] : [])]
+/** What Tab, `o` and `v` would do, while there is room beside no status. */
+function hintOf(both: boolean, handOff: boolean, verify: boolean): { hint?: string } {
+  const parts = [...(both ? ["tab comments / edits"] : []), ...(handOff ? ["o ✗ to opencode"] : []), ...(verify ? ["v verify"] : [])]
   return parts.length > 0 ? { hint: parts.join(" · ") } : {}
 }
 
@@ -147,7 +152,8 @@ export function syncPreviewModel(items: SyncItem[], options: SyncPreviewOptions)
   ]
   const lost = options.lost ?? NONE_LOST
   const edits = editsSection(options.edits ?? [], lost)
-  const pending = (options.edits ?? []).filter((edit) => edit.kind === "pending")
+  // Those with opencode are listed, but neither Apply nor a hand-off takes them again.
+  const pending = (options.edits ?? []).filter((edit) => edit.kind === "pending" && !edit.opencode)
   const editCount = pending.length
   const anyFailed = pending.some((edit) => edit.state.kind === "failed" || lost.has(edit.id))
   const both = commentSections.length > 0 && edits.length > 0
@@ -156,7 +162,9 @@ export function syncPreviewModel(items: SyncItem[], options: SyncPreviewOptions)
   const mark = (list: SyncSection[], on: boolean) => (both ? list.map((s) => ({ ...s, focused: on })) : list)
   const button =
     focus === "edits"
-      ? `Apply ${plural(editCount, "edit", "edits")}`
+      ? editCount > 0
+        ? `Apply ${plural(editCount, "edit", "edits")}`
+        : null
       : items.length > 0
         ? `Sync ${plural(items.length, "change", "changes")}`
         : null
@@ -174,7 +182,7 @@ export function syncPreviewModel(items: SyncItem[], options: SyncPreviewOptions)
       status: footerStatus,
       button,
       ...(loading || applying ? { busy: true } : {}),
-      ...(footerStatus.kind === "none" ? hintOf(both, focus === "edits" && anyFailed) : {}),
+      ...(footerStatus.kind === "none" ? hintOf(both, focus === "edits" && anyFailed, focus === "edits" && editCount > 0) : {}),
     },
   }
 }

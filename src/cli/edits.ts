@@ -37,9 +37,20 @@ function lines(edit: Edit): string {
   return edit.endLine === edit.startLine ? `${edit.path}:${edit.startLine}` : `${edit.path}:${edit.startLine}-${edit.endLine}`
 }
 
-/** `id  path:lines  [kind or failed: why]  -N +M` — an insertion reads `path:L+`, below line L. */
+/** What opencode has of the edit (spec 122, Verified by opencode): `verified` once a hand edit tested green. */
+function opencodeState(edit: Edit): "with-opencode" | "verified" | null {
+  if (!edit.opencode) return null
+  return edit.opencode.verified ? "verified" : "with-opencode"
+}
+
+/**
+ * `id  path:lines  [kind or failed: why]  -N +M` — an insertion reads `path:L+`, below line L;
+ * an edit with opencode reads `[pending, with opencode 3f9c2a1e]`.
+ */
 export function editListLine(edit: Edit): string {
-  const state = edit.state.kind === "failed" ? `failed: ${edit.state.reason}` : edit.kind
+  const own = edit.state.kind === "failed" ? `failed: ${edit.state.reason}` : edit.kind
+  const opencode = opencodeState(edit)
+  const state = opencode ? `${own}, ${opencode.replace("-", " ")} ${edit.opencode!.thread.slice(0, SHORT_ID)}` : own
   return `${edit.id.slice(0, SHORT_ID)}  ${lines(edit)}  [${state}]  -${edit.before.length} +${edit.after.length}`
 }
 
@@ -55,6 +66,8 @@ export function editJson(edit: Edit) {
     after: edit.after,
     state: edit.state.kind,
     ...(edit.state.kind === "failed" ? { reason: edit.state.reason } : {}),
+    // The agent thread it was handed to, and how far opencode got: with-opencode, or verified (a hand edit tested green).
+    opencode: edit.opencode ? { thread: edit.opencode.thread, state: opencodeState(edit) } : null,
     capture: edit.capture,
     created: edit.created,
   }

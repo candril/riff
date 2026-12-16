@@ -169,18 +169,28 @@ describe("the sync preview's code edits (spec 122)", () => {
         ],
       },
     ])
-    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 3 edits", hint: "o ✗ to opencode" })
+    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 3 edits", hint: "o ✗ to opencode · v verify" })
   })
 
   test("an edit drift lost is listed as not applying, and `o` is hinted on the Edits section", () => {
     const options = { loading: false, edits: [edit("l", "a.ts", 4, ["gone"], ["G"])], lost: new Set(["l"]) }
     const model = syncPreviewModel([], options)
     expect(model.sections[0]!.cards[0]!.lines[0]).toEqual({ text: ":4  ✗ does not apply: its lines are gone from the head", tone: "failed" })
-    expect(model.footer.hint).toBe("o ✗ to opencode")
+    expect(model.footer.hint).toBe("o ✗ to opencode · v verify")
     const withComments = syncPreviewModel(gatherSyncItems([NEW]), { ...options, focus: "edits" })
-    expect(withComments.footer.hint).toBe("tab comments / edits · o ✗ to opencode")
+    expect(withComments.footer.hint).toBe("tab comments / edits · o ✗ to opencode · v verify")
     expect(syncPreviewModel(gatherSyncItems([NEW]), options).footer.hint).toBe("tab comments / edits")
-    expect(syncPreviewModel([], { ...options, lost: new Set() }).footer.hint).toBeUndefined()
+    expect(syncPreviewModel([], { ...options, lost: new Set() }).footer.hint).toBe("v verify")
+  })
+
+  test("an edit with opencode is listed as such, never ✗, and neither Apply nor v takes it again", () => {
+    const handed = edit("w", "a.ts", 4, ["gone"], ["G"], { opencode: { thread: "t1" }, state: { kind: "failed", reason: "x" } })
+    const model = syncPreviewModel([], { loading: false, edits: [handed, edit("p", "a.ts", 9, ["q"], ["Q"])], lost: new Set(["w"]) })
+    expect(model.sections[0]!.title).toBe("Edits (2)")
+    expect(model.sections[0]!.cards[0]!.lines[0]).toEqual({ text: ":4  ✎ with opencode", tone: "muted" })
+    expect(model.footer).toEqual({ status: { kind: "none" }, button: "Apply 1 edit", hint: "v verify" })
+    const all = syncPreviewModel([], { loading: false, edits: [handed] })
+    expect(all.footer).toEqual({ status: { kind: "none" }, button: null })
   })
 
   test("a long hunk shows its first lines and counts the rest", () => {

@@ -12,7 +12,7 @@ import { deleteEdit as deleteStoredEdit } from "../../storage/edits"
 import { editDiffBlock } from "../../storage/edits-md"
 import { hashLine } from "../../utils/line-hash"
 import type { AppKeyContext } from "../../app/key-context"
-import type { EditsState } from "./state"
+import { ownPendingEdits, type EditsState } from "./state"
 import type { Edit } from "./types"
 
 /**
@@ -92,9 +92,7 @@ export async function handFailedEditsToOpencode(
     closePreview: () => void
   }
 ): Promise<void> {
-  const failed = (ctx.edits?.list() ?? []).filter(
-    (edit) => edit.kind === "pending" && (ctx.edits!.isFailed(edit) || ctx.edits!.isLost(edit))
-  )
+  const failed = ownPendingEdits(ctx.edits?.list() ?? []).filter((edit) => ctx.edits!.isFailed(edit) || ctx.edits!.isLost(edit))
   if (failed.length === 0) {
     ctx.toast.show("No edit is marked ✗", "info")
     ctx.render()

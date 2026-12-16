@@ -32,7 +32,7 @@ describe("edits state", () => {
     await state.load()
     expect(state.list().map((e) => e.id)).toEqual(["a", "hand", "stale", "failed", "b"])
     expect(state.byFile("src/b.ts").map((e) => e.id)).toEqual(["b"])
-    expect(state.counts()).toEqual({ pending: 2, stale: 1, failed: 1, hand: 1 })
+    expect(state.counts()).toEqual({ pending: 2, stale: 1, failed: 1, hand: 1, withOpencode: 0, verified: 0 })
     expect(state.stale().map((e) => e.id)).toEqual(["stale"])
     expect(state.failed().map((e) => e.id)).toEqual(["failed"])
     expect(state.snapshot().counts).toEqual(state.counts())
@@ -41,7 +41,7 @@ describe("edits state", () => {
   test("with no head known nothing is stale", async () => {
     const state = createEditsState(() => [edit("x", { base: "older" })])
     await state.load()
-    expect(state.counts()).toEqual({ pending: 1, stale: 0, failed: 0, hand: 0 })
+    expect(state.counts()).toEqual({ pending: 1, stale: 0, failed: 0, hand: 0, withOpencode: 0, verified: 0 })
   })
 
   test("upsert replaces by id, drop removes, reset empties", () => {

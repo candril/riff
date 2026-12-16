@@ -36,4 +36,17 @@ export interface Edit extends EditHunk {
   /** ISO time the capture was kept. */
   created: string
   state: EditState
+  /** Handed to opencode to verify (spec 122, Verified by opencode); absent while riff alone has it. */
+  opencode?: EditVerification
+}
+
+/**
+ * The agent thread an edit was handed to, to apply, build and test (a
+ * pending edit, then pushed) or to build and test in the working copy (a
+ * hand edit). `verified` is set once that thread ended ✅ on a hand edit;
+ * a pending one leaves the store then, once the head carries it.
+ */
+export interface EditVerification {
+  thread: string
+  verified?: boolean
 }

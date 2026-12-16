@@ -55,6 +55,7 @@ describe("riff edits list", () => {
         before: ["  if (a > b) {"],
         after: ["  if (a >= b) {"],
         state: "pending",
+        opencode: null,
         capture: "2c81",
         created: "2026-12-15T10:24:43.000Z",
       },
@@ -67,6 +68,24 @@ describe("riff edits list", () => {
     const { out, run } = cli([edit(), insertion])
     expect(await run("list")).toBe(0)
     expect(out).toEqual(["7f3c0000  src/a.ts:41  [pending]  -1 +1", "9b000000  src/a.ts:5+  [hand]  -0 +1"])
+  })
+
+  test("an edit with opencode names its thread and how far opencode got, in JSON and in the list", async () => {
+    const THREAD = "3f9c2a1e-7b04-4c1d-9e2a-5d8f6b3c0a17"
+    const handed = edit({ opencode: { thread: THREAD } })
+    const verified = edit({ id: "9b000000-0000-4000-8000-000000000003", kind: "hand", opencode: { thread: THREAD, verified: true } })
+    const { out, run } = cli([handed, verified])
+    expect(await run("list", "--json")).toBe(0)
+    expect(JSON.parse(out.join("\n")).map((e: { opencode: unknown }) => e.opencode)).toEqual([
+      { thread: THREAD, state: "with-opencode" },
+      { thread: THREAD, state: "verified" },
+    ])
+    out.length = 0
+    expect(await run("list")).toBe(0)
+    expect(out).toEqual([
+      "7f3c0000  src/a.ts:41  [pending, with opencode 3f9c2a1e]  -1 +1",
+      "9b000000  src/a.ts:41  [hand, verified 3f9c2a1e]  -1 +1",
+    ])
   })
 
   test("says when there are none, and reads --pr's review", async () => {

@@ -1,7 +1,8 @@
 /**
  * Sync preview keys: Esc closes, Enter sends what has focus (comments or
  * edits), Tab moves focus between the two, `o` hands the edits marked ✗
- * to opencode. The preview owns the keyboard
+ * to opencode, `v` hands every pending edit to opencode to apply, build,
+ * test and push. The preview owns the keyboard
  * while it is up, and it has no field to type into.
  */
 
@@ -17,6 +18,8 @@ export interface SyncPreviewKeyDeps {
   onApplyEdits?: () => void
   /** Hands the edits marked ✗ to the PR's opencode session (spec 122, P3); without it `o` does nothing. */
   onHandToOpencode?: () => void
+  /** Hands every pending edit to opencode to verify (spec 122, Verified by opencode); without it `v` does nothing. */
+  onVerifyWithOpencode?: () => void
   /** Whether there are both comments and edits, so Tab has somewhere to go. */
   bothSections?: () => boolean
 }
@@ -24,6 +27,8 @@ export interface SyncPreviewKeyDeps {
 export function registerSyncPreviewKeys(riffKeymap: RiffKeymap, deps: SyncPreviewKeyDeps): () => void {
   const captured = riffKeymap.capture(() => deps.syncPreview.open())
   const busy = () => deps.syncPreview.loading() || deps.syncPreview.applying()
+  // With edits alone listed they have focus, whatever focus was left at.
+  const onEdits = () => deps.syncPreview.focus() === "edits" || !deps.bothSections?.()
   const unregisterLayer = riffKeymap.keymap.registerLayer({
     enabled: () => captured.holds(),
     commands: [
@@ -65,15 +70,24 @@ export function registerSyncPreviewKeys(riffKeymap: RiffKeymap, deps: SyncPrevie
         category: "Sync preview",
         palette: false,
         run: () => {
-          if (busy() || !deps.onHandToOpencode) return
-          // With edits alone listed they have focus, whatever focus was left at.
-          if (deps.syncPreview.focus() !== "edits" && deps.bothSections?.()) return
+          if (busy() || !deps.onHandToOpencode || !onEdits()) return
           deps.onHandToOpencode()
+        },
+      },
+      {
+        name: "syncPreview.verifyWithOpencode",
+        title: "Hand the edits to opencode to apply, build, test and push",
+        category: "Sync preview",
+        palette: false,
+        run: () => {
+          if (busy() || !deps.onVerifyWithOpencode || !onEdits()) return
+          deps.onVerifyWithOpencode()
         },
       },
     ],
     bindings: [
       { key: "o", cmd: "syncPreview.handToOpencode" },
+      { key: "v", cmd: "syncPreview.verifyWithOpencode" },
       ...anyModifiers("escape", "syncPreview.close"),
       ...anyModifiers("return", "syncPreview.sync"),
       // The parser calls the key "return", but the keymap matches an event

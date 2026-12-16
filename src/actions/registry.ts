@@ -765,6 +765,14 @@ export const actions: Action[] = [
     available: (state) => state.appMode === "local",
   },
   {
+    id: "verify-hand-edits",
+    label: "Verify hand edits",
+    description: "Hand the edits made with ge to opencode to build and run the tests they affect in the working copy",
+    command: "gchord.verifyHandEdits",
+    category: "general",
+    available: (state) => state.appMode === "local",
+  },
+  {
     id: "refresh",
     label: "Refresh",
     description: "Reload diff, commits, and comments",

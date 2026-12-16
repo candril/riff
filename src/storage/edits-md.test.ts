@@ -54,6 +54,16 @@ describe("edit files", () => {
     for (const c of cases) expect(parseEdit(serializeEdit(c))).toEqual(c)
   })
 
+  test("round-trip: the thread an edit is with opencode in, and a hand edit it verified", () => {
+    const handed: Edit = { ...edit, opencode: { thread: "3f9c2a1e" } }
+    expect(serializeEdit(handed)).toContain("\nopencode: 3f9c2a1e\n")
+    expect(parseEdit(serializeEdit(handed))).toEqual(handed)
+    const verified: Edit = { ...edit, kind: "hand", opencode: { thread: "3f9c2a1e", verified: true } }
+    expect(serializeEdit(verified)).toContain("\nverified: true\n")
+    expect(parseEdit(serializeEdit(verified))).toEqual(verified)
+    expect(parseEdit(serializeEdit(edit))).not.toHaveProperty("opencode")
+  })
+
   test("a file that is not an edit reads as null", () => {
     const text = serializeEdit(edit)
     expect(parseEdit("no frontmatter")).toBeNull()

@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { editsPart, headerModel } from "./header-model"
 import { theme } from "../theme"
+import type { EditCounts } from "../features/edits/state"
 
-const counts = (patch: Partial<{ pending: number; stale: number; failed: number; hand: number }> = {}) => ({
+const counts = (patch: Partial<EditCounts> = {}): EditCounts => ({
   pending: 0,
   stale: 0,
   failed: 0,
   hand: 0,
+  withOpencode: 0,
+  verified: 0,
   ...patch,
 })
 
@@ -34,6 +37,13 @@ describe("the edit counter (spec 122)", () => {
 
   test("shows when every edit failed", () => {
     expect(text(editsPart(counts({ failed: 2 })))).toBe("✎ 0 · 2 ✗")
+  })
+
+  test("counts the edits with opencode among them, in teal, and hand edits it verified after a ✓", () => {
+    const part = editsPart(counts({ pending: 1, withOpencode: 2 }))
+    expect(text(part)).toBe("✎ 3 · 2 with opencode")
+    expect(part![1]!.fg).toBe(theme.teal)
+    expect(text(editsPart(counts({ hand: 1, withOpencode: 1, verified: 2 })))).toBe("✎ 4 · 1 with opencode · 2 ✓")
   })
 
   test("counts hand edits in local mode", () => {

@@ -56,6 +56,14 @@ export function commentSigns(mapping: DiffLineMapping, comments: readonly Commen
 /** The edit sign (spec 122): peach, the colour no comment sign uses. */
 export const EDIT_GLYPH = "✎"
 const EDIT_SIGN: CommentSign = { color: theme.peach, side: "right", glyph: EDIT_GLYPH }
+/** An edit opencode has to verify: teal, which no other sign uses; green once it built and tested it. */
+const WITH_OPENCODE_SIGN: CommentSign = { ...EDIT_SIGN, color: theme.teal }
+const VERIFIED_SIGN: CommentSign = { ...EDIT_SIGN, color: theme.green }
+
+function editSign(edit: Edit): CommentSign {
+  if (edit.opencode?.verified) return VERIFIED_SIGN
+  return edit.opencode ? WITH_OPENCODE_SIGN : EDIT_SIGN
+}
 
 /**
  * The edit sign on each line an edit the diff draws touches: a pending
@@ -65,20 +73,21 @@ const EDIT_SIGN: CommentSign = { color: theme.peach, side: "right", glyph: EDIT_
 export function editSigns(mapping: DiffLineMapping, edits: readonly Edit[]): Map<number, CommentSign> {
   const signs = new Map<number, CommentSign>()
   if (edits.length === 0) return signs
-  const mark = (path: string, first: number, count: number) => {
+  const mark = (path: string, first: number, count: number, sign: CommentSign) => {
     for (let n = first; n < first + count; n++) {
       const line = mapping.findVisualLineForFileLine(path, n, "new")
-      if (line !== null) signs.set(line, EDIT_SIGN)
+      if (line !== null) signs.set(line, sign)
     }
   }
   const marked = markedLines(edits)
   for (const edit of edits) {
     const span = marked.get(edit.id)!
-    mark(edit.path, span.first, span.count)
+    mark(edit.path, span.first, span.count, editSign(edit))
   }
-  const pending = new Set(edits.filter((edit) => edit.kind === "pending").map((edit) => edit.id))
+  const pending = new Map(edits.filter((edit) => edit.kind === "pending").map((edit) => [edit.id, editSign(edit)]))
   mapping.allLines.forEach((line, index) => {
-    if (line.type === "ghost" && line.editId && pending.has(line.editId)) signs.set(index, EDIT_SIGN)
+    const sign = line.type === "ghost" && line.editId ? pending.get(line.editId) : undefined
+    if (sign) signs.set(index, sign)
   })
   return signs
 }

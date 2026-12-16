@@ -451,11 +451,13 @@ Actions are commands that can be triggered via the action menu (`Ctrl+p`) or key
 | Next / Previous Edit | ]e / [e | The next or previous edit across files, wrapping (spec 122) |
 | Drop Edit | X | In the diff: drop the pending edit at the cursor, or forget a hand edit's mark, after a confirm |
 | Absorb hand edits | ga | Local mode: `jj absorb` the hand edits into the reviewed changes that own their lines |
+| Verify hand edits | gv | Local mode: one `/opencode` agent thread asking the session to build and run the affected tests on the working copy, nothing committed or pushed; the hand edits show `✎` in teal while it runs, green once ✅, plain again on ❌ (spec 122, P4) |
 | Diff File in $EDITOR | gd | Both versions side by side; gD does it in a tmux pane |
 | Refresh | gr | Reload diff, commits, and comments — keeping your place |
 | Submit Review | gS | Submit review (PR mode) |
 | Sync Changes | gs | Sync local comments/edits/replies; Tab moves to the pending code edits, where Enter applies them (spec 122) |
 | Apply edits | — | The sync preview on its Edits section: the pending edits as one batch in riff's edit workspace, absorbed into your own PR's stack or one commit on someone else's, confirmed, pushed (palette only); there `o` hands the edits marked ✗ to opencode |
+| Verify edits with opencode | v | In the sync preview's Edits section: every pending edit in one `/opencode` agent thread (the session picker when none is linked) asking to apply them to the head, build, run the affected tests and push only when green. They stay pending as "with opencode" (`✎` in teal, counted in the header) until the thread ends ✅ and the loaded head carries them, then leave with a toast; ❌ or a stop makes them plain pending edits again (spec 122, P4) |
 | Create/Edit PR | gP | Create PR (local) or edit PR (PR mode) |
 | Open in Browser | go | Open PR in browser |
 | Toggle Rendered Markdown | gR | The markdown file at the cursor rendered in place of its diff (spec 111); gR again brings the diff back |

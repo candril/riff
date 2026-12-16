@@ -265,7 +265,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
       visit,
       commitPicker,
       actionMenu,
-      actionFocus: { reactionTarget: ctx.reactionTarget(), pendingEdits: pendingEditCount(ctx.edits?.snapshot().counts ?? { pending: 0, stale: 0, failed: 0, hand: 0 }) },
+      actionFocus: { reactionTarget: ctx.reactionTarget(), pendingEdits: pendingEditCount(ctx.edits?.snapshot().counts ?? { pending: 0, stale: 0, failed: 0, hand: 0, withOpencode: 0, verified: 0 }) },
       linePeek,
       blamePeek,
       mentions: { pool: ctx.mentions.pool(), searching: ctx.mentions.searching() },

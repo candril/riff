@@ -7,6 +7,7 @@ import { syncHasBothSections } from "../features/sync-preview/handlers"
 import { handleApplyEdits } from "../features/edits/apply-handler"
 import { pendingEditCount } from "../features/edits/state"
 import { handFailedEditsToOpencode } from "../features/edits/hand-to-opencode"
+import { verifyPendingEdits } from "../features/edits/verify"
 import * as commentsFeature from "../features/comments"
 import * as prOperations from "../features/pr-operations"
 
@@ -41,6 +42,10 @@ export function registerPreviewKeys(riffKeymap: RiffKeymap, ctx: AppKeyContext):
               ...ctx,
               closePreview: () => ctx.syncPreview.close(),
             })
+        : undefined,
+    onVerifyWithOpencode:
+      ctx.edits && ctx.agentDispatch
+        ? () => void verifyPendingEdits({ ...ctx, closePreview: () => ctx.syncPreview.close() })
         : undefined,
     bothSections: () => syncHasBothSections(ctx.getState(), ctx.edits ? pendingEditCount(ctx.edits.counts()) : 0),
   })

@@ -65,6 +65,20 @@ describe("unified", () => {
     expect(fgAt(spans, 6, 4)).toEqual(ints(theme.text))
   })
 
+  test("an edit with opencode keeps its sign in teal, its line and ghost rows alike; one it verified is green", async () => {
+    const handed = { ...REPLACE, opencode: { thread: "t1" } }
+    const { view, rows } = await unified([handed])
+    expect(rows.slice(4, 7)).toEqual(["✎   3 const c = 4", "✎     const c = 40", "✎     const cc = 41"])
+    const spans = view.setup.captureSpans()
+    expect(fgAt(spans, 0, 4)).toEqual(ints(theme.teal))
+    expect(fgAt(spans, 0, 5)).toEqual(ints(theme.teal))
+    await mounted!.dispose()
+    const verified = handEdit("hand", "src/a.ts", 3, ["const c = 3"], ["const c = 4"], { opencode: { thread: "t1", verified: true } })
+    const green = await unified([verified])
+    expect(green.rows[4]).toBe("✎   3 const c = 4")
+    expect(fgAt(green.view.setup.captureSpans(), 0, 4)).toEqual(ints(theme.green))
+  })
+
   test("an insertion is ghost rows below the line it follows, and marks no line of the file", async () => {
     const { rows } = await unified([INSERT])
     expect(rows.slice(1, 4)).toEqual(["    1 const a = 1", "✎     // note", "    2 const b = 2"])

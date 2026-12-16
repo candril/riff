@@ -23,8 +23,18 @@ export interface EditCounts {
   stale: number
   /** Pending edits marked as not applying, or whose replaced lines are gone from the loaded head (lost). */
   failed: number
+  /** Hand edits opencode has not been handed. */
   hand: number
+  /**
+   * Edits, pending or hand, handed to opencode to verify and not yet back
+   * (spec 122, Verified by opencode): never stale or ✗, since the push they
+   * wait for moves the head under them.
+   */
+  withOpencode: number
+  /** Hand edits opencode built and tested green. */
+  verified: number
 }
+
 
 /** What the frame carries of the edits, for the header, the diff signs and the sync preview. */
 export interface EditsSnapshot {
@@ -75,9 +85,11 @@ export function createEditsState(
   const isFailed = (edit: Edit): boolean => edit.state.kind === "failed"
 
   const counts = (): EditCounts => {
-    const result: EditCounts = { pending: 0, stale: 0, failed: 0, hand: 0 }
+    const result: EditCounts = { pending: 0, stale: 0, failed: 0, hand: 0, withOpencode: 0, verified: 0 }
     for (const edit of edits()) {
-      if (edit.kind === "hand") result.hand++
+      if (edit.opencode?.verified) result.verified++
+      else if (edit.opencode) result.withOpencode++
+      else if (edit.kind === "hand") result.hand++
       else if (isFailed(edit) || isLost(edit)) result.failed++
       else if (isStale(edit)) result.stale++
       else result.pending++
@@ -128,7 +140,17 @@ export function createEditsState(
   }
 }
 
-/** What Apply edits would take: every pending edit, stale or marked `✗` included; hand edits never. */
+/** What Apply edits would take: every pending edit, stale or marked `✗` included; hand edits and those with opencode never. */
 export function pendingEditCount(counts: EditCounts): number {
   return counts.pending + counts.stale + counts.failed
+}
+
+/** The pending edits riff alone has: what Apply and a hand-off to opencode take. */
+export function ownPendingEdits(edits: readonly Edit[]): Edit[] {
+  return edits.filter((edit) => edit.kind === "pending" && !edit.opencode)
+}
+
+/** A hand edit not yet handed to opencode, or one it failed on and handed back. */
+export function unverifiedHandEdits(edits: readonly Edit[]): Edit[] {
+  return edits.filter((edit) => edit.kind === "hand" && !edit.opencode)
 }

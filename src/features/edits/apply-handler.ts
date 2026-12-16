@@ -9,7 +9,7 @@
 import type { ConfirmDialogState } from "../confirm/state"
 import type { ToastState } from "../toast/state"
 import type { SyncPreviewState } from "../sync-preview/state"
-import type { EditsState } from "./state"
+import { ownPendingEdits, type EditsState } from "./state"
 import type { Edit } from "./types"
 import { applyEdits, type ApplyDeps, type ApplyOutcome, type ApplyTarget, type PushPlan } from "./apply"
 import type { Unplaced } from "./placement"
@@ -77,7 +77,8 @@ export async function handleApplyEdits(ctx: ApplyEditsContext): Promise<void> {
   }
   const target = await ctx.target()
   if (!target) return say("error", "Edits apply only to a PR whose branch is on origin")
-  const pending = ctx.edits.list().filter((edit) => edit.kind === "pending")
+  // Those with opencode are its to apply: applying them here too would land them twice.
+  const pending = ownPendingEdits(ctx.edits.list())
   if (pending.length === 0) return say("error", "No edits to apply")
   // Read once: the batch lands on, and is recorded under, the review it started on.
   const source = ctx.source()

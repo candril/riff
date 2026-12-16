@@ -174,17 +174,19 @@ function progressPart(reviewProgress: HeaderProps["reviewProgress"]): HeaderPart
 }
 
 /**
- * `✎ 3` while the review has edits; a stale one (made against another head)
- * is among them and said apart, one that does not apply is counted after
- * the `✗` (spec 122).
+ * `✎ 3` while the review has edits; a stale one (made against another head),
+ * one with opencode to verify and a hand edit it verified are among them and
+ * said apart, one that does not apply is counted after the `✗` (spec 122).
  */
 export function editsPart(counts: EditCounts | null | undefined): HeaderPart[] | null {
   if (!counts) return null
-  const kept = counts.pending + counts.stale + counts.hand
+  const kept = counts.pending + counts.stale + counts.hand + counts.withOpencode + counts.verified
   if (kept === 0 && counts.failed === 0) return null
   return [
     { content: `✎ ${kept}`, fg: theme.peach },
     ...(counts.stale > 0 ? [{ content: ` · ${counts.stale} stale`, fg: theme.overlay1 }] : []),
+    ...(counts.withOpencode > 0 ? [{ content: ` · ${counts.withOpencode} with opencode`, fg: theme.teal }] : []),
+    ...(counts.verified > 0 ? [{ content: ` · ${counts.verified} ✓`, fg: theme.green }] : []),
     ...(counts.failed > 0 ? [{ content: ` · ${counts.failed} ✗`, fg: theme.red }] : []),
   ]
 }
