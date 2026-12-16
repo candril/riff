@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "crypto"
 import { mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises"
 import { join } from "path"
 import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/types"
+import { outlivedByReply } from "../features/agent-threads/evidence"
 import {
   applyThreadPatch,
   parseFrontmatterBlock,
@@ -103,16 +104,19 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
         return message ? { ...message, file } : null
       })
   )
-  return {
-    ...meta,
-    messages: messages
-      .filter((m): m is AgentMessage & { file: string } => m !== null)
-      .sort(byTime)
-      .map((message) => {
-        const reacted = reactions.get(message.file)
-        return reacted ? { ...message, reactions: reacted } : message
-      }),
+  const sorted = messages
+    .filter((m): m is AgentMessage & { file: string } => m !== null)
+    .sort(byTime)
+    .map((message) => {
+      const reacted = reactions.get(message.file)
+      return reacted ? { ...message, reactions: reacted } : message
+    })
+  // Read as done, never rewritten: the event that should have ended it may never come, and no session need be asked.
+  if (outlivedByReply({ ...meta, messages: sorted })) {
+    const { stateAt: _, ...rest } = meta
+    return { ...rest, state: "done", summary: null, messages: sorted }
   }
+  return { ...meta, messages: sorted }
 }
 
 const readReactions = (dir: string): Promise<ThreadReactions> =>

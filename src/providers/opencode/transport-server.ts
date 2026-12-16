@@ -11,8 +11,10 @@ import { STOPPED } from "../../features/agent-threads/types"
 import { createTracker, NOT_STARTED, type LeadMessage, type MissedEnd, type ServerEvent, type SessionInfo } from "./transport-tracker"
 import { sseFrames } from "./transport-sse"
 
-/** How far back the lead's messages are read for threads followed after a restart. */
-const RECOVER_MESSAGES = 300
+/** One page of the lead's messages: opencode refuses a `limit` over 200 with a 400. */
+const RECOVER_PAGE = 200
+/** How many pages back recovery reads at most, looking for riff's oldest prompt still unsettled. */
+const RECOVER_PAGES = 5
 
 export interface OpencodeService {
   url: string
@@ -234,12 +236,32 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
     for (const end of reconciled.missed) emit(await finishMissed(end))
     if (tracker.recovering().length === 0) return
     const [messages, inbox] = await Promise.all([
-      json<{ data: LeadMessage[] }>("GET", `/api/session/${lead}/message?order=desc&limit=${RECOVER_MESSAGES}`),
+      leadMessagesSince(tracker.recoverSince()),
       json<{ data: unknown }>("GET", `/api/session/${lead}/inbox`).catch(() => ({ data: [] })),
     ])
-    const recovered = tracker.recover([...messages.data].reverse(), listed.data, running, JSON.stringify(inbox.data ?? []))
+    const recovered = tracker.recover(messages, listed.data, running, JSON.stringify(inbox.data ?? []))
     emit(recovered.events)
     for (const end of recovered.missed) emit(await finishMissed(end))
+  }
+
+  /**
+   * The lead's messages, oldest first, paged back until one is no newer than
+   * `since` (ms), so a prompt a busy lead buried under later turns is still
+   * found. Without `since` one page is read.
+   */
+  async function leadMessagesSince(since: number | undefined): Promise<LeadMessage[]> {
+    type Page = { data: LeadMessage[]; cursor?: { next?: string | null } | null }
+    const pages: LeadMessage[][] = []
+    let page = await json<Page>("GET", `/api/session/${lead}/message?order=desc&limit=${RECOVER_PAGE}`)
+    for (let read = 1; ; read++) {
+      pages.push(page.data)
+      const oldest = page.data.at(-1)?.time?.created
+      const next = page.cursor?.next
+      const reached = since === undefined || oldest === undefined || oldest <= since
+      if (reached || !next || page.data.length < RECOVER_PAGE || read >= RECOVER_PAGES) break
+      page = await json<Page>("GET", `/api/session/${lead}/message?limit=${RECOVER_PAGE}&cursor=${encodeURIComponent(next)}`)
+    }
+    return pages.flat().reverse()
   }
 
   let connected = false

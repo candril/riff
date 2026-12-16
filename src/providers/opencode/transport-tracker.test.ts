@@ -528,6 +528,23 @@ describe("recover on load", () => {
     expect(t.recovering()).toEqual([])
   })
 
+  test("recovery reads back to riff's oldest prompt among the threads it recovers", () => {
+    const t = createTracker(LEAD)
+    expect(t.recoverSince()).toBeUndefined()
+    t.follow("thr-1", { since: 300 })
+    t.follow("thr-2", { since: 100 })
+    t.follow("thr-3")
+    expect(t.recoverSince()).toBe(100)
+  })
+
+  test("a thread sent through this tracker is not put back to recovery by a later follow", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    expect(t.follow("thr-1", { since: 100 })).toEqual([])
+    expect(t.recovering()).toEqual([])
+    expect(t.queuedInbox("thr-1")).toBe("in1")
+  })
+
   test("a titled child that finished after riff's prompt is fetched and ends the thread", () => {
     const t = createTracker(LEAD)
     expect(t.follow("thr-1", { since: 100 })).toEqual([])

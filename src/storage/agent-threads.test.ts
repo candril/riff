@@ -90,6 +90,32 @@ describe("agent thread store", () => {
     })
   })
 
+  test("a queued or working keeps when it was written; any other state drops it", async () => {
+    await withHome(async () => {
+      await createThread(SOURCE, { id: "t1", anchor })
+      await patchThread(SOURCE, "t1", { state: "queued", stateAt: "2026-12-16T14:41:05.500Z" })
+      expect((await loadAgentThreads(SOURCE))[0]!.stateAt).toBe("2026-12-16T14:41:05.500Z")
+      await patchThread(SOURCE, "t1", { state: "done" })
+      expect((await loadAgentThreads(SOURCE))[0]!.stateAt).toBeUndefined()
+    })
+  })
+
+  test("a queued or working stored before opencode's reply loads as done; one stored after it stands", async () => {
+    await withHome(async () => {
+      for (const id of ["before", "after"]) {
+        await createThread(SOURCE, { id, anchor, message: { author: "you", at: "2026-12-16T10:00:00.000Z", body: "/oc fix" } })
+        await appendMessage(SOURCE, id, { author: "opencode", at: "2026-12-16T10:01:00.000Z", body: "Queued behind aa92bdc2." })
+      }
+      await patchThread(SOURCE, "before", { state: "working", stateAt: "2026-12-16T10:00:30.000Z", summary: "starting a session" })
+      await patchThread(SOURCE, "after", { state: "working", stateAt: "2026-12-16T10:02:00.000Z" })
+      const threads = await loadAgentThreads(SOURCE)
+      expect(threads.map((t) => [t.id, t.state, t.summary, t.stateAt])).toEqual([
+        ["after", "working", null, "2026-12-16T10:02:00.000Z"],
+        ["before", "done", null, undefined],
+      ])
+    })
+  })
+
   test("messages come back by time, whatever order they were written in", async () => {
     await withHome(async () => {
       await createThread(SOURCE, { id: "t1", anchor })
@@ -216,7 +242,7 @@ describe("agent thread store", () => {
       )
       await patchThread(SOURCE, "pr1", { state: "working" })
       const [thread] = await loadAgentThreads(SOURCE)
-      expect(thread).toEqual({ ...created, state: "working" })
+      expect(thread).toEqual({ ...created, state: "working", stateAt: expect.any(String) })
     })
   })
 

@@ -601,7 +601,10 @@ export async function createApp(options: AppOptions = {}) {
     stopWatchingAgentThreads?.()
     stopWatchingAgentThreads = null
     if (!hasReviewStore(state.source)) return
-    void agentThreads.load().then(() => render())
+    void agentThreads.load().then(() => {
+      agentDispatch.followWaiting()
+      render()
+    })
     // Ghost rows are rows of the mapping, so edits that land rebuild it (spec 122).
     void edits.load().then(() => {
       createLineMapping()

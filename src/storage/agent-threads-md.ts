@@ -14,6 +14,8 @@ import { REACTION_CONTENT, type ReactionContent } from "../types"
  */
 export interface StoredAgentThread extends AgentThread {
   createdAt: string
+  /** When a queued or working state was written, which a reply from opencode after it outranks (evidence.ts). */
+  stateAt?: string
   opencodeChildId?: string
   riffSessionId?: string
 }
@@ -146,6 +148,7 @@ export function parseThreadMeta(id: string, content: string): Omit<StoredAgentTh
   const opencode = group(meta, "opencode")
   const childId = opencode?.get("childId")
   const riffSessionId = str(meta, "riffSessionId")
+  const stateAt = str(meta, "stateAt")
   const stored = opencode?.get("summary") ?? null
   // Earlier builds stored a deferred thread's chip text as its summary; the chip says queued on its own.
   const summary = state === "queued" && stored === "by opencode" ? null : stored
@@ -157,6 +160,7 @@ export function parseThreadMeta(id: string, content: string): Omit<StoredAgentTh
     resolved: str(meta, "resolved") === "true",
     state: deferred ? "queued" : state && STATES.includes(state) ? state : "idle",
     summary: deferred ? null : summary,
+    ...(stateAt ? { stateAt } : {}),
     ...(childId ? { opencodeChildId: childId } : {}),
     ...(riffSessionId ? { riffSessionId } : {}),
   }
@@ -168,6 +172,8 @@ export interface ThreadPatch {
   createdAt?: string
   resolved?: boolean
   state?: AgentThreadState
+  /** When the state was written; now by default. Kept only beside a queued or working state, the claims a reply can outlive. */
+  stateAt?: string
   summary?: string | null
   opencodeChildId?: string | null
   riffSessionId?: string | null
@@ -195,6 +201,10 @@ export function applyThreadPatch(meta: Frontmatter, patch: ThreadPatch): Frontma
   setOrDelete(meta, "createdAt", patch.createdAt)
   if (patch.resolved !== undefined) meta.set("resolved", String(patch.resolved))
   setOrDelete(meta, "state", patch.state)
+  if (patch.state !== undefined) {
+    const claim = patch.state === "queued" || patch.state === "working"
+    setOrDelete(meta, "stateAt", claim ? (patch.stateAt ?? new Date().toISOString()) : null)
+  }
   if (patch.summary !== undefined || patch.opencodeChildId !== undefined) {
     const opencode = group(meta, "opencode") ?? new Map<string, string>()
     setOrDelete(opencode, "childId", patch.opencodeChildId)

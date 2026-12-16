@@ -667,6 +667,8 @@ export function createTracker(leadId: string) {
      * runs now takes it at once.
      */
     follow(threadId: string, options: FollowOptions = {}): OpencodeEvent[] {
+      // Sent through this tracker: it already knows more than the session's history would tell.
+      if (pending.has(threadId)) return []
       followed.add(threadId)
       if (options.answered) {
         pending.delete(threadId)
@@ -681,6 +683,12 @@ export function createTracker(leadId: string) {
     /** The threads followed after a restart whose state is still to be read back from the session. */
     recovering(): string[] {
       return [...recovering.keys()]
+    },
+
+    /** How far back the lead's messages must reach for those threads: riff's oldest prompt among them (ms); undefined when none says. */
+    recoverSince(): number | undefined {
+      const since = [...recovering.values()].map((options) => options.since).filter((at): at is number => at !== undefined)
+      return since.length > 0 ? Math.min(...since) : undefined
     },
 
     /**

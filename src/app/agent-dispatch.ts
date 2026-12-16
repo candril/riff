@@ -291,6 +291,10 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
       if (deps.demo) return
       return link.restore(deps.source())
     },
+    /** Once the review's threads are read: those waiting on opencode, followed if the link came up before them. */
+    followWaiting(): void {
+      link.followWaiting()
+    },
     /** The palette's Change opencode session: the same picker, with no message waiting. */
     async changeSession(): Promise<void> {
       if (deps.start) await choose(deps.start, null)

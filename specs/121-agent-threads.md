@@ -350,12 +350,24 @@ The thread's state follows these rules, and nothing else writes it:
 No state is "queued for good": every state but done and failed has an
 event that ends it.
 
+**A stored claim never outlives a reply.** `queued` and `working` are
+written with the time they were written (`stateAt` in thread.md). A
+thread whose opencode reply after the reviewer's last `/opencode`
+message is newer than that time loads as done, with no session asked
+and the file left as it is (`outlivedByReply` in
+`src/features/agent-threads/evidence.ts`, applied by the store's
+loader); a thread stored without `stateAt` counts as older than any
+reply. One written after the reply stands: the lead answered, then a
+subagent took the thread up again.
+
 **On load** (a restart, or a reconnect after the stream dropped), events
-are not replayed. A thread stored `queued` or `working` whose last
-message is opencode's is done at once (`followOptions` in
-`src/features/agent-threads/link.ts`). Any other is read back from the
-session: the lead's children (`/api/session?parentID=`), what runs now
-(`/api/session/active`), the lead's last 300 messages and its inbox. The
+are not replayed. A thread still `queued` or `working` is followed once
+the link is up and the threads are read, in whichever order those
+finish, and read back from the session: the lead's children
+(`/api/session?parentID=`), what runs now (`/api/session/active`), the
+lead's messages in pages of 200 (opencode refuses a larger `limit`)
+back to riff's oldest prompt among them, five pages at most, and its
+inbox. The
 user message with the thread's `riffThreadId` and the turn after it say
 what happened: a `riff threads reply` for it is done; a subagent it
 started or continued (or a child titled for it created after the prompt)

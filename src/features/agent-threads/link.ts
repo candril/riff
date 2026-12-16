@@ -11,6 +11,7 @@ import type { CardoSession } from "../../providers/opencode/cardo"
 import { connectLinkedSession } from "../../providers/opencode/transport-server"
 import type { OpencodeTransport } from "../../providers/opencode/transport"
 import { clearOpencodeLink, loadOpencodeLink, saveOpencodeLink } from "../../storage/opencode-link"
+import { outlivedByReply, type StateEvidence } from "./evidence"
 import type { AgentThread } from "./types"
 
 export interface OpencodeLinkDeps {
@@ -23,20 +24,19 @@ export interface OpencodeLinkDeps {
   /** Gates the `/opencode` completion and route. */
   setLinkedSession: (sessionId: string | null) => void
   /** The threads as loaded, so one sent before a restart is matched to its subagent again. */
-  threads: () => readonly AgentThread[]
+  threads: () => readonly (AgentThread & { stateAt?: string })[]
   /** Starts following a fresh transport's events; returns what stops it. */
   follow: (transport: OpencodeTransport) => () => void
 }
 
 /**
  * What a thread waiting on opencode tells the transport after a restart: a
- * reply from opencode as its last message answered it, whatever the stored
+ * reply from opencode since its state was stored answered it, whatever the
  * state says; else riff's last prompt is read back from the session from the
  * reviewer's last message on.
  */
-export function followOptions(thread: Pick<AgentThread, "messages">): { answered: boolean; since?: number } {
-  const last = thread.messages.at(-1)
-  if (last?.author === "opencode") return { answered: true }
+export function followOptions(thread: Pick<AgentThread, "messages"> & Partial<Pick<StateEvidence, "state" | "stateAt">>): { answered: boolean; since?: number } {
+  if (outlivedByReply({ state: thread.state ?? "queued", stateAt: thread.stateAt, messages: thread.messages })) return { answered: true }
   const asked = thread.messages.findLast((message) => message.author === "you")
   const since = asked ? Date.parse(asked.at) : NaN
   return Number.isNaN(since) ? { answered: false } : { answered: false, since }
@@ -49,7 +49,7 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
   const connect = deps.connect ?? ((session: CardoSession) => connectLinkedSession(session))
   const save = deps.save ?? saveOpencodeLink
   const clear = deps.clear ?? clearOpencodeLink
-  let current: { sessionID: string; source: string; transport: OpencodeTransport; stop: () => void } | null = null
+  let current: { sessionID: string; source: string; transport: OpencodeTransport; stop: () => void; followed: Set<string> } | null = null
   // A later call wins over an earlier one still out, as after a switch to another review.
   let generation = 0
 
@@ -59,16 +59,30 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
     current = null
   }
 
-  function take(source: string, session: CardoSession, transport: OpencodeTransport) {
-    current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport) }
-    deps.setLinkedSession(session.sessionID)
+  /** Each thread waiting on opencode, followed once per transport. */
+  function followWaiting() {
+    if (!current) return
     for (const thread of deps.threads()) {
-      if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id, followOptions(thread))
+      if (thread.state !== "queued" && thread.state !== "working") continue
+      if (current.followed.has(thread.id)) continue
+      current.followed.add(thread.id)
+      current.transport.follow(thread.id, followOptions(thread))
     }
+  }
+
+  function take(source: string, session: CardoSession, transport: OpencodeTransport) {
+    current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport), followed: new Set() }
+    deps.setLinkedSession(session.sessionID)
+    followWaiting()
   }
 
   return {
     transport: () => current?.transport ?? null,
+    /**
+     * The threads as loaded now, followed where waiting and not yet followed:
+     * the link can connect before the threads are read, and would follow none.
+     */
+    followWaiting,
     /** The linked session's id, or null. */
     sessionID: () => current?.sessionID ?? null,
     /** On load and refresh: the stored choice for `source`, connected again; nothing stored is nothing linked. */
