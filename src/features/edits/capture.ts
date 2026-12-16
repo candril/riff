@@ -7,6 +7,9 @@ import type { Edit, EditHunk, EditKind } from "./types"
 /** Runs `$EDITOR` on the file and resolves once it is closed (nvim exited, or the tmux window closed). */
 export type EditOpener = () => Promise<void>
 
+/** The editor never started (no such program, no tmux window): the reader saw nothing to edit. */
+export class EditorNotOpened extends Error {}
+
 export interface CaptureOptions {
   /**
    * The text to diff against in place of the file as it reads before the

@@ -10,7 +10,8 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { EditFiles } from "../../storage/edits"
 import { splitLines } from "../../utils/line-diff"
-import { captureEdit, editsFromHunks, type EditOpener } from "./capture"
+import { captureEdit, editsFromHunks, EditorNotOpened, type EditOpener } from "./capture"
+import { failureReason } from "../agent-threads/start-session"
 import type { Edit, EditKind } from "./types"
 import { prepareEditWorkspace, releaseEditWorkspace, type EditWorkspaceDeps, type EditWorkspacePr } from "./workspace"
 import { editWorkspaceKey, editWorkspaceLock, type EditWorkspaceLock } from "./workspace-lock"
@@ -29,7 +30,8 @@ export type CaptureOutcome =
       /** Something after the capture went wrong; the edits are kept all the same. */
       warning?: string
     }
-  | { kind: "failed"; reason: string }
+  /** `opened` false: it stopped before the editor showed the file. */
+  | { kind: "failed"; reason: string; opened: boolean }
   /** The PR has no clone to edit in; `ge` opens what it opens without edits. */
   | { kind: "no-clone" }
 
@@ -38,6 +40,8 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 const byStart = (a: Edit, b: Edit) => a.startLine - b.startLine || a.created.localeCompare(b.created)
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const failedWith = (error: unknown): CaptureOutcome => ({ kind: "failed", reason: reason(error), opened: !(error instanceof EditorNotOpened) })
 
 /**
  * Edits written into the text they were made against: those whose replaced
@@ -149,7 +153,8 @@ export async function capturePrEdit(input: PrCaptureInput, deps: PrCaptureDeps):
   return lock.run(editWorkspaceKey(input.pr), async () => {
     input.progress?.("resetting the edit workspace to the head")
     const prepared = await prepareEditWorkspace(input.pr, input.head, deps)
-    if (prepared.kind !== "ready") return prepared
+    if (prepared.kind === "no-clone") return prepared
+    if (prepared.kind === "failed") return { ...prepared, opened: false }
 
     const absolute = join(prepared.directory, input.path)
     let outcome: CaptureOutcome
@@ -166,7 +171,7 @@ export async function capturePrEdit(input: PrCaptureInput, deps: PrCaptureDeps):
       const { kept, removed } = await keep(input, "pending", input.path, input.head, hunks, aside)
       outcome = { kind: "kept", path: input.path, kept, removed }
     } catch (error) {
-      outcome = { kind: "failed", reason: reason(error) }
+      outcome = failedWith(error)
     }
 
     const notAbandoned = await releaseEditWorkspace(prepared.directory, deps)
@@ -226,17 +231,17 @@ async function workingCopy(deps: LocalCaptureDeps): Promise<WorkingCopy | { fail
  */
 export async function captureLocalEdit(input: LocalCaptureInput, deps: LocalCaptureDeps): Promise<CaptureOutcome> {
   let at = await workingCopy(deps)
-  if ("failed" in at) return { kind: "failed", reason: at.failed }
+  if ("failed" in at) return { kind: "failed", reason: at.failed, opened: false }
 
   const all = await input.files.loadEdits(input.source)
   const handIn = (base: string) => all.filter((e) => e.kind === "hand" && e.base === base)
   if (at.vcs === "jj" && !at.empty && handIn(at.base).length === 0) {
     if (await input.confirmNewChange()) {
       const created = await deps.exec(["jj", "new"], at.root)
-      if (created.code !== 0) return { kind: "failed", reason: `jj new failed: ${(created.stderr || created.stdout).trim()}` }
+      if (created.code !== 0) return { kind: "failed", reason: failureReason("jj new", created), opened: false }
       await input.reload()
       at = await workingCopy(deps)
-      if ("failed" in at) return { kind: "failed", reason: at.failed }
+      if ("failed" in at) return { kind: "failed", reason: at.failed, opened: false }
     }
   }
 
@@ -252,7 +257,7 @@ export async function captureLocalEdit(input: LocalCaptureInput, deps: LocalCapt
     const { kept, removed } = await keep(input, "hand", input.path, at.base, hunks, aside)
     return { kind: "kept", path: input.path, kept, removed }
   } catch (error) {
-    return { kind: "failed", reason: reason(error) }
+    return failedWith(error)
   }
 }
 
@@ -271,7 +276,7 @@ export function captureToast(outcome: CaptureOutcome): { message: string; varian
       return message ? { message, variant: n > 0 ? "success" : "info" } : null
     }
     case "failed":
-      return { message: `Edit not kept: ${outcome.reason}`, variant: "error" }
+      return { message: `${outcome.opened ? "Edit not kept" : "Edit not opened"}: ${outcome.reason}`, variant: "error" }
     case "no-clone":
       return null
   }

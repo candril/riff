@@ -104,8 +104,8 @@ describe("capturePrEdit", () => {
     expect(outcome.kind).toBe("kept")
     expect(seen).toEqual({ text: "a\nb\nc\n", cwd: s.workspace })
     expect(s.calls).toEqual([
-      "clone: jj workspace root --name default",
-      `clone: jj log --no-graph -r ${originHead(pr)} -T commit_id`,
+      "clone: jj workspace root --name default --ignore-working-copy",
+      `clone: jj log --ignore-working-copy --no-graph -r ${originHead(pr)} -T commit_id`,
       "ws: jj workspace update-stale",
       `ws: jj new ${originHead(pr)}`,
       "ws: jj abandon @",
@@ -148,7 +148,7 @@ describe("capturePrEdit", () => {
       { source: SOURCE, files: s.files, pr, head: "not-the-remote", path: PATH, editor: () => async () => void (opened = true) },
       { ...s.deps, exec: async (argv, cwd) => (argv[1] === "git" ? { code: 1, stdout: "", stderr: "offline" } : s.deps.exec(argv, cwd)) }
     )
-    expect(outcome).toEqual({ kind: "failed", reason: "jj git fetch failed: offline" })
+    expect(outcome).toEqual({ kind: "failed", reason: "jj git fetch failed: offline", opened: false })
     expect(opened).toBe(false)
     expect(s.calls.some((c) => c.includes("abandon"))).toBe(false)
   })
@@ -159,7 +159,7 @@ describe("capturePrEdit", () => {
       { source: SOURCE, files: s.files, pr, head: HEAD, path: PATH, editor: () => async () => { throw new Error("tmux: no server") } },
       s.deps
     )
-    expect(outcome).toEqual({ kind: "failed", reason: "tmux: no server" })
+    expect(outcome).toEqual({ kind: "failed", reason: "tmux: no server", opened: true })
     expect(s.calls.at(-1)).toBe("ws: jj abandon @")
     expect(await s.files.loadEdits(SOURCE)).toEqual([])
   })

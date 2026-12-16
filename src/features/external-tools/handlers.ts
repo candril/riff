@@ -10,7 +10,7 @@ import type { AppState } from "../../state"
 import type { VimCursorState } from "../../vim-diff/types"
 import type { DiffLineMapping } from "../../vim-diff/line-mapping"
 import { treeRowsOf } from "../../components"
-import { openFileInEditor } from "../../utils/editor/spawn"
+import { editorCommand, editorWords, openFileInEditor } from "../../utils/editor/spawn"
 import { openInTmuxWindow, openInTmuxPane, insideTmux } from "../../utils/editor/tmux"
 import { openExternalDiffViewer, diffCommand, writeSnapshotFile } from "../../utils/editor/diff-viewer"
 import { unlink } from "node:fs/promises"
@@ -34,8 +34,9 @@ export interface ExternalToolsContext {
   render: () => void
   toast: Pick<ToastState, "show" | "clear">
   // Renderer control
-  suspendRenderer: () => void
-  resumeRenderer: () => void
+  /** Settles once an editor may have the terminal. */
+  suspendRenderer: () => void | Promise<void>
+  resumeRenderer: () => void | Promise<void>
   /** SHA of the PR head riff loaded the diff at. Empty in local mode.
    *  Passing it spares a `gh pr view` (GraphQL) per file open. */
   getHeadSha: () => string
@@ -131,10 +132,10 @@ async function openInPlace(
   filename: string,
   lineNumber?: number,
 ): Promise<void> {
-  const editor = process.env.EDITOR || process.env.VISUAL || "nvim"
-  const args = lineNumber ? [editor, `+${lineNumber}`, filename] : [editor, filename]
+  const editor = editorCommand()
+  const args = lineNumber ? [...editorWords(editor), `+${lineNumber}`, filename] : [...editorWords(editor), filename]
 
-  ctx.suspendRenderer()
+  await ctx.suspendRenderer()
   try {
     const proc = Bun.spawn(args, {
       stdin: "inherit",
@@ -554,12 +555,12 @@ export async function handleCheckoutAndEdit(ctx: ExternalToolsContext): Promise<
 
     // Clear toast and suspend TUI
     ctx.toast.clear()
-    ctx.suspendRenderer()
+    await ctx.suspendRenderer()
 
     // Open the actual file (not a temp copy) in the editor
     // Use $EDITOR directly with the file path
-    const editor = process.env.EDITOR || process.env.VISUAL || "nvim"
-    const args = lineNumber ? [editor, `+${lineNumber}`, fullPath] : [editor, fullPath]
+    const editor = editorCommand()
+    const args = lineNumber ? [...editorWords(editor), `+${lineNumber}`, fullPath] : [...editorWords(editor), fullPath]
 
     const proc = Bun.spawn(args, {
       stdin: "inherit",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { OpencodeEvent, OpencodeTransport } from "./transport"
@@ -457,6 +457,25 @@ describe("directorySessions", () => {
     expect(found.map((s) => s.sessionID)).toEqual(["ses_other_server", "ses_exact", "ses_sub", "ses_ws"])
     expect(found.find((s) => s.sessionID === "ses_other_server")!.service).toBe("http://127.0.0.1:6000")
     expect(a.calls.some((c) => c.path.includes(`directory=${encodeURIComponent("/src/repo")}`))).toBe(true)
+  })
+
+  test("a session kept under a symlinked path is found from the resolved one, as macOS's /tmp from /private/tmp", async () => {
+    const real = realpathSync(mkdtempSync(join(tmpdir(), "riff-sessions-")))
+    mkdirSync(join(real, "repo"))
+    const link = `${real}-link`
+    symlinkSync(real, link)
+    try {
+      const server = fakeServer({ "GET /api/session": () => ({ data: [session("ses_linked", join(link, "repo"), 1), session("ses_sibling", `${real}-other/repo`, 2)] }) })
+      const found = await directorySessions([join(real, "repo")], 15, {
+        readService: () => ({ url: "http://127.0.0.1:4000", password: "pw" }),
+        discover: async () => [],
+        fetch: server.fetch,
+      })
+      expect(found.map((s) => s.sessionID)).toEqual(["ses_linked"])
+    } finally {
+      rmSync(link)
+      rmSync(real, { recursive: true })
+    }
   })
 
   test("at most `limit`, and none without roots", async () => {

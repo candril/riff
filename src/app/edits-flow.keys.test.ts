@@ -63,7 +63,8 @@ test("ge on a PR keeps the edit, the diff draws it, and Apply absorbs it on your
   // One jj for both: ge's reset and abandon, apply's batch. Every call is kept, by where it ran.
   const calls: string[] = []
   const exec = async (argv: string[], cwd: string): Promise<ExecOutcome> => {
-    const cmd = argv.slice(1).join(" ")
+    // Whether a read skips the working copy is workspace.test.ts's to check; here it is the same call.
+    const cmd = argv.slice(1).filter((arg) => arg !== "--ignore-working-copy").join(" ")
     calls.push(`${cwd === workspace ? "ws" : cwd === clone ? "clone" : cwd}: ${cmd}`)
     if (cmd === "workspace root --name default") return ok(`${clone}\n`)
     if (cmd.startsWith(`log --no-graph -r ${REMOTE}..`)) return ok(`cccc3333\tfeat: x\n`)

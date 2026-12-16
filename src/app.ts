@@ -208,6 +208,7 @@ import { FlashHandler } from "./vim-diff/flash-handler"
 import { SearchHandler } from "./vim-diff/search-handler"
 import { createCursorState, isVisualMode } from "./vim-diff/cursor-state"
 import type { DiffLineMapping } from "./vim-diff/line-mapping"
+import { terminalHandoff } from "./app/terminal-handoff"
 
 export interface AppOptions {
   mode?: AppMode
@@ -265,6 +266,7 @@ export async function createApp(options: AppOptions = {}) {
   state = await openRenderedMarkdown(state, options.render === true && options.filesTarget?.directory === false, fileContent, renderedMarkdown)
 
   const { renderer, fileTreePanel, parses } = await initializeRenderer()
+  const terminal = terminalHandoff(renderer, () => render())
   const treeHighlight = createTreeHighlightSync(fileTreePanel)
   let stopFocusReporting: (() => void) | null = null
   let repoWatch: RepoWatch | null = null
@@ -1230,8 +1232,8 @@ export async function createApp(options: AppOptions = {}) {
     getLineMapping: () => lineMapping,
     getCommentScope: split.commentScope,
     render,
-    suspendRenderer: () => renderer.suspend(),
-    resumeRenderer: () => renderer.resume(),
+    suspendRenderer: () => terminal.suspend(),
+    resumeRenderer: () => terminal.resume(),
     getCachedCurrentUser: () => cachedCurrentUser,
     setCachedCurrentUser: (user) => { cachedCurrentUser = user },
     confirm,
@@ -1244,8 +1246,8 @@ export async function createApp(options: AppOptions = {}) {
     getVimState: () => vimState,
     getLineMapping: () => lineMapping,
     render,
-    suspendRenderer: () => renderer.suspend(),
-    resumeRenderer: () => renderer.resume(),
+    suspendRenderer: () => terminal.suspend(),
+    resumeRenderer: () => terminal.resume(),
     getHeadSha: () => currentHeadSha,
     options,
     keepEdits: options.filesTarget
@@ -1261,8 +1263,8 @@ export async function createApp(options: AppOptions = {}) {
           reload: () => refresh.handleRefresh(refreshContext),
           toast,
           render,
-          suspendRenderer: () => renderer.suspend(),
-          resumeRenderer: () => renderer.resume(),
+          suspendRenderer: () => terminal.suspend(),
+          resumeRenderer: () => terminal.resume(),
         },
   }
 
@@ -1450,8 +1452,8 @@ export async function createApp(options: AppOptions = {}) {
     sources: liveCreatePrSources,
     getState: () => state,
     setState: (fn) => { state = fn(state) },
-    suspend: () => renderer.suspend(),
-    resume: () => renderer.resume(),
+    suspend: () => terminal.suspend(),
+    resume: () => terminal.resume(),
     later: (fn, ms) => { setTimeout(fn, ms) },
     setVimState: (s) => { vimState = s },
     setSearchState: (s) => { searchState = s },
@@ -1472,8 +1474,8 @@ export async function createApp(options: AppOptions = {}) {
     sources: liveEditPrSources,
     getState: () => state,
     setState: (fn) => { state = fn(state) },
-    suspend: () => renderer.suspend(),
-    resume: () => renderer.resume(),
+    suspend: () => terminal.suspend(),
+    resume: () => terminal.resume(),
     later: (fn, ms) => { setTimeout(fn, ms) },
     render: renderWithPrInfo,
     toast,

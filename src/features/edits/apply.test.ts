@@ -96,7 +96,7 @@ describe("applying edits", () => {
     const f = fake()
     const outcome = await applyEdits(target(true), [edit("a", 2, ["two"], ["TWO"])], f.deps)
     expect(outcome.kind).toBe("pushed")
-    expect(f.calls.filter((c) => c.startsWith("clone"))).toEqual(["clone: workspace root --name default", "clone: git fetch"])
+    expect(f.calls.filter((c) => c.startsWith("clone"))).toEqual(["clone: workspace root --name default --ignore-working-copy", "clone: git fetch"])
     expect(changes(f.calls)).toEqual([
       "workspace update-stale",
       `new ${REMOTE}`,
@@ -171,7 +171,7 @@ describe("applying edits", () => {
   test("a refused push fails with what jj said and leaves the workspace as it is", async () => {
     const f = fake({ push: fail("Error: Failed to push some bookmarks\nHint: origin moved") })
     const outcome = await applyEdits(target(true), [edit("a", 2, ["two"], ["TWO"])], f.deps)
-    expect(outcome).toMatchObject({ kind: "failed", reason: "jj git push failed: Hint: origin moved" })
+    expect(outcome).toMatchObject({ kind: "failed", reason: "jj git push failed: Failed to push some bookmarks; origin moved" })
     expect(changes(f.calls).at(-1)).toBe("git push -b exact:feat/x")
   })
 

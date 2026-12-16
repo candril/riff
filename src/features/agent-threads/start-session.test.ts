@@ -48,7 +48,7 @@ test("fetches, adds a workspace at the PR's head bookmark on origin, then starts
     reused: false,
   })
   expect(calls).toEqual([
-    { argv: ["jj", "workspace", "root", "--name", "default"], cwd: "/src/repo" },
+    { argv: ["jj", "workspace", "root", "--name", "default", "--ignore-working-copy"], cwd: "/src/repo" },
     { argv: ["jj", "git", "fetch"], cwd: "/src/repo" },
     {
       argv: ["jj", "workspace", "add", "--name", "repo-pr-7", "-r", 'remote_bookmarks(exact:"feat/greet", exact:"origin")', "/src/agents/repo-pr-7"],
@@ -66,7 +66,7 @@ test("a clone found inside one of the agents' workspaces puts the PR's beside th
   })
   const outcome = await startPrSession(PR, deps)
   expect(outcome.kind === "started" && outcome.directory).toBe("/src/agents/repo-pr-7")
-  expect(calls[0]).toEqual({ argv: ["jj", "workspace", "root", "--name", "default"], cwd: "/src/agents/other" })
+  expect(calls[0]).toEqual({ argv: ["jj", "workspace", "root", "--name", "default", "--ignore-working-copy"], cwd: "/src/agents/other" })
 })
 
 test("an existing workspace for the PR is reused: fetched, never added again", async () => {
@@ -89,12 +89,12 @@ test("a fork's PR is refused: its branch is not on origin", async () => {
   expect(calls).toEqual([])
 })
 
-test("a failed jj command names itself and its last line of stderr, and nothing after it runs", async () => {
+test("a failed jj command names itself and its error line, and nothing after it runs", async () => {
   const { deps, calls } = starter({
     exec: (argv) =>
       argv[1] === "git" ? { code: 1, stdout: "", stderr: "Fetching...\nError: could not resolve host\n" } : ok("/src/repo\n"),
   })
-  expect(await startPrSession(PR, deps)).toEqual({ kind: "failed", reason: "jj git fetch failed: Error: could not resolve host" })
+  expect(await startPrSession(PR, deps)).toEqual({ kind: "failed", reason: "jj git fetch failed: could not resolve host" })
   expect(calls).toHaveLength(2)
 })
 

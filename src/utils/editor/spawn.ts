@@ -26,6 +26,15 @@ export function editorCommand(): string {
   return process.env.EDITOR || process.env.VISUAL || "nvim"
 }
 
+/**
+ * `$EDITOR` as the words to run it with: it often carries flags
+ * (`nvim --clean`, `code --wait`), and run as one name it is not found.
+ */
+export function editorWords(editor: string): string[] {
+  const words = editor.trim().split(/\s+/).filter(Boolean)
+  return words.length > 0 ? words : ["nvim"]
+}
+
 /** Run an editor in riff's own terminal and wait for it; its exit code. */
 async function runEditor(args: string[]): Promise<number> {
   const proc = Bun.spawn(args, {
@@ -61,7 +70,7 @@ export async function editInTempFile(
   const tmpFile = join(tmpdir(), `${prefix}-${randomUUID()}.${ext}`)
   await Bun.write(tmpFile, content)
 
-  const exitCode = await runEditor([editor, tmpFile])
+  const exitCode = await runEditor([...editorWords(editor), tmpFile])
   if (exitCode !== 0) {
     await removeTempFile(tmpFile)
     return null
@@ -161,7 +170,7 @@ export async function openFileInEditor(
   await Bun.write(tmpFile, content)
 
   // Most editors take +N to open at line N.
-  const args = lineNumber ? [editor, `+${lineNumber}`, tmpFile] : [editor, tmpFile]
+  const args = lineNumber ? [...editorWords(editor), `+${lineNumber}`, tmpFile] : [...editorWords(editor), tmpFile]
 
   await runEditor(args)
   await removeTempFile(tmpFile)

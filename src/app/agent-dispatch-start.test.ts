@@ -278,7 +278,7 @@ test("New session on a PR no checkout has: a workspace at its head, a session in
   const { agentThreads, riff, log, transports, toasts, pending, send } = setup({ answers: ["new"] })
   const thread = (await send("/opencode fix the greeting"))!
   expect(log).toEqual([
-    "jj workspace root --name default @ /src/repo",
+    "jj workspace root --name default --ignore-working-copy @ /src/repo",
     "jj git fetch @ /src/repo",
     `jj workspace add --name repo-pr-7 -r remote_bookmarks(exact:"feat/greet", exact:"origin") ${WORKSPACE} @ /src/repo`,
     `session ${WORKSPACE}`,

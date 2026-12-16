@@ -1,4 +1,4 @@
-import { editorCommand } from "./spawn"
+import { editorCommand, editorWords } from "./spawn"
 
 /**
  * Open a command in a new tmux pane beside riff, leaving riff running.
@@ -58,8 +58,8 @@ export async function openInTmuxWindow(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const editor = editorCommand()
   const editorArgs = lineNumber && lineNumber > 0
-    ? [editor, `+${lineNumber}`, path]
-    : [editor, path]
+    ? [...editorWords(editor), `+${lineNumber}`, path]
+    : [...editorWords(editor), path]
 
   const command = opts.removeWhenClosed
     ? ["sh", "-c", `${editorArgs.map(shellQuote).join(" ")}; rm -f ${shellQuote(path)}`]
@@ -113,7 +113,7 @@ export async function openInTmuxWindowUntilClosed(
   tmux: TmuxRunner = liveTmux,
 ): Promise<{ ok: true; closed: Promise<void> } | { ok: false; error: string }> {
   const editor = editorCommand()
-  const editorArgs = lineNumber && lineNumber > 0 ? [editor, `+${lineNumber}`, path] : [editor, path]
+  const editorArgs = lineNumber && lineNumber > 0 ? [...editorWords(editor), `+${lineNumber}`, path] : [...editorWords(editor), path]
   const channel = tmux.channel()
   const signal = `tmux wait-for -S ${shellQuote(channel)}`
   const script = `trap ${shellQuote(signal)} EXIT; trap 'exit 129' HUP TERM INT; ${editorArgs.map(shellQuote).join(" ")}`

@@ -3,7 +3,7 @@ import { mkdtemp, rm, chmod } from "fs/promises"
 import { existsSync } from "fs"
 import { tmpdir } from "os"
 import { basename, join } from "path"
-import { editInTempFile } from "./spawn"
+import { editInTempFile, editorWords } from "./spawn"
 
 let dirs: string[] = []
 
@@ -53,5 +53,17 @@ describe("editing a temp file", () => {
     await editInTempFile("riff-pr-create", "diff", "seed", editor)
 
     expect(basename(await Bun.file(seen).text())).toMatch(/^riff-pr-create-[0-9a-f-]{36}\.diff$/)
+  })
+})
+
+describe("editorWords", () => {
+  test("an $EDITOR with flags runs as its words, not as one program name", () => {
+    expect(editorWords("nvim --clean")).toEqual(["nvim", "--clean"])
+    expect(editorWords("  code   --wait ")).toEqual(["code", "--wait"])
+    expect(editorWords("hx")).toEqual(["hx"])
+  })
+
+  test("a blank $EDITOR falls back to nvim", () => {
+    expect(editorWords("  ")).toEqual(["nvim"])
   })
 })

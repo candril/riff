@@ -121,6 +121,23 @@ describe("openKeepingEdits", () => {
     expect((await c.files.loadEdits("gh:o/r#7")).map((e) => e.after)).toEqual([["B"]])
   })
 
+  test("an $EDITOR with flags runs as its words, and the editor starts only once the terminal is given up", async () => {
+    const c = await context()
+    let suspendSettled = false
+    c.ctx.editorCommand = () => "nvim --clean"
+    c.ctx.suspendRenderer = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      suspendSettled = true
+    }
+    const spawn = c.ctx.spawnEditor
+    c.ctx.spawnEditor = async (argv, cwd) => {
+      expect(suspendSettled).toBe(true)
+      await spawn(argv, cwd)
+    }
+    await openKeepingEdits(c.ctx, PATH, 2)
+    expect(c.spawned).toEqual([{ argv: ["nvim", "--clean", "+2", c.file], cwd: c.workspace }])
+  })
+
   test("gE: kept only once the tmux window closes, and the workspace is held until then", async () => {
     const c = await context()
     const done = openKeepingEdits(c.ctx, PATH, 2, { tmux: true })
@@ -143,7 +160,7 @@ describe("openKeepingEdits", () => {
     const c = await context()
     c.ctx.tmuxWindow = async () => ({ ok: false, error: "no server running" })
     await openKeepingEdits(c.ctx, PATH, 2, { tmux: true })
-    expect(c.toast.current()).toEqual({ message: "Edit not kept: tmux: no server running", type: "error" })
+    expect(c.toast.current()).toEqual({ message: "Edit not opened: tmux: no server running", type: "error" })
     expect(c.calls.at(-1)).toBe("jj abandon @")
   })
 

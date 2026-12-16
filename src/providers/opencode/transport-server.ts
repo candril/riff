@@ -2,7 +2,7 @@
  * The opencode transport against a running opencode server (2.4, the API in
  * its own `/openapi.json`; the SDK on disk is older and differs).
  */
-import { readFileSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { CardoSession } from "./cardo"
@@ -240,13 +240,28 @@ export const PICKER_LIMIT = 15
 const RECENT_SCAN = 200
 
 /**
- * The latest top-level sessions, not archived, working in any of `roots` or
+ * The directory with its symlinks resolved, so a session opencode keeps under
+ * macOS's `/tmp` is found from riff's `/private/tmp`; as given, without a
+ * trailing slash, where it does not exist here.
+ */
+function canonicalDirectory(directory: string): string {
+  try {
+    return realpathSync(directory)
+  } catch {
+    return directory.replace(/\/+$/, "") || "/"
+  }
+}
+
+/**
+ * The latest top-level sessions, not archived, working in any of the `given` roots or
  * a directory inside one, from every server riff knows of, newest first.
  * opencode filters by an exact directory only, so each root is asked for by
  * name and the server's latest sessions are searched for the ones below it.
  */
-export async function directorySessions(roots: readonly string[], limit = PICKER_LIMIT, options: ServerListOptions = {}): Promise<PickableSession[]> {
-  if (roots.length === 0) return []
+export async function directorySessions(given: readonly string[], limit = PICKER_LIMIT, options: ServerListOptions = {}): Promise<PickableSession[]> {
+  if (given.length === 0) return []
+  const canonicalRoots = given.map(canonicalDirectory)
+  const roots = [...new Set([...given, ...canonicalRoots])]
   const servers = await opencodeServers(options.urls ?? [], options)
   const listed = await Promise.all(
     servers.flatMap((service) => {
@@ -261,7 +276,8 @@ export async function directorySessions(roots: readonly string[], limit = PICKER
   const byId = new Map<string, PickableSession>()
   for (const info of listed.flat()) {
     if (!info || byId.has(info.sessionID)) continue
-    if (roots.some((root) => isWithin(info.directory, root))) byId.set(info.sessionID, info)
+    const directory = canonicalDirectory(info.directory)
+    if (canonicalRoots.some((root) => isWithin(directory, root))) byId.set(info.sessionID, info)
   }
   return [...byId.values()].sort((a, b) => b.updated - a.updated).slice(0, limit)
 }

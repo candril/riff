@@ -12,11 +12,11 @@ import { hasReviewStore } from "../../storage/pr-store"
 import { workingCopyOf } from "../../providers/local"
 import type { ConfirmState } from "../confirm/state"
 import type { ToastState } from "../toast/state"
-import type { EditOpener } from "./capture"
+import { EditorNotOpened, type EditOpener } from "./capture"
 import { captureLocalEdit, capturePrEdit, captureToast, type CaptureOutcome, type LocalCaptureDeps, type PrCaptureDeps } from "./open"
 import type { EditsState } from "./state"
 import { liveStarterDeps } from "../agent-threads/start-session"
-import { editorCommand } from "../../utils/editor/spawn"
+import { editorCommand, editorWords } from "../../utils/editor/spawn"
 import { openInTmuxWindowUntilClosed } from "../../utils/editor/tmux"
 
 export type TmuxWindowOpener = (
@@ -37,8 +37,9 @@ export interface KeepEditsContext {
   reload: () => Promise<void>
   toast: Pick<ToastState, "show" | "clear" | "current">
   render: () => void
-  suspendRenderer: () => void
-  resumeRenderer: () => void
+  /** Settles once the editor may have the terminal. */
+  suspendRenderer: () => void | Promise<void>
+  resumeRenderer: () => void | Promise<void>
   workspace: PrCaptureDeps
   local: LocalCaptureDeps
   /** Runs the editor in the terminal riff gives up while it runs. */
@@ -74,7 +75,7 @@ function flash(ctx: KeepEditsContext, message: string, variant: "info" | "succes
 
 function editorArgv(ctx: KeepEditsContext, path: string, line?: number): string[] {
   const editor = ctx.editorCommand()
-  return line && line > 0 ? [editor, `+${line}`, path] : [editor, path]
+  return line && line > 0 ? [...editorWords(editor), `+${line}`, path] : [...editorWords(editor), path]
 }
 
 function opener(ctx: KeepEditsContext, line: number | undefined, tmux: boolean, shown: string) {
@@ -82,15 +83,17 @@ function opener(ctx: KeepEditsContext, line: number | undefined, tmux: boolean, 
     tmux
       ? async () => {
           const opened = await ctx.tmuxWindow(absolute, line, { cwd })
-          if (!opened.ok) throw new Error(`tmux: ${opened.error}`)
+          if (!opened.ok) throw new EditorNotOpened(`tmux: ${opened.error}`)
           flash(ctx, `Opened ${shown} in a new tmux window; edits are kept when it closes`, "info")
           await opened.closed
         }
       : async () => {
           ctx.toast.clear()
-          ctx.suspendRenderer()
+          await ctx.suspendRenderer()
           try {
-            await ctx.spawnEditor(editorArgv(ctx, absolute, line), cwd)
+            await ctx.spawnEditor(editorArgv(ctx, absolute, line), cwd).catch((error: unknown) => {
+              throw new EditorNotOpened(error instanceof Error ? error.message : String(error))
+            })
           } finally {
             ctx.resumeRenderer()
             ctx.render()

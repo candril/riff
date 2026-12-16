@@ -7,7 +7,8 @@
  */
 
 import { dirname, join } from "node:path"
-import type { ExecOutcome } from "../agent-threads/start-session"
+import { addWorkspace, failureReason, fetchInClone, type ExecOutcome } from "../agent-threads/start-session"
+import { jjCloneRoot } from "../../providers/jj-default-root"
 
 export interface EditWorkspaceDeps {
   findClone: (owner: string, repo: string) => Promise<string | null>
@@ -38,12 +39,11 @@ export type PrepareOutcome =
   | { kind: "ready"; directory: string }
 
 function failure(step: string, result: ExecOutcome): { kind: "failed"; reason: string } {
-  const said = (result.stderr || result.stdout).trim().split("\n").filter(Boolean).at(-1)
-  return { kind: "failed", reason: `${step} failed${said ? `: ${said}` : ` (exit ${result.code})`}` }
+  return { kind: "failed", reason: failureReason(step, result) }
 }
 
 async function remoteHead(pr: EditWorkspacePr, cwd: string, deps: EditWorkspaceDeps): Promise<string | null> {
-  const result = await deps.exec(["jj", "log", "--no-graph", "-r", originHead(pr), "-T", "commit_id"], cwd)
+  const result = await deps.exec(["jj", "log", "--ignore-working-copy", "--no-graph", "-r", originHead(pr), "-T", "commit_id"], cwd)
   return result.code === 0 ? result.stdout.trim() || null : null
 }
 
@@ -59,12 +59,12 @@ export async function prepareEditWorkspace(pr: EditWorkspacePr, head: string, de
   if (!found) return { kind: "no-clone" }
 
   // The clone may itself be one of the agents' workspaces; riff's sits beside the default one.
-  const root = await deps.exec(["jj", "workspace", "root", "--name", "default"], found)
-  if (root.code !== 0) return failure("jj workspace root", root)
-  const clone = root.stdout.trim() || found
+  const root = await jjCloneRoot(found, deps.exec)
+  if ("failed" in root) return { kind: "failed", reason: root.failed }
+  const { clone } = root
 
   if ((await remoteHead(pr, clone, deps)) !== head) {
-    const fetched = await deps.exec(["jj", "git", "fetch"], clone)
+    const fetched = await fetchInClone(clone, deps.exec)
     if (fetched.code !== 0) return failure("jj git fetch", fetched)
     const now = await remoteHead(pr, clone, deps)
     if (now === null) return { kind: "failed", reason: `${pr.headRef} is not on origin` }
@@ -72,20 +72,25 @@ export async function prepareEditWorkspace(pr: EditWorkspacePr, head: string, de
   }
 
   const directory = editWorkspaceDir(clone, pr.repo)
-  if (!deps.exists(directory)) {
-    const added = await deps.exec(
-      ["jj", "workspace", "add", "--name", editWorkspaceName(pr.repo), "-r", originHead(pr), directory],
-      clone
-    )
-    if (added.code !== 0) return failure("jj workspace add", added)
-    return { kind: "ready", directory }
+  const name = editWorkspaceName(pr.repo)
+  const add = async (): Promise<PrepareOutcome> => {
+    const added = await addWorkspace(clone, name, originHead(pr), directory, deps.exec)
+    return added.code === 0 ? { kind: "ready", directory } : failure("jj workspace add", added)
   }
+  if (!deps.exists(directory)) return add()
 
   // Another workspace's operation can leave this one stale; `jj new` refuses then.
   await deps.exec(["jj", "workspace", "update-stale"], directory)
   const reset = await deps.exec(["jj", "new", originHead(pr)], directory)
-  if (reset.code !== 0) return failure("jj new", reset)
-  return { kind: "ready", directory }
+  if (reset.code === 0) return { kind: "ready", directory }
+  if (deps.exists(join(directory, ".jj"))) return failure("jj new", reset)
+
+  // The directory is there but holds no workspace (a half-made add, a copy):
+  // riff's own, with nothing the store does not have, so it is put aside and
+  // the workspace added again.
+  const moved = await deps.exec(["mv", directory, `${directory}.broken-${Date.now()}`], clone)
+  if (moved.code !== 0) return { kind: "failed", reason: `${directory} is not a jj workspace: remove it and press ge again` }
+  return add()
 }
 
 /** The edits live in the store, not in the workspace: what `ge` wrote there goes. */

@@ -18,6 +18,7 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } fro
 import { dirname, join, resolve } from "path"
 import { loadConfig } from "../config"
 import { bookmarkName, githubRepo, jjOriginUrl, nearestBookmark, runCommand, type Exec } from "../providers/review-head"
+import { defaultWorkspaceRoot } from "../providers/jj-default-root"
 import { setCheckoutStore } from "./pr-store"
 import { findRepoRoot, LOCAL_DIR, localStorageDir } from "./resolve"
 import {
@@ -205,8 +206,8 @@ async function removeIfEmpty(dir: string): Promise<void> {
 export async function checkoutBases(ctx: KeyContext, owner: string, repo: string): Promise<string[]> {
   if (ctx.bases) return ctx.bases
   const bases = new Set<string>([localStorageDir(ctx.cwd), riffHome(ctx.home)])
-  const defaultRoot = await ctx.exec(["jj", "workspace", "root", "--name", "default"], ctx.cwd)
-  if (defaultRoot.code === 0 && defaultRoot.stdout.trim()) bases.add(join(defaultRoot.stdout.trim(), ".riff"))
+  const defaultRoot = await defaultWorkspaceRoot(ctx.cwd, ctx.exec)
+  if (defaultRoot) bases.add(join(defaultRoot, ".riff"))
   const config = loadConfig()
   if (config.storage.path) bases.add(resolve(config.storage.path.replace(/^~\//, `${process.env.HOME}/`)))
   const mapped = config.storage.repos[`${owner}/${repo}`]
