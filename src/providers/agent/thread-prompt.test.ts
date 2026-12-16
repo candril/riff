@@ -72,3 +72,13 @@ test("a PR-level thread says so", () => {
   const thread = { id: "t3", anchor: null, summary: null, messages: [you("is this ready?")] }
   expect(threadPrompt(thread, thread.messages, "full")).toContain("Agent thread t3, on the PR as a whole.")
 })
+
+test("a /oc message riff's agent answers is one no opencode session received, and the prompt says so", () => {
+  // As isomorph#13443's thread had it: the picker dismissed, the message fell to riff's agent.
+  const thread = { id: "9a4ca547", anchor: null, summary: null, messages: [you("/oc define closer to the source and push w/o asking")] }
+  expect(threadPrompt(thread, thread.messages, "full")).toContain("no opencode session received it")
+  const asked = { ...thread, messages: [you("what does this do?")] }
+  expect(threadPrompt(asked, asked.messages, "full")).not.toContain("no opencode session received it")
+  const answered = { ...thread, messages: [you("fix it /oc"), opencode("done")] }
+  expect(threadPrompt(answered, answered.messages, "full")).not.toContain("no opencode session received it")
+})

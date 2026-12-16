@@ -240,7 +240,7 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
       if (thread) toRiff(thread)
       return
     }
-    const target: CandidateTarget = pr ? { prUrl: pr.url } : { directory: local!.directory }
+    const target: CandidateTarget = pr ? { prUrl: pr.url, pr } : { directory: local!.directory }
     const gathered = gatherCandidates(target, start.candidates)
     const choice = await start.pick(
       { title: pr ? `opencode session for #${pr.number}` : `opencode session for ${local!.title}`, newLabel: newLabelFor(pr, [], local) },

@@ -1,3 +1,4 @@
+import { invitesOpencode } from "../../features/agent-threads/route"
 import type { AgentMessage, AgentThread, AgentThreadAnchor } from "../../features/agent-threads/types"
 import type { DiffFile } from "../../utils/diff-parser"
 import { EXCERPT_RADIUS } from "../../features/chat/position-of"
@@ -71,6 +72,12 @@ const ROLES =
 
 const REPLY = "Answer the reviewer's last message. Your answer is your next message in this thread."
 
+// riff's agent only ever gets a /opencode message that no session took (the picker dismissed, no clone,
+// the session gone); left unsaid, it tells the reviewer opencode will do it, and nobody does.
+const UNDELIVERED =
+  "The reviewer's last message was addressed to opencode, but no opencode session received it: none was chosen for this PR. " +
+  "Say so in one line, so they can send it again with a session, then help as far as reading the diff allows. You cannot change code or push."
+
 /**
  * What riff's agent is sent for a thread: the whole transcript for a session
  * that has not seen it, or only `messages` (what is new since its last
@@ -92,5 +99,7 @@ export function threadPrompt(
     lines.push(...messageLines(message, isLast ? thread.summary : null))
   }
   lines.push("", REPLY)
+  const last = messages.at(-1)
+  if (last?.author === "you" && invitesOpencode(last.body)) lines.push(UNDELIVERED)
   return lines.join("\n")
 }

@@ -142,14 +142,17 @@ thread, and start one on a line itself.
 - **Choosing the session.** riff never links a session on its own. The
   first `/opencode` for a review key opens the session picker over the
   app: every session cardo weighs for the PR (`session-for --all`), best
-  first, each with why it is listed (created the PR, mentioned it, on
+  first, then the sessions in the reader's jj workspaces of the PR's repo
+  whose `@` or `@-` has the head branch, when cardo does not know that
+  checkout; each with why it is listed (created the PR, mentioned it, on
   its branch), where it works and how long ago it was active, then "New
   session" last. Each is read back from opencode's server, so a gone or
   archived session is not offered and the title and last activity are
   the server's. A cardo that predates `--all` gives its one pick, listed
   as "cardo's pick". `j`/`k`, the arrows and Ctrl-n/Ctrl-p move, Enter
   picks, Esc or `q` hands the message to riff's agent and chooses
-  nothing. The pick is linked, handed the thread and kept for the review
+  nothing; its prompt says no opencode session received the message, so
+  it does not promise the change. The pick is linked, handed the thread and kept for the review
   key in `opencode.json` with when it was chosen; every later
   `/opencode` goes there without asking, and load and `gr` connect it
   again. A kept session that is gone by load or by a send is forgotten
@@ -158,7 +161,8 @@ thread, and start one on a line itself.
   as none. The palette's Change opencode session opens the same picker
   with no message waiting.
 - **Starting a session.** "New session" on a PR starts one in a checkout
-  whose `@` bookmark has the PR when cardo lists one (`checkouts`), else
+  whose `@` bookmark has the PR when cardo lists one (`checkouts`) or riff
+  finds one (`src/features/agent-threads/pr-checkouts.ts`), else
   riff finds the reader's clone of the PR's repo as storage
   does (`storage.repos`, the checkout riff runs in, `storage.basePath`),
   runs `jj git fetch` there, and adds a jj workspace at the head branch

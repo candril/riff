@@ -63,6 +63,77 @@ describe("gatherCandidates for a PR", () => {
     expect(found.candidates[0]).toMatchObject({ title: "cardo a", updated: 1 })
   })
 
+  describe("isomorph#13443 as it was live", () => {
+    const ISO = "https://github.com/DigitecGalaxus/isomorph/pull/13443"
+    const head = { owner: "DigitecGalaxus", repo: "isomorph", headRef: "feature/abocados/OSA-64956-internet-overview", fork: null }
+    const FE = "/Users/stefan/Development/agents/OSA-64956_internet-overview-fe"
+    const createUser = cardoSays("ses_d80a3771dffeT43bS74DKFDkND", {
+      directory: "/Users/stefan/Development/Dg.GalaxusAbos",
+      title: "Create user with fiber contract (Confluence AAX guide)",
+      updated: 1797440501763,
+    })
+    const overview = cardoSays("ses_d87687f46ffeYajIsyOYt0HoOH", {
+      directory: "/Users/stefan/Development/agents/OSA-64956_internet-overview",
+      title: "Internet Overview Agent",
+      updated: 1797446847213,
+    })
+    const server = async (id: string) => [createUser, overview].find((one) => one.sessionID === id) ?? null
+
+    test("cardo names the session that worked on it; the frontend checkout it pushed from is where a new one starts", async () => {
+      const asked: string[] = []
+      const found = await gatherCandidates(
+        { prUrl: ISO, pr: head },
+        deps({
+          cardo: async () => ({ candidates: [overview, createUser], checkouts: [] }),
+          info: server,
+          prCheckouts: async (pr) => (pr.headRef === head.headRef ? [FE] : []),
+          inDirectory: async (directory) => {
+            asked.push(directory)
+            return []
+          },
+        })
+      )
+      expect(found.candidates.map((c) => c.title)).toEqual(["Internet Overview Agent", "Create user with fiber contract (Confluence AAX guide)"])
+      expect(found.checkouts).toEqual([FE])
+      expect(asked).toEqual([FE])
+    })
+
+    test("a session in a checkout riff found and cardo did not is offered on the branch, once", async () => {
+      const inFe = live("ses_fe", { directory: FE, title: "fe work" })
+      const found = await gatherCandidates(
+        { prUrl: ISO, pr: head },
+        deps({
+          cardo: async () => ({ candidates: [createUser, { ...overview, sessionID: "ses_fe" }], checkouts: [] }),
+          info: async (id) => (id === "ses_fe" ? inFe : server(id)),
+          prCheckouts: async () => [FE],
+          inDirectory: async () => [inFe, live("ses_other", { directory: FE })],
+        })
+      )
+      expect(found.candidates.map((c) => [c.sessionID, c.reasons])).toEqual([
+        ["ses_d80a3771dffeT43bS74DKFDkND", ["mentioned"]],
+        ["ses_fe", ["mentioned", "branch"]],
+        ["ses_other", ["branch"]],
+      ])
+    })
+
+    test("a checkout cardo already reported is not looked into again", async () => {
+      let looked = false
+      const found = await gatherCandidates(
+        { prUrl: ISO, pr: head },
+        deps({
+          cardo: async () => ({ candidates: [], checkouts: [FE] }),
+          prCheckouts: async () => [FE],
+          inDirectory: async () => {
+            looked = true
+            return []
+          },
+        })
+      )
+      expect(looked).toBe(false)
+      expect(found.checkouts).toEqual([FE])
+    })
+  })
+
   test("cardo failing is nothing to offer", async () => {
     const found = await gatherCandidates({ prUrl: PR }, deps({ cardo: async () => Promise.reject(new Error("no cardo")) }))
     expect(found).toEqual({ candidates: [], checkouts: [] })
