@@ -155,6 +155,7 @@ test("ge on a PR keeps the edit, the diff draws it, and Apply absorbs it on your
     `clone: log --no-graph -r ${REMOTE} -T commit_id`,
     "ws: workspace update-stale",
     `ws: new ${REMOTE}`,
+    "ws: workspace update-stale",
     "ws: abandon @",
   ])
   expect(await files.loadEdits(SOURCE)).toMatchObject([{ kind: "pending", base: HEAD, startLine: 3, before: ["const c = 4"], after: ["const c = 40"] }])

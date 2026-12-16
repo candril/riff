@@ -108,6 +108,7 @@ describe("capturePrEdit", () => {
       `clone: jj log --ignore-working-copy --no-graph -r ${originHead(pr)} -T commit_id`,
       "ws: jj workspace update-stale",
       `ws: jj new ${originHead(pr)}`,
+      "ws: jj workspace update-stale",
       "ws: jj abandon @",
     ])
     const stored = await s.files.loadEdits(SOURCE)

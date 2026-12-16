@@ -281,6 +281,7 @@ test("New session on a PR no checkout has: a workspace at its head, a session in
   expect(log).toEqual([
     "jj workspace root --name default --ignore-working-copy @ /src/repo",
     "jj git fetch @ /src/repo",
+    'jj workspace list --ignore-working-copy -T name ++ "\\t" ++ root ++ "\\n" @ /src/repo',
     `jj workspace add --name repo-pr-7 -r remote_bookmarks(exact:"feat/greet", exact:"origin") ${WORKSPACE} @ /src/repo`,
     `session ${WORKSPACE}`,
     "link ses_new",

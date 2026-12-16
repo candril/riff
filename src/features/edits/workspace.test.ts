@@ -7,7 +7,7 @@ const HEAD = "a".repeat(40)
 const ok = (stdout = ""): ExecOutcome => ({ code: 0, stdout, stderr: "" })
 
 /** A jj that answers `jj log` with the remote head, moving it to `fetched` once `jj git fetch` ran. */
-function fakeJj(opts: { remote: string | null; fetched?: string | null; exists?: boolean | ((path: string) => boolean); fail?: string; answer?: (argv: string[]) => ExecOutcome | undefined }) {
+function fakeJj(opts: { remote: string | null; fetched?: string | null; exists?: boolean | ((path: string) => boolean); fail?: string; answer?: (argv: string[], cwd: string) => ExecOutcome | undefined }) {
   const calls: { argv: string[]; cwd: string }[] = []
   let remote = opts.remote
   const deps: EditWorkspaceDeps = {
@@ -15,7 +15,7 @@ function fakeJj(opts: { remote: string | null; fetched?: string | null; exists?:
     exists: (path) => (typeof opts.exists === "function" ? opts.exists(path) : (opts.exists ?? true)),
     exec: async (argv, cwd) => {
       calls.push({ argv, cwd })
-      const answered = opts.answer?.(argv)
+      const answered = opts.answer?.(argv, cwd)
       if (answered) return answered
       const command = argv.slice(1, 3).join(" ")
       if (opts.fail && argv.join(" ").startsWith(opts.fail)) return { code: 1, stdout: "", stderr: "Error: boom" }
@@ -55,6 +55,7 @@ describe("prepareEditWorkspace", () => {
       `/src/r: jj log --ignore-working-copy --no-graph -r ${originHead(pr)} -T commit_id`,
       "/src/r: jj git fetch",
       `/src/r: jj log --ignore-working-copy --no-graph -r ${originHead(pr)} -T commit_id`,
+      `/src/r: jj workspace list --ignore-working-copy -T name ++ "\\t" ++ root ++ "\\n"`,
       `/src/r: jj workspace add --name r-riff-edits -r ${originHead(pr)} ${dir}`,
     ])
   })
@@ -85,7 +86,7 @@ describe("prepareEditWorkspace", () => {
   test("release abandons @ in the workspace", async () => {
     const jj = fakeJj({ remote: HEAD })
     expect(await releaseEditWorkspace(dir, jj.deps)).toBeNull()
-    expect(jj.argvs()).toEqual([`${dir}: jj abandon @`])
+    expect(jj.argvs()).toEqual([`${dir}: jj workspace update-stale`, `${dir}: jj abandon @`])
     const failing = fakeJj({ remote: HEAD, fail: "jj abandon" })
     expect(await releaseEditWorkspace(dir, failing.deps)).toBe("jj abandon failed: boom")
   })
@@ -161,15 +162,47 @@ describe("prepareEditWorkspace", () => {
     expect(await prepareEditWorkspace(pr, HEAD, jj.deps)).toEqual({ kind: "failed", reason: "jj new failed: Concurrent modification; try again" })
   })
 
-  test("a stale clone cannot add the workspace: one line saying what to run where", async () => {
+  const STALE = "Error: The working copy is stale (not updated since operation 1).\nHint: Run `jj workspace update-stale` to update it.\nSee https://docs"
+  const listing = (argv: string[]) => argv[2] === "list" ? ok("default\t/src/r\nold\t\nmine\t/src/agents/mine\nother\t/src/agents/other\n") : undefined
+
+  test("a stale clone: the workspace is added from riff's own workspace, never updating the clone", async () => {
     const jj = fakeJj({
       remote: HEAD,
-      exists: false,
-      answer: (argv) => (argv[2] === "add" ? failed("Error: The working copy is stale (not updated since operation 1).\nHint: Run `jj workspace update-stale` to update it.\nSee https://docs") : undefined),
+      exists: (path) => path !== dir,
+      answer: (argv, cwd) => listing(argv) ?? (argv[2] === "add" && cwd === "/src/r" ? failed(STALE) : undefined),
+    })
+    expect(await prepareEditWorkspace(pr, HEAD, { ...jj.deps, cwd: "/src/agents/mine/sub" })).toEqual({ kind: "ready", directory: dir })
+    expect(jj.argvs().filter((a) => a.includes("workspace add"))).toEqual([`/src/agents/mine: jj workspace add --name r-riff-edits -r ${originHead(pr)} ${dir}`])
+    expect(jj.argvs().some((a) => a.includes("update-stale"))).toBe(false)
+  })
+
+  test("riff runs outside the repo: the clone first, then the other workspaces until one is not stale", async () => {
+    const jj = fakeJj({
+      remote: HEAD,
+      exists: (path) => path !== dir,
+      answer: (argv, cwd) => listing(argv) ?? (argv[2] === "add" && cwd !== "/src/agents/other" ? failed(STALE) : undefined),
+    })
+    expect(await prepareEditWorkspace(pr, HEAD, { ...jj.deps, cwd: "/elsewhere" })).toEqual({ kind: "ready", directory: dir })
+    expect(jj.argvs().filter((a) => a.includes("workspace add")).map((a) => a.split(":")[0])).toEqual(["/src/r", "/src/agents/mine", "/src/agents/other"])
+  })
+
+  test("every workspace stale: one line saying what to run where", async () => {
+    const jj = fakeJj({
+      remote: HEAD,
+      exists: (path) => path !== dir,
+      answer: (argv) => listing(argv) ?? (argv[2] === "add" ? failed(STALE) : undefined),
     })
     expect(await prepareEditWorkspace(pr, HEAD, jj.deps)).toEqual({
       kind: "failed",
-      reason: "jj workspace add failed: /src/r is stale: run `jj workspace update-stale` there, then try again",
+      reason: "jj workspace add failed: /src/r and every other workspace of it are stale: run `jj workspace update-stale` in /src/r, then try again",
+    })
+  })
+
+  test("a stale clone with no other workspace says the same of the clone alone", async () => {
+    const jj = fakeJj({ remote: HEAD, exists: false, answer: (argv) => (argv[2] === "add" ? failed(STALE) : undefined) })
+    expect(await prepareEditWorkspace(pr, HEAD, jj.deps)).toEqual({
+      kind: "failed",
+      reason: "jj workspace add failed: /src/r is stale: run `jj workspace update-stale` in /src/r, then try again",
     })
   })
 })

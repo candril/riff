@@ -181,7 +181,7 @@ async function spawnEditor(argv: string[], cwd: string): Promise<void> {
 /** The processes `ge` runs, for the app; tests hand in their own. */
 export function liveKeepEditsDeps(): Pick<KeepEditsContext, "workspace" | "local" | "spawnEditor" | "tmuxWindow" | "editorCommand"> {
   return {
-    workspace: { findClone: liveStarterDeps.findClone, exec: liveStarterDeps.exec, exists: liveStarterDeps.exists },
+    workspace: { findClone: liveStarterDeps.findClone, exec: liveStarterDeps.exec, exists: liveStarterDeps.exists, cwd: liveStarterDeps.cwd },
     local: { exec: liveStarterDeps.exec, cwd: process.cwd() },
     spawnEditor,
     tmuxWindow: (path, line, opts) => openInTmuxWindowUntilClosed(path, line, opts),

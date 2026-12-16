@@ -15,6 +15,8 @@ export interface EditWorkspaceDeps {
   /** Runs a command in `cwd`; never throws. */
   exec: (argv: string[], cwd: string) => Promise<ExecOutcome>
   exists: (path: string) => boolean
+  /** Where riff runs: the workspace a `jj workspace add` is tried from first. */
+  cwd?: string
 }
 
 /** The PR as the edit workspace needs it. */
@@ -74,7 +76,7 @@ export async function prepareEditWorkspace(pr: EditWorkspacePr, head: string, de
   const directory = editWorkspaceDir(clone, pr.repo)
   const name = editWorkspaceName(pr.repo)
   const add = async (): Promise<PrepareOutcome> => {
-    const added = await addWorkspace(clone, name, originHead(pr), directory, deps.exec)
+    const added = await addWorkspace(clone, name, originHead(pr), directory, deps)
     return added.code === 0 ? { kind: "ready", directory } : failure("jj workspace add", added)
   }
   if (!deps.exists(directory)) return add()
@@ -95,6 +97,8 @@ export async function prepareEditWorkspace(pr: EditWorkspacePr, head: string, de
 
 /** The edits live in the store, not in the workspace: what `ge` wrote there goes. */
 export async function releaseEditWorkspace(directory: string, deps: Pick<EditWorkspaceDeps, "exec">): Promise<string | null> {
+  // The reader's other workspaces may have rewritten the head while the editor was open.
+  await deps.exec(["jj", "workspace", "update-stale"], directory)
   const abandoned = await deps.exec(["jj", "abandon", "@"], directory)
   return abandoned.code === 0 ? null : failure("jj abandon", abandoned).reason
 }

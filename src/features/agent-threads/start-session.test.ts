@@ -50,6 +50,7 @@ test("fetches, adds a workspace at the PR's head bookmark on origin, then starts
   expect(calls).toEqual([
     { argv: ["jj", "workspace", "root", "--name", "default", "--ignore-working-copy"], cwd: "/src/repo" },
     { argv: ["jj", "git", "fetch"], cwd: "/src/repo" },
+    { argv: ["jj", "workspace", "list", "--ignore-working-copy", "-T", 'name ++ "\\t" ++ root ++ "\\n"'], cwd: "/src/repo" },
     {
       argv: ["jj", "workspace", "add", "--name", "repo-pr-7", "-r", 'remote_bookmarks(exact:"feat/greet", exact:"origin")', "/src/agents/repo-pr-7"],
       cwd: "/src/repo",

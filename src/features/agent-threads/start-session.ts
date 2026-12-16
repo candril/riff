@@ -38,6 +38,8 @@ export interface SessionStarterDeps {
   /** Runs a command in `cwd`; never throws. */
   exec: (argv: string[], cwd: string) => Promise<ExecOutcome>
   exists: (path: string) => boolean
+  /** Where riff runs: the workspace a `jj workspace add` is tried from first. */
+  cwd?: string
   createSession: (directory: string, title: string) => Promise<CardoSession>
   /** Where the start is, for the thread's pending row. */
   progress: (step: string) => void
@@ -96,19 +98,59 @@ export async function fetchInClone(clone: string, exec: SessionStarterDeps["exec
  * prune`, which drops only worktrees whose directory is gone) and the add
  * tried once more. Nothing of it is left on disk to lose.
  */
-export async function addWorkspace(clone: string, name: string, revision: string, directory: string, exec: SessionStarterDeps["exec"]): Promise<ExecOutcome> {
+export async function addWorkspace(clone: string, name: string, revision: string, directory: string, deps: AddWorkspaceDeps): Promise<ExecOutcome> {
   // jj creates the workspace's directory but not its parent: `../agents` may not be there yet.
   await mkdir(dirname(directory), { recursive: true }).catch(() => {})
-  const add = () => exec(["jj", "workspace", "add", "--name", name, "-r", revision, directory], clone)
+  const places = await addPlaces(clone, deps)
+  for (const cwd of places) {
+    const added = await addFrom(cwd, clone, name, revision, directory, deps.exec)
+    if (!isStale(added)) return added
+  }
+  // Every one of them is the reader's own checkout: updating it is theirs to do.
+  const where = places.length > 1 ? `${clone} and every other workspace of it are stale` : `${clone} is stale`
+  return { code: 1, stdout: "", stderr: `Error: ${where}: run \`jj workspace update-stale\` in ${clone}, then try again` }
+}
+
+export interface AddWorkspaceDeps {
+  exec: SessionStarterDeps["exec"]
+  exists: (path: string) => boolean
+  /** Where riff runs; its workspace, when it is one of this repo's, is tried first. */
+  cwd?: string
+}
+
+const isStale = (result: ExecOutcome) => result.code !== 0 && /working copy is stale/i.test(result.stderr + result.stdout)
+
+/**
+ * Where `jj workspace add` can run from: jj adds a workspace only from a
+ * working copy it can update, and the reader's agents routinely leave the
+ * default one stale by rewriting its `@` from another workspace. Any
+ * workspace of the repo will do, since the destination is absolute; riff's
+ * own first, then the clone, then the rest as jj lists them. A workspace
+ * made by an older jj has no recorded root and is skipped.
+ */
+async function addPlaces(clone: string, deps: AddWorkspaceDeps): Promise<string[]> {
+  const listed = await deps.exec(["jj", "workspace", "list", "--ignore-working-copy", "-T", 'name ++ "\\t" ++ root ++ "\\n"'], clone)
+  const roots =
+    listed.code === 0
+      ? listed.stdout
+          .split("\n")
+          .map((line) => line.slice(line.indexOf("\t") + 1).trim())
+          .filter((root) => root.startsWith("/") && deps.exists(root))
+      : []
+  const cwd = deps.cwd
+  const own = cwd
+    ? roots.filter((root) => cwd === root || cwd.startsWith(`${root}/`)).sort((a, b) => b.length - a.length)[0]
+    : undefined
+  return [...new Set([...(own ? [own] : []), clone, ...roots])]
+}
+
+/** One add from `cwd`, clearing a leftover of `name` in the clone and trying once more. */
+async function addFrom(cwd: string, clone: string, name: string, revision: string, directory: string, exec: SessionStarterDeps["exec"]): Promise<ExecOutcome> {
+  const add = () => exec(["jj", "workspace", "add", "--name", name, "-r", revision, directory], cwd)
   const cleared = new Set<string>()
   let added = await add()
-  while (added.code !== 0) {
+  while (added.code !== 0 && !isStale(added)) {
     const said = added.stderr + added.stdout
-    // jj adds a workspace only from a working copy it can update, and the
-    // clone is the reader's own checkout: updating it is theirs to do.
-    if (/working copy is stale/i.test(said)) {
-      return { code: added.code, stdout: "", stderr: `Error: ${clone} is stale: run \`jj workspace update-stale\` there, then try again` }
-    }
     const leftover = /missing but already registered worktree/i.test(said) ? "git" : /already exists/i.test(said) ? "jj" : null
     if (!leftover || cleared.has(leftover)) return added
     cleared.add(leftover)
@@ -132,7 +174,7 @@ export type WorkspaceOutcome =
 export async function prepareWorkspace(
   pr: Pick<PrHead, "owner" | "repo" | "number" | "headRef" | "fork">,
   name: string,
-  deps: Pick<SessionStarterDeps, "findClone" | "exec" | "exists" | "progress">
+  deps: Pick<SessionStarterDeps, "findClone" | "exec" | "exists" | "cwd" | "progress">
 ): Promise<WorkspaceOutcome> {
   deps.progress("finding the clone")
   const found = await deps.findClone(pr.owner, pr.repo)
@@ -152,7 +194,7 @@ export async function prepareWorkspace(
   const reused = deps.exists(directory)
   if (!reused) {
     deps.progress(`adding workspace ${directory}`)
-    const added = await addWorkspace(clone, name, headRevision(pr), directory, deps.exec)
+    const added = await addWorkspace(clone, name, headRevision(pr), directory, deps)
     if (added.code !== 0) return { kind: "failed", reason: failureReason("jj workspace add", added) }
   }
   return { kind: "ready", clone, directory, reused }
@@ -191,5 +233,6 @@ export const liveStarterDeps: Omit<SessionStarterDeps, "progress"> = {
   findClone: findLocalClone,
   exec,
   exists: existsSync,
+  cwd: process.cwd(),
   createSession: (directory, title) => createSession(directory, title),
 }
