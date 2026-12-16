@@ -37,7 +37,7 @@ import { slashMatches, slashTrigger } from "./slash"
 import type { ToastState } from "../toast/state"
 import { agentMessageId, agentPanelStops, agentShelfAtStop, agentStopAt, agentThreadAtStop, agentThreadOnLine, agentThreadStops, isPendingRow } from "./adapter"
 import { entrySpans, halfPageEntry, UNLAID } from "../inline-comment-overlay/motions"
-import { gutterWidths } from "../../components/thread-rows-estimate"
+import { threadGutterWidth } from "../../components/thread-rows-estimate"
 import type { Comment } from "../../types"
 import {
   noDispatch,
@@ -195,7 +195,7 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
     const geometry = deps.geometry?.()
     if (!geometry) return
     const order = agentPanelStops(agentThreads.threads(), agentThreads.view())
-    const spans = entrySpans(order, UNLAID, geometry.textWidth, gutterWidths(order))
+    const spans = entrySpans(order, UNLAID, geometry.textWidth, threadGutterWidth(order))
     highlightAndSync(halfPageEntry(spans, agentThreads.highlightedIndex(), direction, geometry.viewportRows))
   }
   const openLinks = (action: "open" | "copy") => {

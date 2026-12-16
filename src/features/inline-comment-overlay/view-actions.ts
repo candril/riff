@@ -22,7 +22,7 @@ import {
 } from "../../state"
 import { stateFilterTarget } from "../../app/view-filter"
 import { commentHunk } from "./hunk"
-import { gutterWidths } from "../../components/thread-rows-estimate"
+import { threadGutterWidth } from "../../components/thread-rows-estimate"
 import { entrySpans, halfPageEntry, UNLAID, type ThreadPanelLayout } from "./motions"
 import { groupIntoThreads, threadRootId } from "../../utils/threads"
 import type { CommentDraftsState } from "./drafts-state"
@@ -232,7 +232,7 @@ export function halfPage(deps: Deps, direction: 1 | -1): void {
     getInlineCommentOverlayDisplayOrder(state),
     layout,
     deps.getPanelTextWidth(),
-    gutterWidths(getInlineCommentOverlayComments(state))
+    threadGutterWidth(getInlineCommentOverlayComments(state))
   )
   highlightEntry(deps, halfPageEntry(spans, state.inlineCommentOverlay.highlightedIndex, direction, layout.viewportRows))
 }

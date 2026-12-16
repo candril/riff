@@ -7,6 +7,7 @@ import type { ThreadPanelInput } from "./thread-panel-model"
 import { attributesAt, bgAt, fgAt, ints, mountRenderable } from "../testing/frame"
 import { colors, theme } from "../theme"
 import type { Comment } from "../types"
+import { agentPanelInput, agentThread } from "../testing/agent-threads"
 
 const WIDTH = 64
 const HEIGHT = 34
@@ -293,6 +294,58 @@ describe("the thread panel's open thread", () => {
 
     const single = rowWith(rows, "▣ shot")
     expect(rows[single]!.indexOf("▣")).toBe(3 + 6)
+  })
+})
+
+describe("the thread panel's one gutter", () => {
+  // Past the panel's inset, the caret's cells, the widest line and the gap after it.
+  const column = 3 + 2 + ":1035".length + 2
+
+  test("starts every author and body at one column across files, as wide as the widest line in the panel asks", async () => {
+    const comments = [
+      comment("a1", 40),
+      comment("a2", 40, { inReplyTo: "a1", author: "bob" }),
+      comment("b1", 1035, { filename: "src/util/format.ts", author: "carol" }),
+      comment("c1", 7, { filename: "src/util/format.ts", author: "dave", isThreadResolved: true }),
+    ]
+    const { rows } = await mountPanel({ comments, scopeFilename: null, openShelves: new Set(["src/util/format.ts"]) }, WIDTH, 40)
+    for (const text of ["alice", "body of a1", "bob", "body of a2", "carol", "body of b1", "dave"]) {
+      expect(rows[rowWith(rows, text)]!.indexOf(text)).toBe(column)
+    }
+    // The line numbers stay where the caret's cells leave them, the caret outside their column.
+    for (const label of [":40 ", ":1035 ", ":7 "]) expect(rows[rowWith(rows, label)]!.indexOf(label)).toBe(3 + 2)
+    expect(rows[rowWith(rows, "alice")]!.slice(3, 5)).toBe("▸ ")
+  })
+
+  test("in the agent panel too: open threads, folded ones and their lost and moved chips", async () => {
+    const threads = [
+      agentThread("t40", { anchor: { filename: "src/greet.ts", line: 40, side: "RIGHT" } }),
+      agentThread("t1035", {
+        anchor: { filename: "src/util/format.ts", line: 1035, side: "RIGHT" },
+        placement: { kind: "moved", fromLine: 1030 },
+      }),
+      agentThread("t9", { anchor: { filename: "src/util/format.ts", line: 9, side: "RIGHT" }, placement: { kind: "lost" } }),
+      agentThread("tpr", { anchor: null }),
+    ]
+    await mounted?.dispose()
+    mounted = await mountRenderable(
+      (renderer) => {
+        island = createThreadPanelIsland(renderer as unknown as CliRenderer)
+        island.update(agentPanelInput(threads, { width: WIDTH }, { toggledThreads: new Set(["tpr"]) }))
+        return island.host
+      },
+      { width: WIDTH, height: HEIGHT }
+    )
+    const rows = (await mounted.frame()).split("\n")
+    for (const text of ["why t40?", "why t1035?", "why t9?", "why tpr?"]) {
+      expect(rows[rowWith(rows, text)]!.indexOf(text)).toBe(column)
+    }
+    for (const y of [rowWith(rows, "why t40?") - 1, rowWith(rows, "why t1035?") - 1]) expect(rows[y]!.indexOf("you")).toBe(column)
+    // An open thread says where its line went beside its author, so the chip follows the one column.
+    const moved = rowWith(rows, "moved :1030")
+    expect(rows[moved]!.indexOf("you")).toBe(column)
+    expect(rows[rowWith(rows, "⊘ lost")]!.indexOf("why t9?")).toBe(column)
+    for (const label of [":40 ", ":1035 ", ":9 ", "PR "]) expect(rows[rowWith(rows, label)]!.indexOf(label)).toBe(3 + 2)
   })
 })
 

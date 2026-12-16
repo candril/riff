@@ -239,7 +239,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   const { comments, mode } = input
   const grouped = input.scopeFilename === null
   const textWidth = threadTextWidth(input.width)
-  const { displayOrder, window, gutters } = windowThreads(
+  const { displayOrder, window, gutter } = windowThreads(
     comments,
     { toggledThreadIds: input.expandedThreadIds, openShelves: input.openShelves },
     input.highlightedIndex,
@@ -254,7 +254,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
   const threads = window.items.map((item, i) => {
     const lead = leads[i]!
     const file = lead.file ? fileHeader(stackItem(item).filename, all, lead, textWidth, input.agent !== undefined) : null
-    const led = { file, gap: lead.gap, textWidth, gutter: gutters.get(stackItem(item).filename) ?? 0 }
+    const led = { file, gap: lead.gap, textWidth, gutter }
     // While a thread is written in, the mark is on what is written, not on where the highlight was left.
     const highlightedId = writing ? undefined : highlighted?.id
     return item.kind === "shelf"

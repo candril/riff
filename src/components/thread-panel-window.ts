@@ -3,7 +3,7 @@ import { panelItems, panelStops, type PanelItem, type ThreadFolds } from "../uti
 import {
   estimatedThreadRows,
   FOLDED_THREAD_ROWS,
-  gutterWidths,
+  threadGutterWidth,
   leadOf,
   leadRows,
   type StackItemKind,
@@ -69,9 +69,9 @@ export function pickVisibleItems(
   highlightedIndex: number,
   windowSize: number,
   budget: ThreadRowBudget,
-  gutters: ReadonlyMap<string, number>
+  gutter: number
 ): ThreadPanelWindow {
-  const rows = { ...budget, gutters }
+  const rows = { ...budget, gutter }
   const highlightedId = displayOrder[highlightedIndex]?.id
   const highlightedItemIdx = Math.max(0, highlightedId ? items.findIndex((item) => holds(item, highlightedId)) : 0)
   const start = budget.viewportRows <= 0
@@ -85,8 +85,8 @@ export function pickVisibleItems(
   }
 }
 
-/** The budget with each file's gutter, which a comment's text is wrapped beside. */
-type RowBudget = ThreadRowBudget & { gutters: ReadonlyMap<string, number> }
+/** The budget with the panel's gutter, which a comment's text is wrapped beside. */
+type RowBudget = ThreadRowBudget & { gutter: number }
 
 /** The rows `items[index]` takes in a stack that starts at `items[start]`, what leads it included. */
 function itemRows(items: readonly PanelItem[], index: number, start: number, budget: RowBudget): number {
@@ -94,13 +94,13 @@ function itemRows(items: readonly PanelItem[], index: number, start: number, bud
   const above = index > start ? items[index - 1] : undefined
   const own = item.kind === "shelf"
     ? FOLDED_THREAD_ROWS
-    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth, budget.gutters.get(item.thread.filename) ?? 0, budget.keepAuthorRow)
+    : estimatedThreadRows(item.thread.comments, item.collapsed, budget.textWidth, budget.gutter, budget.keepAuthorRow)
   return leadRows(leadOf(stackItem(item), above && stackItem(above), budget.grouped)) + own
 }
 
 /** The rows each item of a stack takes, what leads it included, guessed where a body wraps. */
-export function estimatedItemRows(items: readonly PanelItem[], budget: ThreadRowBudget, gutters: ReadonlyMap<string, number>): number[] {
-  return items.map((_, index) => itemRows(items, index, 0, { ...budget, gutters }))
+export function estimatedItemRows(items: readonly PanelItem[], budget: ThreadRowBudget, gutter: number): number[] {
+  return items.map((_, index) => itemRows(items, index, 0, { ...budget, gutter }))
 }
 
 /** The first item of the page `target` is on. */
@@ -153,9 +153,9 @@ export function windowThreads(
 ) {
   const items = panelItems(comments, folds)
   const displayOrder = panelStops(items)
-  const gutters = gutterWidths(comments)
-  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget, gutters)
-  return { displayOrder, window, items, gutters }
+  const gutter = threadGutterWidth(comments)
+  const window = pickVisibleItems(items, displayOrder, highlightedIndex, threadWindowSize(expanded), budget, gutter)
+  return { displayOrder, window, items, gutter }
 }
 
 /**

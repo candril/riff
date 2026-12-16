@@ -208,11 +208,11 @@ describe("the thread panel's threads", () => {
     expect(byKey(model({ comments }), "a1").comments[0]!.gutter).toBe(":3        ")
   })
 
-  test("each file has a gutter of its own", () => {
+  test("every file's threads share one gutter, as wide as the widest line among them", () => {
     const comments = [comment("a1", 1200), comment("z1", 7, { filename: "src/zeta.ts" })]
     const m = model({ comments, scopeFilename: null })
     expect(byKey(m, "a1").comments[0]!.gutter).toBe(":1200  ")
-    expect(byKey(m, "z1").comments[0]!.gutter).toBe(":7  ")
+    expect(byKey(m, "z1").comments[0]!.gutter).toBe(":7     ")
   })
 
   test("says a range by both its ends", () => {
@@ -816,10 +816,10 @@ describe("the PR's conversation in the panel", () => {
 
   test("each entry is a comment under a header of its own, on no line", () => {
     const threads = unscoped({ comments: [prComment, review, comment("c", 3)] }).threads
-    // An entry is on no line, so its group has no gutter; a review says its verdict beside its author.
+    // An entry is on no line, so its gutter is blank, as wide as the code threads' so its author lines up; a review says its verdict beside its author.
     expect(threads.map((t) => [t.comments[0]!.gutter, said(t.comments[0]!.notes)])).toEqual([
-      ["", ""],
-      ["", "review · approved"],
+      ["    ", ""],
+      ["    ", "review · approved"],
       [":3  ", ""],
     ])
     expect(threads.map((t) => t.file?.name ?? null)).toEqual(["PR conversation", null, "greet.ts"])

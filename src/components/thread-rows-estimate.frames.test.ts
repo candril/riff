@@ -6,7 +6,7 @@ import type { Comment } from "../types"
 import { panelItems } from "../utils/threads"
 import { estimatedItemRows } from "./thread-panel-window"
 import type { ThreadPanelInput } from "./thread-panel-model"
-import { estimatedCommentRows, gutterWidths, threadTextWidth } from "./thread-rows-estimate"
+import { estimatedCommentRows, threadGutterWidth, threadTextWidth } from "./thread-rows-estimate"
 
 const WIDTH = 60
 const HEIGHT = 60
@@ -99,7 +99,7 @@ describe("the rows the thread window is chosen by", () => {
         const textWidth = threadTextWidth(WIDTH)
         const items = panelItems(comments, { toggledThreadIds: new Set(), openShelves })
         const budget = { textWidth, viewportRows: 0, grouped }
-        const estimated = estimatedItemRows(items, budget, gutterWidths(comments)).reduce((rows, each) => rows + each, 0)
+        const estimated = estimatedItemRows(items, budget, threadGutterWidth(comments)).reduce((rows, each) => rows + each, 0)
         expect(estimated).toBe(stackRows)
       })
     }
@@ -111,7 +111,7 @@ describe("the rows the thread window is chosen by", () => {
     const textWidth = threadTextWidth(WIDTH)
     const top = (id: string) => layout.tops.get(id)!
     const byId = (id: string) => comments.find((each) => each.id === id)!
-    const gutter = gutterWidths(comments).get("src/a.ts")!
+    const gutter = threadGutterWidth(comments)
     // From a reply to the next thread's first comment, and from a first comment to its reply.
     expect(top("d1") - top("a2")).toBe(estimatedCommentRows(byId("a2"), textWidth, gutter))
     expect(top("a2") - top("a1")).toBe(estimatedCommentRows(byId("a1"), textWidth, gutter))

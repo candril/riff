@@ -105,20 +105,20 @@ export function lineLabel(root: Comment): string {
 }
 
 /**
- * The gutter each file's threads say their line in, by filename: as wide
- * as the file's widest line and the gap after it, so every comment on the
- * file starts in one column whichever thread it is in. It is measured over
- * all the panel's comments, not the ones drawn, so the column does not move
- * as the panel pages. The PR's conversation is on no line and has none.
+ * The gutter every thread says its line in: as wide as the widest line
+ * label in the panel and the gap after it, so every comment starts in one
+ * column whichever thread and file it is in, folded rows and all. It is
+ * measured over all the panel's comments, not the ones drawn, so the column
+ * does not move as the panel pages. A thread on no line leaves its gutter
+ * blank and still lines up.
  */
-export function gutterWidths(comments: readonly Comment[]): Map<string, number> {
-  const widths = new Map<string, number>()
+export function threadGutterWidth(comments: readonly Comment[]): number {
+  let width = 0
   for (const comment of comments) {
     if (comment.inReplyTo || onNoLine(comment)) continue
-    const width = Bun.stringWidth(lineLabel(comment)) + GUTTER_GAP
-    widths.set(comment.filename, Math.max(widths.get(comment.filename) ?? 0, width))
+    width = Math.max(width, Bun.stringWidth(lineLabel(comment)) + GUTTER_GAP)
   }
-  return widths
+  return width
 }
 
 /** What a row draws ahead of a comment's text: the caret's cells and its file's gutter. */
