@@ -120,6 +120,8 @@ import { createAgentThreadsState } from "./features/agent-threads/state"
 import { createEditsState } from "./features/edits/state"
 import { deleteEdit, editFiles, loadEdits, writeEdit } from "./storage/edits"
 import { liveKeepEditsDeps } from "./features/edits/ge"
+import { liveWorkspaceReady } from "./features/edits/workspace-dependencies"
+import { liveExternalToolsIo } from "./features/external-tools/handlers"
 import { liveApplyDeps, type ApplyEditsContext } from "./features/edits/apply-handler"
 import { pendingEditCount } from "./features/edits/state"
 import { editFilesToRead } from "./features/edits/drift"
@@ -1250,6 +1252,18 @@ export async function createApp(options: AppOptions = {}) {
     confirm,
   }
 
+  const keepEditsDeps = liveKeepEditsDeps()
+  const readyWorkspace = liveWorkspaceReady((message, variant) => {
+    toast.show(message, variant)
+    render()
+    setTimeout(() => {
+      if (toast.current()?.message !== message) return
+      toast.clear()
+      render()
+    }, 4000)
+  })
+  const editWorkspaceDeps = { ...keepEditsDeps.workspace, ready: readyWorkspace }
+
   const externalToolsContext: externalTools.ExternalToolsContext = {
     getState: () => state,
     setState: (fn) => { state = fn(state) },
@@ -1264,7 +1278,8 @@ export async function createApp(options: AppOptions = {}) {
     keepEdits: options.filesTarget
       ? undefined
       : {
-          ...liveKeepEditsDeps(),
+          ...keepEditsDeps,
+          workspace: editWorkspaceDeps,
           getState: () => state,
           getHeadSha: () => currentHeadSha,
           target: options.target,
@@ -1277,6 +1292,7 @@ export async function createApp(options: AppOptions = {}) {
           suspendRenderer: () => terminal.suspend(),
           resumeRenderer: () => terminal.resume(),
         },
+    io: liveExternalToolsIo({ filesMode: Boolean(options.filesTarget), editWorkspace: editWorkspaceDeps }),
   }
 
   const yankContext: yank.YankContext = {

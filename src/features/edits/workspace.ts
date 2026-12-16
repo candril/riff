@@ -17,6 +17,8 @@ export interface EditWorkspaceDeps {
   exists: (path: string) => boolean
   /** Where riff runs: the workspace a `jj workspace add` is tried from first. */
   cwd?: string
+  /** Readies a prepared workspace for language servers (`workspace-dependencies.ts`); its failures are its own. */
+  ready?: (directory: string, clone: string) => Promise<unknown>
 }
 
 /** The PR as the edit workspace needs it. */
@@ -59,12 +61,15 @@ async function remoteHead(pr: EditWorkspacePr, cwd: string, deps: EditWorkspaceD
 export async function prepareEditWorkspace(pr: EditWorkspacePr, head: string, deps: EditWorkspaceDeps): Promise<PrepareOutcome> {
   const found = await deps.findClone(pr.owner, pr.repo)
   if (!found) return { kind: "no-clone" }
-
   // The clone may itself be one of the agents' workspaces; riff's sits beside the default one.
   const root = await jjCloneRoot(found, deps.exec)
   if ("failed" in root) return { kind: "failed", reason: root.failed }
-  const { clone } = root
+  const outcome = await prepareIn(root.clone, pr, head, deps)
+  if (outcome.kind === "ready") await deps.ready?.(outcome.directory, root.clone)
+  return outcome
+}
 
+async function prepareIn(clone: string, pr: EditWorkspacePr, head: string, deps: EditWorkspaceDeps): Promise<PrepareOutcome> {
   if ((await remoteHead(pr, clone, deps)) !== head) {
     const fetched = await fetchInClone(clone, deps.exec)
     if (fetched.code !== 0) return failure("jj git fetch", fetched)

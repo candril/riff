@@ -39,23 +39,10 @@ export function followLinkContext(ctx: AppKeyContext): FollowLinkContext {
       return true
     },
     openPath: (candidates, line, tmux) => {
-      void (async () => {
-        // The reading that exists on disk wins; with neither there, the first
-        // is the one the fetch-from-GitHub fallback should ask for.
-        let target = candidates[0]!
-        for (const candidate of candidates) {
-          if (await Bun.file(candidate).exists()) {
-            target = candidate
-            break
-          }
-        }
-
-        if (tmux) {
-          await externalTools.handleOpenPathInTmuxWindow(ctx.externalToolsContext, target, line)
-          return
-        }
-        await externalTools.handleOpenFileAtLine(ctx.externalToolsContext, target, line ?? 0)
-      })()
+      // The handlers open the first reading their checkout has; with none there,
+      // the first is the one the fetch-from-GitHub fallback asks for.
+      if (tmux) void externalTools.handleOpenPathInTmuxWindow(ctx.externalToolsContext, candidates, line)
+      else void externalTools.handleOpenFileAtLine(ctx.externalToolsContext, candidates, line ?? 0)
     },
     openUrl: (url) => {
       openUrl(url)

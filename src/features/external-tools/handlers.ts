@@ -4,7 +4,7 @@
  * Handles opening files in external editors and diff viewers.
  */
 
-import { $ } from "bun"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { AppState } from "../../state"
 import type { VimCursorState } from "../../vim-diff/types"
@@ -21,6 +21,35 @@ import { findLocalRepoPath, checkoutPR } from "../../utils/repo-path"
 import { loadConfig } from "../../config"
 import type { ToastState } from "../toast/state"
 import { openKeepingEdits, type KeepEditsContext } from "../edits/ge"
+import { fileIn, NO_CHECKOUT, withCheckout, type Checkout, type CheckoutDeps } from "./checkout"
+import { liveStarterDeps } from "../agent-threads/start-session"
+
+/** The processes the handlers run and what they read; the app's are live, tests hand in their own. */
+export interface ExternalToolsIo {
+  checkout: CheckoutDeps
+  /** Runs a command in the terminal riff gives up while it runs. */
+  spawn: (argv: string[], cwd: string) => Promise<void>
+  tmuxWindow: typeof openInTmuxWindow
+  tmuxPane: typeof openInTmuxPane
+  insideTmux: () => boolean
+  /** The file at the revision riff shows, for a snapshot. */
+  fetchHead?: (ctx: ExternalToolsContext, filename: string) => Promise<FileContentResult>
+  /** Both sides of the file, for `gd`. */
+  fileVersions?: (ctx: ExternalToolsContext, filename: string) => Promise<FileVersions>
+}
+
+export function liveExternalToolsIo(checkout: Partial<CheckoutDeps> = {}): ExternalToolsIo {
+  return {
+    checkout: { exec: liveStarterDeps.exec, exists: existsSync, cwd: process.cwd(), ...checkout },
+    spawn: async (argv, cwd) => {
+      const proc = Bun.spawn(argv, { cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" })
+      await proc.exited
+    },
+    tmuxWindow: openInTmuxWindow,
+    tmuxPane: openInTmuxPane,
+    insideTmux,
+  }
+}
 
 export interface ExternalToolsContext {
   // State access
@@ -44,6 +73,22 @@ export interface ExternalToolsContext {
   options: { target?: string }
   /** Keeps what `ge` and `gE` change (spec 122); absent where nothing is kept, as in file mode. */
   keepEdits?: KeepEditsContext
+  /** Where files open and how; riff's own directory and processes when absent. */
+  io?: ExternalToolsIo
+}
+
+const ioOf = (ctx: ExternalToolsContext): ExternalToolsIo => ctx.io ?? liveExternalToolsIo()
+
+/** `withCheckout` for this review, saying why the edit workspace could not be used. */
+function inCheckout<T>(ctx: ExternalToolsContext, holds: boolean, shown: string, body: (checkout: Checkout | null) => Promise<T>): Promise<T> {
+  return withCheckout(ctx.getState(), ctx.getHeadSha(), ioOf(ctx).checkout, body, {
+    holds,
+    onFailed: (reason) => toast(ctx, `Edit workspace: ${reason}`, "error", 4000),
+    progress: (step) => {
+      ctx.toast.show(`Opening ${shown}: ${step}…`, "info")
+      ctx.render()
+    },
+  })
 }
 
 /**
@@ -98,100 +143,83 @@ export function showFilePath(ctx: CursorContext & Pick<ExternalToolsContext, "to
 }
 
 /**
- * Whether the checkout in front of us is the revision riff is showing.
+ * Open the real file in $EDITOR in its checkout and block until it exits.
  *
- * In local mode the working copy *is* the diff. In PR mode it only matches
- * when the PR branch is actually checked out — otherwise the file on disk is
- * some other revision, and opening it would quietly show unrelated lines
- * under the diff's line numbers. Cheap enough to ask every time: it's a
- * local `git rev-parse`, no API.
- */
-async function workingCopyIsAtHead(ctx: ExternalToolsContext): Promise<boolean> {
-  if (ctx.getState().appMode !== "pr") return true
-
-  const headSha = ctx.getHeadSha()
-  if (!headSha) return false
-
-  const local = await $`git rev-parse HEAD`.quiet().nothrow()
-  return local.exitCode === 0 && local.stdout.toString().trim() === headSha
-}
-
-/** The real file, when it's both present and the right revision. */
-async function canOpenInPlace(ctx: ExternalToolsContext, filename: string): Promise<boolean> {
-  return (await workingCopyIsAtHead(ctx)) && (await Bun.file(filename).exists())
-}
-
-/**
- * Open the real file in $EDITOR and block until it exits.
- *
- * Preferred over a snapshot wherever the working copy has the file: edits to
- * a temp copy are silently discarded when the editor closes.
+ * Preferred over a snapshot wherever a checkout has the file: edits to a
+ * temp copy are silently discarded when the editor closes, and a temp copy
+ * has no project around it for a language server to find.
  */
 async function openInPlace(
   ctx: ExternalToolsContext,
-  filename: string,
+  absolute: string,
+  cwd: string,
   lineNumber?: number,
 ): Promise<void> {
   const editor = editorCommand()
-  const args = lineNumber ? [...editorWords(editor), `+${lineNumber}`, filename] : [...editorWords(editor), filename]
+  const args = lineNumber ? [...editorWords(editor), `+${lineNumber}`, absolute] : [...editorWords(editor), absolute]
 
   await ctx.suspendRenderer()
   try {
-    const proc = Bun.spawn(args, {
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    })
-    await proc.exited
+    await ioOf(ctx).spawn(args, cwd)
   } finally {
     ctx.resumeRenderer()
     ctx.render()
   }
 }
 
-/**
- * Open a specific file at a specific line in $EDITOR (spec 043).
- * Used for jumping from a CI check annotation to its source location.
- *
- * Strategy:
- *  1. If the file exists in the working copy, open the real file
- *     in-place so edits persist.
- *  2. Otherwise — common in jj repos where the bookmark is fetched
- *     but `@` is elsewhere, so the working copy lacks the PR's
- *     files — fall back to a read-only snapshot fetched from the
- *     PR head on GitHub. Toasts so the user knows it's read-only.
- */
-export async function handleOpenFileAtLine(
-  ctx: ExternalToolsContext,
-  filename: string,
-  lineNumber: number,
-): Promise<void> {
-  if (await Bun.file(filename).exists()) {
-    await openInPlace(ctx, filename, lineNumber > 0 ? lineNumber : undefined)
-    return
-  }
-
-  // Not in working copy — try fetching the PR-head version.
-  const fetched = await fetchHeadContent(ctx, filename)
+/** A read-only snapshot of the file at the head, for when no checkout has it. */
+async function openSnapshot(ctx: ExternalToolsContext, filename: string, lineNumber?: number): Promise<void> {
+  const fetched = await fetchHead(ctx, filename)
   if (!fetched.ok) {
     toast(ctx, `Could not read ${filename} — ${fetched.error}`, "error", 4000)
     return
   }
-
-  toast(ctx, "Read-only snapshot — file not at @", "info")
-  ctx.suspendRenderer()
+  toast(ctx, `${filename}: ${NO_CHECKOUT}`, "info")
+  await ctx.suspendRenderer()
   try {
-    await openFileInEditor(filename, fetched.content, lineNumber > 0 ? lineNumber : undefined)
+    await openFileInEditor(filename, fetched.content, lineNumber)
   } finally {
     ctx.resumeRenderer()
     ctx.render()
   }
+}
+
+/**
+ * Open a specific file at a specific line in $EDITOR (spec 043), or the
+ * first of a link's readings that exists (spec 057). Used for jumping from a
+ * CI check annotation or a followed link to its source location.
+ *
+ * The file opens in its checkout (`checkout.ts`): on a PR with a clone, the
+ * edit workspace at the head, nothing kept of what changes there; else the
+ * repo riff runs in, when it shows what riff does. Without one, a read-only
+ * snapshot fetched at the head.
+ */
+export async function handleOpenFileAtLine(
+  ctx: ExternalToolsContext,
+  filename: string | readonly string[],
+  lineNumber: number,
+): Promise<void> {
+  const candidates = typeof filename === "string" ? [filename] : filename
+  const shown = candidates[0]!
+  const line = lineNumber > 0 ? lineNumber : undefined
+  const opened = await inCheckout(ctx, true, shown, async (checkout) => {
+    const absolute = fileIn(checkout, candidates, ioOf(ctx).checkout)
+    if (!checkout || !absolute) return false
+    ctx.toast.clear()
+    await openInPlace(ctx, absolute, checkout.root, line)
+    return true
+  })
+  if (!opened) await openSnapshot(ctx, shown, line)
 }
 
 /**
  * The file as it exists at the revision riff is showing. PR mode goes to
  * GitHub at the loaded head; local mode reads the working tree.
  */
+function fetchHead(ctx: ExternalToolsContext, filename: string): Promise<FileContentResult> {
+  return (ioOf(ctx).fetchHead ?? fetchHeadContent)(ctx, filename)
+}
+
 async function fetchHeadContent(
   ctx: ExternalToolsContext,
   filename: string,
@@ -230,27 +258,8 @@ export async function handleOpenFileInEditor(ctx: ExternalToolsContext): Promise
 
   if (ctx.keepEdits && (await openKeepingEdits(ctx.keepEdits, filename, lineNumber))) return
 
-  if (await canOpenInPlace(ctx, filename)) {
-    ctx.toast.clear()
-    await openInPlace(ctx, filename, lineNumber)
-    return
-  }
-
-  ctx.toast.show(`Opening ${filename}...`, "info")
-  ctx.render()
-
   try {
-    const fetched = await fetchHeadContent(ctx, filename)
-    if (!fetched.ok) {
-      toast(ctx, `Could not fetch ${filename} — ${fetched.error}`, "error", 4000)
-      return
-    }
-
-    ctx.toast.clear()
-    ctx.suspendRenderer()
-    await openFileInEditor(filename, fetched.content, lineNumber)
-    ctx.resumeRenderer()
-    ctx.render()
+    await handleOpenFileAtLine(ctx, filename, lineNumber ?? 0)
   } catch (err) {
     ctx.resumeRenderer()
     const msg = err instanceof Error ? err.message : "Unknown error"
@@ -289,7 +298,8 @@ export async function handleDiffFileInEditor(
     toast(ctx, "No file selected", "info", 2000)
     return
   }
-  if (opts.tmux && !insideTmux()) {
+  const io = ioOf(ctx)
+  if (opts.tmux && !io.insideTmux()) {
     toast(ctx, "Not running inside tmux", "info")
     return
   }
@@ -297,56 +307,58 @@ export async function handleDiffFileInEditor(
   ctx.toast.show(`Diffing ${filename}…`, "info")
   ctx.render()
 
-  const versions = await fileVersions(ctx, filename)
+  const versions = await (io.fileVersions ?? fileVersions)(ctx, filename)
   if (!versions.ok) {
     toast(ctx, `Could not read ${filename} — ${versions.error}`, "error", 4000)
     return
   }
 
-  const temps: string[] = []
+  // The old side has nothing to write back to; it is a snapshot wherever riff runs.
   const oldPath = await writeSnapshotFile(`old-${filename.split("/").pop()}`, versions.old)
-  temps.push(oldPath)
 
-  let newPath = filename
-  if (!(await canOpenInPlace(ctx, filename))) {
-    newPath = await writeSnapshotFile(filename, versions.new)
-    temps.push(newPath)
-  }
+  await inCheckout(ctx, !opts.tmux, filename, async (checkout) => {
+    const temps = [oldPath]
+    const inPlace = fileIn(checkout, [filename], io.checkout)
+    const newPath = inPlace ?? (await writeSnapshotFile(filename, versions.new))
+    if (!inPlace) temps.push(newPath)
+    const cwd = checkout && inPlace ? checkout.root : io.checkout.cwd
+    const argv = diffCommand(loadConfig().editor.diff, oldPath, newPath)
 
-  const argv = diffCommand(loadConfig().editor.diff, oldPath, newPath)
-
-  if (opts.tmux) {
-    const opened = await openInTmuxPane(argv, { cwd: process.cwd(), removeWhenClosed: temps })
-    if (!opened.ok) {
-      toast(ctx, `tmux: ${opened.error}`, "error")
+    if (opts.tmux) {
+      const opened = await io.tmuxPane(argv, { cwd, removeWhenClosed: temps })
+      if (!opened.ok) {
+        toast(ctx, `tmux: ${opened.error}`, "error")
+        return
+      }
+      toast(ctx, inPlace ? `Diffing ${filename} in a tmux pane` : `Diffing ${filename} in a tmux pane: ${NO_CHECKOUT}`, inPlace ? "success" : "info", 2000)
       return
     }
-    toast(ctx, `Diffing ${filename} in a tmux pane`, "success", 2000)
-    return
-  }
 
-  ctx.toast.clear()
-  ctx.suspendRenderer()
-  try {
-    const proc = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
-    await proc.exited
-  } catch (err) {
-    toast(ctx, `Could not run the diff command: ${err instanceof Error ? err.message : err}`, "error", 4000)
-  } finally {
-    ctx.resumeRenderer()
-    ctx.render()
-    await Promise.all(temps.map((path) => unlink(path).catch(() => {})))
-  }
+    if (inPlace) ctx.toast.clear()
+    else toast(ctx, `${filename}: ${NO_CHECKOUT}`, "info")
+    await ctx.suspendRenderer()
+    try {
+      await io.spawn(argv, cwd)
+    } catch (err) {
+      toast(ctx, `Could not run the diff command: ${err instanceof Error ? err.message : err}`, "error", 4000)
+    } finally {
+      ctx.resumeRenderer()
+      ctx.render()
+      await Promise.all(temps.map((path) => unlink(path).catch(() => {})))
+    }
+  })
 }
 
 /**
  * The file as it is now and as it was before the change. In local mode the
  * "before" is the diff's own base; in PR mode it is the PR's.
  */
+export type FileVersions = { ok: true; old: string; new: string } | { ok: false; error: string }
+
 async function fileVersions(
   ctx: ExternalToolsContext,
   filename: string,
-): Promise<{ ok: true; old: string; new: string } | { ok: false; error: string }> {
+): Promise<FileVersions> {
   const { appMode, prInfo } = ctx.getState()
   if (appMode === "pr" && prInfo) {
     const { owner, repo, number, baseRef } = prInfo
@@ -382,7 +394,7 @@ export async function handleOpenFileInTmuxWindow(ctx: ExternalToolsContext): Pro
     toast(ctx, "No file selected", "info")
     return
   }
-  if (!insideTmux()) {
+  if (!ioOf(ctx).insideTmux()) {
     toast(ctx, "Not running inside tmux", "info")
     return
   }
@@ -396,37 +408,40 @@ export async function handleOpenFileInTmuxWindow(ctx: ExternalToolsContext): Pro
  */
 export async function handleOpenPathInTmuxWindow(
   ctx: ExternalToolsContext,
-  filename: string,
+  filename: string | readonly string[],
   lineNumber?: number,
 ): Promise<void> {
-  if (!insideTmux()) {
+  const io = ioOf(ctx)
+  if (!io.insideTmux()) {
     toast(ctx, "Not running inside tmux", "info")
     return
   }
+  const candidates = typeof filename === "string" ? [filename] : filename
+  const shown = candidates[0]!
 
-  if (await canOpenInPlace(ctx, filename)) {
-    const opened = await openInTmuxWindow(filename, lineNumber, { cwd: process.cwd() })
-    if (!opened.ok) {
-      toast(ctx, `tmux: ${opened.error}`, "error")
-      return
-    }
-    toast(ctx, `Opened ${filename} in a new tmux window`, "success", 2000)
-    return
-  }
+  const opened = await inCheckout(ctx, false, shown, async (checkout) => {
+    const absolute = fileIn(checkout, candidates, io.checkout)
+    if (!checkout || !absolute) return false
+    const result = await io.tmuxWindow(absolute, lineNumber, { cwd: checkout.root })
+    if (!result.ok) toast(ctx, `tmux: ${result.error}`, "error")
+    else toast(ctx, `Opened ${shown} in a new tmux window`, "success", 2000)
+    return true
+  })
+  if (opened) return
 
-  const fetched = await fetchHeadContent(ctx, filename)
+  const fetched = await fetchHead(ctx, shown)
   if (!fetched.ok) {
-    toast(ctx, `Could not fetch ${filename} — ${fetched.error}`, "error", 4000)
+    toast(ctx, `Could not fetch ${shown} — ${fetched.error}`, "error", 4000)
     return
   }
 
-  const snapshot = await writeSnapshotFile(filename, fetched.content)
-  const opened = await openInTmuxWindow(snapshot, lineNumber, { removeWhenClosed: true })
-  if (!opened.ok) {
-    toast(ctx, `tmux: ${opened.error}`, "error")
+  const snapshot = await writeSnapshotFile(shown, fetched.content)
+  const result = await io.tmuxWindow(snapshot, lineNumber, { removeWhenClosed: true })
+  if (!result.ok) {
+    toast(ctx, `tmux: ${result.error}`, "error")
     return
   }
-  toast(ctx, `Opened ${filename} in tmux — read-only snapshot`, "info")
+  toast(ctx, `Opened ${shown} in tmux: ${NO_CHECKOUT}`, "info")
 }
 
 /**

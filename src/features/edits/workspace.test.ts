@@ -77,6 +77,20 @@ describe("prepareEditWorkspace", () => {
     expect(await prepareEditWorkspace(pr, HEAD, jj.deps)).toEqual({ kind: "failed", reason: "feat/x is not on origin" })
   })
 
+  test("a ready workspace is readied for language servers with the clone it belongs to; a failed one is not", async () => {
+    const readied: [string, string][] = []
+    const ready = async (directory: string, clone: string) => {
+      readied.push([directory, clone])
+    }
+    const jj = fakeJj({ remote: HEAD })
+    expect(await prepareEditWorkspace(pr, HEAD, { ...jj.deps, ready })).toEqual({ kind: "ready", directory: dir })
+    expect(readied).toEqual([[dir, "/src/r"]])
+
+    const moved = fakeJj({ remote: "old", fetched: "newer" })
+    await prepareEditWorkspace(pr, HEAD, { ...moved.deps, ready })
+    expect(readied).toHaveLength(1)
+  })
+
   test("no clone", async () => {
     const jj = fakeJj({ remote: HEAD })
     expect(await prepareEditWorkspace(pr, HEAD, { ...jj.deps, findClone: async () => null })).toEqual({ kind: "no-clone" })
