@@ -143,7 +143,7 @@ function commentRows(comment: Comment, textWidth: number, gutter: number, author
     if (line.trim() !== "") rows += fenced || fence ? 1 : wordWrapRows(line, bodyWidth)
     if (fence) fenced = !fenced
   }
-  const reactions = comment.reactions?.some((reaction) => reaction.count > 0 || reaction.viewerHasReacted) ? 1 : 0
+  const reactions = comment.reactions?.some((reaction) => reaction.count > 0 || reaction.viewerHasReacted) || comment.agentReactions?.length ? 1 : 0
   // A message without its author row still has a row: its text starts on the row the author's would be.
   return Math.max(1, (authorRow ? AUTHOR_ROWS : 0) + rows + body.images.length + reactions)
 }

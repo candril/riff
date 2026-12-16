@@ -23,6 +23,39 @@ export interface AgentMessage {
   file?: string
   /** The reviewer's reactions, in the order of REACTION_CONTENT; left out while there are none. */
   reactions?: ReactionContent[]
+  /** opencode's (`riff threads react`), in the order of AGENT_REACTIONS; left out while there are none. */
+  agentReactions?: AgentReaction[]
+}
+
+/**
+ * What opencode reacts with in place of a message: it took the thread up,
+ * it is done, it failed. Not GitHub's reactions: these never leave riff.
+ */
+export const AGENT_REACTIONS = { eyes: "👀", done: "✅", failed: "❌" } as const
+export type AgentReaction = keyof typeof AGENT_REACTIONS
+export const AGENT_REACTION_NAMES = Object.keys(AGENT_REACTIONS) as AgentReaction[]
+
+/** `eyes`, `done`, `failed`, their emoji, or the usual other names for them; null for anything else. */
+export function parseAgentReaction(word: string): AgentReaction | null {
+  const aliases: Record<string, AgentReaction> = {
+    eyes: "eyes", "👀": "eyes",
+    done: "done", "✅": "done", check: "done", white_check_mark: "done",
+    failed: "failed", "❌": "failed", x: "failed", fail: "failed",
+  }
+  return aliases[word.trim().replace(/^:|:$/g, "").toLowerCase()] ?? null
+}
+
+/**
+ * The state opencode's reactions on the thread's last message of yours say:
+ * ❌ failed, ✅ done, 👀 working; null without any.
+ */
+export function reactionState(messages: readonly AgentMessage[]): "working" | "done" | "failed" | null {
+  const asked = messages.findLast((message) => message.author === "you")
+  const reacted = asked?.agentReactions ?? []
+  if (reacted.includes("failed")) return "failed"
+  if (reacted.includes("done")) return "done"
+  if (reacted.includes("eyes")) return "working"
+  return null
 }
 
 /** Anchored as a comment is: the last line of the range, and its first where it spans several. */

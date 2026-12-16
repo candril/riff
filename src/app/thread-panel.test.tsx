@@ -19,6 +19,12 @@ import { composerTextareaIn } from "../testing/composer"
 import { trimFrame } from "../testing/frame"
 import { mergeComments } from "../features/comment-poll/poll"
 import type { Comment } from "../types"
+import { mkdtemp, rm } from "fs/promises"
+import { tmpdir } from "os"
+import { join } from "path"
+import { createThread, loadAgentThreads } from "../storage/agent-threads"
+import { runThreadsCli } from "../cli/threads"
+import { agentThreadsAsComments } from "../features/agent-threads/adapter"
 
 const HEIGHT = 30
 
@@ -223,6 +229,31 @@ test("a reaction toggled on a comment leaves the reactions of the state before i
   await draw(setup)
   expect(before).toEqual([thumbs, heart])
   expect(thumbs).toEqual({ content: "+1", count: 1, viewerHasReacted: false })
+})
+
+test("opencode's 👀 and ✅ from `riff threads react` show as pills under the reviewer's message", async () => {
+  const home = process.env.HOME
+  process.env.HOME = await mkdtemp(join(tmpdir(), "riff-react-pills-"))
+  try {
+    const source = "gh:owner/repo#7"
+    await createThread(source, {
+      id: "3f9c2a1e-0000-4000-8000-000000000001",
+      anchor: { filename: "src/greet.ts", line: 3, side: "RIGHT" },
+      message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "/oc drop the cache" },
+    })
+    const quiet = { out: () => {}, error: () => {}, currentPr: async () => source }
+    expect(await runThreadsCli(["react", "3f9c", "👀"], quiet)).toBe(0)
+    expect(await runThreadsCli(["react", "3f9c", "✅"], quiet)).toBe(0)
+    const comments = agentThreadsAsComments(await loadAgentThreads(source), new Map(), false)
+    const { setup, island } = await mountPanel(64)
+    island.update(input(64, { comments, line: 3 }))
+    const { frame } = await draw(setup)
+    expect(frame).toContain("drop the cache")
+    expect(frame).toMatch(/👀 1\s+✅ 1/)
+  } finally {
+    await rm(process.env.HOME!, { recursive: true, force: true })
+    process.env.HOME = home
+  }
 })
 
 const DIFF = `diff --git a/src/greet.ts b/src/greet.ts

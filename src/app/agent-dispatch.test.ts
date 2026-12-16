@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
 import { sendAgentMessage } from "../features/agent-threads/compose"
+import { terseRules } from "../features/agent-threads/invite"
 import { createAgentThreadsState, type AgentThreadsLoader } from "../features/agent-threads/state"
 import { fakeAgent } from "../features/chat/fake-agent"
 import type { CardoSession } from "../providers/opencode/cardo"
@@ -88,7 +89,9 @@ test("an invite goes to the lead with the thread, and the session's reports land
   const transport = transports[0]!
   const thread = (await send("/opencode inline this"))!
   expect(transport.sent).toHaveLength(1)
-  expect(transport.sent[0]!.prompt).toBe(`riff thread ${thread.id} · owner/repo#1 · src/greet.ts:2\n\nyou: inline this`)
+  expect(transport.sent[0]!.prompt).toBe(
+    [`riff thread ${thread.id} · owner/repo#1 · src/greet.ts:2`, ...terseRules(thread), "", "you: inline this"].join("\n")
+  )
   await eventually(async () => expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("queued"))
 
   transport.emit({ kind: "working", threadId: thread.id })

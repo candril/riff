@@ -53,7 +53,11 @@ test("the full transcript names every author and gives opencode's summary with i
   expect(prompt).toContain(
     "--- opencode (the session that wrote the PR), 2026-12-14 10:05 - it reports: edited 2 files\nSwitched back, pushed.",
   )
-  expect(prompt.endsWith("Answer the reviewer's last message. Your answer is your next message in this thread.")).toBe(true)
+  expect(
+    prompt.endsWith(
+      "Answer the reviewer's last message in three lines at most, unless they ask for detail: no recap, no summary. Your answer is your next message in this thread."
+    )
+  ).toBe(true)
 })
 
 test("what is new carries only those messages, and the summary only on opencode's latest", () => {

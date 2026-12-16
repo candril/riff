@@ -1,9 +1,18 @@
 import { randomBytes, randomUUID } from "crypto"
 import { mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises"
 import { join } from "path"
-import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/types"
 import { outlivedByReply } from "../features/agent-threads/evidence"
 import {
+  reactionState,
+  type AgentMessage,
+  type AgentReaction,
+  type AgentThreadAnchor,
+  type AgentThreadState,
+} from "../features/agent-threads/types"
+import {
+  addAgentReactionIn,
+  parseAgentReactions,
+  type ThreadAgentReactions,
   applyThreadPatch,
   parseFrontmatterBlock,
   parseReactions,
@@ -28,6 +37,7 @@ export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
  *   agent-threads/<thread-id>/thread.md                       frontmatter only, rewritten whole
  *   agent-threads/<thread-id>/<time>-<author>-<rand>.md       one per message, written once
  *   agent-threads/<thread-id>/reactions.md                    the reviewer's reactions by message file, rewritten whole
+ *   agent-threads/<thread-id>/opencode-reactions.md           opencode's 👀 ✅ ❌ the same way (`riff threads react`)
  *
  * A message is never rewritten, so riff, the opencode bridge and a hand edit
  * can each add one without reading the others: no lock, nothing to merge.
@@ -39,6 +49,8 @@ export type { StoredAgentThread, ThreadPatch } from "./agent-threads-md"
 
 const THREAD_FILE = "thread.md"
 const REACTIONS_FILE = "reactions.md"
+const AGENT_REACTIONS_FILE = "opencode-reactions.md"
+const NOT_MESSAGES = new Set([THREAD_FILE, REACTIONS_FILE, AGENT_REACTIONS_FILE])
 
 export const agentThreadsDir = (source: string, home?: string) => join(reviewStoreDir(source, home), "agent-threads")
 const threadDir = (source: string, id: string, home?: string) => join(agentThreadsDir(source, home), id)
@@ -96,9 +108,10 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
   const meta = parseThreadMeta(id, content)
   if (!meta) return null
   const reactions = entries.includes(REACTIONS_FILE) ? await readReactions(dir) : new Map<string, ReactionContent[]>()
+  const agentReactions: ThreadAgentReactions = entries.includes(AGENT_REACTIONS_FILE) ? await readAgentReactions(dir) : new Map()
   const messages = await Promise.all(
     entries
-      .filter((file) => file !== THREAD_FILE && file !== REACTIONS_FILE && file.endsWith(".md") && !file.startsWith("."))
+      .filter((file) => !NOT_MESSAGES.has(file) && file.endsWith(".md") && !file.startsWith("."))
       .map(async (file) => {
         const message = await readFile(join(dir, file), "utf8").then(parseMessage, () => null)
         return message ? { ...message, file } : null
@@ -109,18 +122,36 @@ async function loadThread(source: string, id: string, home?: string): Promise<St
     .sort(byTime)
     .map((message) => {
       const reacted = reactions.get(message.file)
-      return reacted ? { ...message, reactions: reacted } : message
+      const acked = agentReactions.get(message.file)
+      return { ...message, ...(reacted ? { reactions: reacted } : {}), ...(acked ? { agentReactions: acked } : {}) }
     })
   // Read as done, never rewritten: the event that should have ended it may never come, and no session need be asked.
   if (outlivedByReply({ ...meta, messages: sorted })) {
     const { stateAt: _, ...rest } = meta
     return { ...rest, state: "done", summary: null, messages: sorted }
   }
-  return { ...meta, messages: sorted }
+  return { ...meta, state: stateAfterReactions(meta.state, sorted), messages: sorted }
+}
+
+/**
+ * opencode's reactions outrank a stored state they came after: the
+ * transport writes queued or working on its own clock, and one written
+ * after 👀 or ✅ would otherwise keep the thread waiting. A reaction ends
+ * queued; ✅ and ❌ end working.
+ */
+function stateAfterReactions(stored: AgentThreadState, messages: readonly AgentMessage[]): AgentThreadState {
+  const said = reactionState(messages)
+  if (!said) return stored
+  if (stored === "queued") return said
+  if (stored === "working" && said !== "working") return said
+  return stored
 }
 
 const readReactions = (dir: string): Promise<ThreadReactions> =>
   readFile(join(dir, REACTIONS_FILE), "utf8").then(parseReactions, () => new Map())
+
+const readAgentReactions = (dir: string): Promise<ThreadAgentReactions> =>
+  readFile(join(dir, AGENT_REACTIONS_FILE), "utf8").then(parseAgentReactions, () => new Map())
 
 /** Every thread of the PR, oldest first. A thread or message that cannot be read is left out, never thrown. */
 export async function loadAgentThreads(source: string, home?: string): Promise<StoredAgentThread[]> {
@@ -257,6 +288,26 @@ export async function toggleReaction(
   })
 }
 
+/**
+ * Adds opencode's `reaction` to the message stored as `file`; returns the
+ * message's reactions of opencode's after. Adding one it already has
+ * changes nothing. Safe to call from several processes at once.
+ */
+export async function addAgentReaction(
+  source: string,
+  threadId: string,
+  file: string,
+  reaction: AgentReaction,
+  home?: string
+): Promise<AgentReaction[]> {
+  const dir = threadDir(source, threadId, home)
+  return withThreadLock(dir, async () => {
+    const next = addAgentReactionIn(await readAgentReactions(dir), file, reaction)
+    await writeAtomic(join(dir, AGENT_REACTIONS_FILE), serializeReactions(next))
+    return next.get(file) ?? []
+  })
+}
+
 export async function setThreadState(
   source: string,
   threadId: string,
@@ -278,5 +329,7 @@ export function threadFiles(home?: string) {
     patchThread: (source: string, threadId: string, patch: ThreadPatch) => patchThread(source, threadId, patch, home),
     toggleReaction: (source: string, threadId: string, file: string, content: ReactionContent) =>
       toggleReaction(source, threadId, file, content, home),
+    addAgentReaction: (source: string, threadId: string, file: string, reaction: AgentReaction) =>
+      addAgentReaction(source, threadId, file, reaction, home),
   }
 }

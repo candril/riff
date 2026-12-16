@@ -1,4 +1,6 @@
 import {
+  AGENT_REACTION_NAMES,
+  type AgentReaction,
   type AgentAuthor,
   type AgentMessage,
   type AgentThread,
@@ -244,7 +246,7 @@ export function parseReactions(content: string): ThreadReactions {
   return reactions
 }
 
-export function serializeReactions(reactions: ThreadReactions): string {
+export function serializeReactions(reactions: ReadonlyMap<string, readonly string[]>): string {
   const meta: Frontmatter = new Map()
   for (const [file, contents] of [...reactions].sort(([a], [b]) => a.localeCompare(b))) {
     if (contents.length > 0) meta.set(file, contents.join(" "))
@@ -259,6 +261,35 @@ export function toggleReactionIn(reactions: ThreadReactions, file: string, conte
   const out = new Map(reactions)
   if (next.length > 0) out.set(file, next)
   else out.delete(file)
+  return out
+}
+
+/** opencode's reactions, by message file name. */
+export type ThreadAgentReactions = Map<string, AgentReaction[]>
+
+/** `opencode-reactions.md`, in reactions.md's format with AGENT_REACTIONS' names (`<file>.md: eyes done`). */
+export function parseAgentReactions(content: string): ThreadAgentReactions {
+  const parsed = parseFrontmatterBlock(content)
+  const reactions: ThreadAgentReactions = new Map()
+  if (!parsed) return reactions
+  for (const [file, value] of parsed.meta) {
+    if (typeof value !== "string") continue
+    const words = new Set(value.split(/\s+/))
+    const known = AGENT_REACTION_NAMES.filter((name) => words.has(name))
+    if (known.length > 0) reactions.set(file, known)
+  }
+  return reactions
+}
+
+/**
+ * `reaction` added to the message's; ✅ and ❌ each take the other off, the
+ * last word on how it went being the one that holds.
+ */
+export function addAgentReactionIn(reactions: ThreadAgentReactions, file: string, reaction: AgentReaction): ThreadAgentReactions {
+  const outcome: AgentReaction[] = ["done", "failed"]
+  const current = (reactions.get(file) ?? []).filter((r) => !(outcome.includes(reaction) && outcome.includes(r)))
+  const out = new Map(reactions)
+  out.set(file, AGENT_REACTION_NAMES.filter((name) => name === reaction || current.includes(name)))
   return out
 }
 

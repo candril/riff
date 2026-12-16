@@ -328,7 +328,15 @@ thread when:
   `metadata.sessionID` on success. Tied this way it speaks for the thread
   for that run only. One child can hold several threads.
 
-The thread's state follows these rules, and nothing else writes it:
+opencode keeps the thread terse: `riff threads react <id> 👀` when it
+takes the thread up, `✅` (or `❌`) and one line at most when done, text
+only to ask or answer a question. The reaction goes on the reviewer's last
+message (`--message <n>` for another), is kept in the thread's
+`opencode-reactions.md` and shows as a pill under it. 👀 makes the thread
+working, ✅ done, ❌ failed; read back, a stored queued after any of them,
+or a stored working after ✅ or ❌, gives way to what the reaction says.
+
+The thread's state follows these rules, and the reactions above:
 
 - **queued** while riff's prompt sits in the lead's inbox, and only then.
 - **working** from the moment a turn of the lead takes the prompt

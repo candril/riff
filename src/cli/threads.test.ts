@@ -269,6 +269,70 @@ describe("riff threads reply", () => {
   })
 })
 
+describe("riff threads react", () => {
+  const ID = "3f9c2a1e-0000-4000-8000-000000000001"
+  const reactedOf = async () => (await loadAgentThreads(SOURCE)).find((t) => t.id === ID)!
+
+  test("👀 goes on the reviewer's last message and makes the thread working, ✅ done; list and show say so", async () => {
+    await withHome(async () => {
+      await seed()
+      await appendMessage(SOURCE, ID, { author: "opencode", at: "2026-12-14T10:00:05.000Z", body: "Which one?" })
+      await appendMessage(SOURCE, ID, { author: "you", at: "2026-12-14T10:01:00.000Z", body: "/oc the outer" })
+      await patchThread(SOURCE, ID, { state: "queued" })
+      const { out, run } = cli()
+      expect(await run("react", "3f9c", "👀")).toBe(0)
+      expect(out).toEqual(["Reacted 👀 on 3f9c2a1e"])
+      let thread = await reactedOf()
+      expect(thread.state).toBe("working")
+      expect(thread.messages.map((m) => m.agentReactions)).toEqual([undefined, undefined, ["eyes"]])
+
+      expect(await run("react", "3f9c", "done")).toBe(0)
+      thread = await reactedOf()
+      expect(thread.state).toBe("done")
+      expect(thread.messages[2]!.agentReactions).toEqual(["eyes", "done"])
+      const listed = cli()
+      await listed.run("list")
+      expect(listed.out[0]).toBe("3f9c2a1e  src/a.ts:12  [done]  you: /oc the outer  👀 ✅")
+    })
+  })
+
+  test("❌ makes it failed and takes ✅ off; --message picks another message; a bad emoji or number is a usage error", async () => {
+    await withHome(async () => {
+      await seed()
+      await patchThread(SOURCE, ID, { state: "working", summary: "stale reason" })
+      const { error, run } = cli()
+      expect(await run("react", "3f9c", "✅")).toBe(0)
+      expect(await run("react", "3f9c", ":x:")).toBe(0)
+      const thread = await reactedOf()
+      expect(thread).toMatchObject({ state: "failed", summary: null })
+      expect(thread.messages[0]!.agentReactions).toEqual(["failed"])
+
+      expect(await run("react", "3f9c", "👍")).toBe(2)
+      expect(error.join("\n")).toContain("react takes 👀 (eyes), ✅ (done) or ❌ (failed), not 👍")
+      expect(await run("react", "3f9c", "👀", "--message", "4")).toBe(2)
+      expect(await run("react", "3f9c", "👀", "--message", "0")).toBe(0)
+      expect((await reactedOf()).messages[0]!.agentReactions).toEqual(["eyes", "failed"])
+    })
+  })
+
+  test("a stored queued the transport writes after 👀 reads as working, and one after ✅ as done", async () => {
+    await withHome(async () => {
+      await seed()
+      const { run } = cli()
+      await run("react", "3f9c", "👀")
+      await patchThread(SOURCE, ID, { state: "queued" })
+      expect((await reactedOf()).state).toBe("working")
+      await run("react", "3f9c", "✅")
+      await patchThread(SOURCE, ID, { state: "working" })
+      expect((await reactedOf()).state).toBe("done")
+      // A new message of the reviewer's has no reaction yet: it waits again.
+      await appendMessage(SOURCE, ID, { author: "you", at: "2026-12-14T10:02:00.000Z", body: "/oc and the inner" })
+      await patchThread(SOURCE, ID, { state: "queued" })
+      expect((await reactedOf()).state).toBe("queued")
+    })
+  })
+})
+
 describe("riff threads resolve", () => {
   test("marks the thread resolved and leaves the others", async () => {
     await withHome(async () => {

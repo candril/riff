@@ -6,6 +6,7 @@
  *   riff threads list [--json] [--pr <pr>]
  *   riff threads show <id> [--json] [--pr <pr>]
  *   riff threads reply <id> <text> [--pr <pr>]
+ *   riff threads react <id> <👀|✅|❌> [--message <n>] [--pr <pr>]
  *   riff threads resolve <id> [--pr <pr>]
  *   riff threads new <file:line|file:start-end|pr> <text> [--pr <pr>]
  *   riff threads install-skill
@@ -20,8 +21,22 @@
 import { readFile } from "fs/promises"
 import { join } from "path"
 import { parsePrLink } from "../features/deep-link/parse"
-import type { AgentMessage, AgentThreadAnchor } from "../features/agent-threads/types"
-import { appendMessage, createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../storage/agent-threads"
+import {
+  AGENT_REACTIONS,
+  parseAgentReaction,
+  type AgentMessage,
+  type AgentReaction,
+  type AgentThreadAnchor,
+} from "../features/agent-threads/types"
+import {
+  addAgentReaction,
+  appendMessage,
+  createThread,
+  loadAgentThreads,
+  patchThread,
+  type StoredAgentThread,
+  type ThreadPatch,
+} from "../storage/agent-threads"
 import { hashLine } from "../utils/line-hash"
 import { anchorDrift } from "../features/agent-threads/drift"
 import { installOpencodeSkill } from "./opencode-skill"
@@ -32,6 +47,7 @@ export const THREADS_USAGE = [
   "usage: riff threads list [--json] [--pr <pr|owner/repo@bookmark>]",
   "       riff threads show <id> [--json] [--pr <pr>]",
   "       riff threads reply <id> <text> [--pr <pr>]",
+  "       riff threads react <id> <👀|✅|❌> [--message <n>] [--pr <pr>]",
   "       riff threads resolve <id> [--pr <pr>]",
   "       riff threads new <file:line|pr> <text> [--pr <pr>]",
   "       riff threads install-skill",
@@ -161,9 +177,13 @@ function oneLine(body: string, max = 80): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
-/** The reviewer's reactions as their emoji, after two spaces; empty without any. */
+/** The reviewer's reactions as their emoji, then opencode's, after two spaces; empty without any. */
 function reactionsOf(message: AgentMessage): string {
-  return message.reactions?.length ? `  ${message.reactions.map((content) => REACTION_META[content].emoji).join(" ")}` : ""
+  const emoji = [
+    ...(message.reactions ?? []).map((content) => REACTION_META[content].emoji),
+    ...(message.agentReactions ?? []).map((reaction) => AGENT_REACTIONS[reaction]),
+  ]
+  return emoji.length ? `  ${emoji.join(" ")}` : ""
 }
 
 export function listLine(thread: StoredAgentThread): string {
@@ -243,12 +263,15 @@ function listJson(thread: StoredAgentThread, drift?: ThreadDrift) {
   }
 }
 
-type Parsed = { verb: string | undefined; words: string[]; json: boolean; pr: string | undefined } | { bad: string }
+type Parsed =
+  | { verb: string | undefined; words: string[]; json: boolean; pr: string | undefined; message: string | undefined }
+  | { bad: string }
 
 function parse(argv: string[]): Parsed {
   const words: string[] = []
   let json = false
   let pr: string | undefined
+  let message: string | undefined
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
     if (arg === "--json") json = true
@@ -256,9 +279,32 @@ function parse(argv: string[]): Parsed {
       pr = argv[++i]
       if (pr === undefined) return { bad: "--pr needs a PR link or owner/repo#N" }
     } else if (arg.startsWith("--pr=")) pr = arg.slice("--pr=".length)
+    else if (arg === "--message") {
+      message = argv[++i]
+      if (message === undefined) return { bad: "--message needs the message's number, 0 the first" }
+    } else if (arg.startsWith("--message=")) message = arg.slice("--message=".length)
     else words.push(arg)
   }
-  return { verb: words[0], words: words.slice(1), json, pr }
+  return { verb: words[0], words: words.slice(1), json, pr, message }
+}
+
+/**
+ * The message `react` puts its reaction on: the `--message` one, numbered
+ * from 0 as `show` lists them, else the last of the reviewer's, which is
+ * what opencode was asked. A message for the caller when there is none.
+ */
+function reactedMessage(thread: StoredAgentThread, at: string | undefined): AgentMessage | string {
+  if (at === undefined) return thread.messages.findLast((m) => m.author === "you") ?? "the thread has no message of yours"
+  const index = Number(at)
+  const message = Number.isInteger(index) && index >= 0 ? thread.messages[index] : undefined
+  return message ?? `no message ${at}: the thread has ${thread.messages.length}, 0 the first`
+}
+
+/** The state opencode's reaction puts the thread in; ❌ takes any old reason with it. */
+const REACTED_STATE: Record<AgentReaction, ThreadPatch> = {
+  eyes: { state: "working" },
+  done: { state: "done" },
+  failed: { state: "failed", summary: null },
 }
 
 /** The thread whose id is, or starts with, `id`; a message for the caller when none or several do. */
@@ -303,6 +349,10 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
       break
     case "reply":
       if (!words[0] || !text) return usage("reply needs <id> and <text>")
+      break
+    case "react":
+      if (!words[0] || words.length !== 2) return usage("react needs <id> and one of 👀 ✅ ❌")
+      if (!parseAgentReaction(words[1]!)) return usage(`react takes 👀 (eyes), ✅ (done) or ❌ (failed), not ${words[1]}`)
       break
     case "resolve":
       if (!words[0] || words.length > 1) return usage("resolve needs exactly one <id>")
@@ -372,6 +422,18 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
     // opencode answering in the thread ends whatever riff showed it waiting on.
     if (found.state === "queued" || found.state === "working") await patchThread(source, found.id, { state: "done", summary: null })
     deps.out(`Replied on ${found.id.slice(0, SHORT_ID)}`)
+    return 0
+  }
+  if (verb === "react") {
+    const reaction = parseAgentReaction(words[1]!)!
+    const target = reactedMessage(found, parsed.message)
+    if (typeof target === "string" || !target.file) {
+      deps.error(`riff threads react: ${typeof target === "string" ? target : "that message is not stored"}`)
+      return typeof target === "string" && parsed.message !== undefined ? 2 : 1
+    }
+    await addAgentReaction(source, found.id, target.file, reaction)
+    await patchThread(source, found.id, REACTED_STATE[reaction])
+    deps.out(`Reacted ${AGENT_REACTIONS[reaction]} on ${found.id.slice(0, SHORT_ID)}`)
     return 0
   }
   await patchThread(source, found.id, { resolved: true })

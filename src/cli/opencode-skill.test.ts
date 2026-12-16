@@ -41,15 +41,22 @@ describe("riff-threads skill", () => {
   })
 
   test("a fix offers to push with the word push, and nothing is pushed unasked", () => {
-    expect(RIFF_THREADS_SKILL).toContain('offering to push, with the word "push"')
+    expect(RIFF_THREADS_SKILL).toContain('end its one line with "push?"')
     expect(RIFF_THREADS_SKILL).toContain("Never push unasked")
     expect(RIFF_THREADS_SKILL).toContain('"/opencode push"')
     expect(RIFF_THREADS_SKILL).toContain("push everything that is ready")
   })
 
-  test("one edit at a time, results not transcripts, and riff open", () => {
+  test("terse: 👀 on taking it up, ✅ or ❌ and one line when done, text only for questions, no summaries", () => {
+    expect(RIFF_THREADS_SKILL).toContain("Taking a thread up: `riff threads react <id> 👀`.")
+    expect(RIFF_THREADS_SKILL).toContain('Done: `riff threads react <id> ✅` (❌ when it failed), and a final message of one line at most, e.g. "done in wpupvypy".')
+    expect(RIFF_THREADS_SKILL).toContain("Write more only to ask a question you must ask, or to answer one")
+    expect(RIFF_THREADS_SKILL).toContain("Never a summary, file list or recap")
+    expect(RIFF_THREADS_SKILL).not.toMatch(/two or three short sentences|a few bullets|which files, if any/)
+  })
+
+  test("one edit at a time, and riff open", () => {
     expect(RIFF_THREADS_SKILL).toContain("Only one of them edits")
-    expect(RIFF_THREADS_SKILL).toContain("no transcript")
     expect(RIFF_THREADS_SKILL).toContain("riff open <pr-url> [file[:line]]")
   })
 
@@ -68,10 +75,8 @@ describe("riff-threads skill", () => {
     expect(RIFF_THREADS_SKILL).not.toContain("@opencode")
   })
 
-  test("replies are short for riff's narrow panel, the outcome first, the details left in opencode", () => {
-    expect(RIFF_THREADS_SKILL).toContain("narrow panel")
-    expect(RIFF_THREADS_SKILL).toContain("at\nmost two or three short sentences")
-    expect(RIFF_THREADS_SKILL).toContain("Lead with the\noutcome: done, not done and why, or the question")
+  test("each subagent is told the rules, its final message being what the thread shows", () => {
+    expect(RIFF_THREADS_SKILL).toContain("Tell each subagent these rules: its final message is what riff shows in\nthe thread.")
     expect(RIFF_THREADS_SKILL).toContain("the details stay here in opencode")
   })
 

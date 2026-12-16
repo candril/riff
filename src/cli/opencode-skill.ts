@@ -62,7 +62,7 @@ you reacted 👍 (yes: do what you asked or suggested) to opencode: "Want me to 
 \`\`\`
 
 - 👍 is yes: do what that message asked or suggested.
-- 👎 is no: drop it, change nothing, and say so in a few words.
+- 👎 is no: drop it, change nothing, and react ✅.
 - Any other emoji comes as it is; read it as a reaction to that message
   and act on it, or ask when it is unclear.
 - Hand it to the thread's subagent, as any other message for the thread.
@@ -84,9 +84,8 @@ this session.
 - Never put two threads in one subagent.
 
 When you cannot start the thread's subagent now (another subagent is
-editing the same files, say), reply to the thread in one line saying why
-and when, e.g. \`riff threads reply 3f9c2a1e "Queued behind thread
-aa92bdc2, which edits the same commit; starting when it is done."\`. riff
+editing the same files, say), reply to the thread in one line saying why,
+e.g. \`riff threads reply 3f9c2a1e "after aa92bdc2, same commit"\`. riff
 shows the thread as queued, and picks up the subagent titled with its id
 whenever you start it.
 
@@ -96,18 +95,16 @@ Subagents may read, search and explore in parallel. Only one of them edits
 the workspace at a time; the others wait until it is done before they
 change a file. Tell each subagent which one it is.
 
-## What a subagent ends with
+## Terse in the thread
 
-The subagent's final message is what riff shows in the thread, in a
-narrow panel beside the diff. Tell the subagent so, and keep it short: at
-most two or three short sentences, or a few bullets. Lead with the
-outcome: done, not done and why, or the question you need answered. Then
-which files, if any. No file contents, no long reasoning, no transcript,
-no tool log, no restating the request: the details stay here in opencode,
-where the reviewer can read them. The same goes for \`riff threads reply\`.
+- Taking a thread up: \`riff threads react <id> 👀\`.
+- Done: \`riff threads react <id> ✅\` (❌ when it failed), and a final message of one line at most, e.g. "done in wpupvypy".
+- Write more only to ask a question you must ask, or to answer one the reviewer asked, with \`riff threads reply\`.
+- Never a summary, file list or recap: the details stay here in opencode.
 
-A subagent that made a fix ends by offering to push, with the word "push",
-e.g. "Fixed in src/a.ts. Want me to push?". It never pushes on its own.
+Tell each subagent these rules: its final message is what riff shows in
+the thread. A subagent that made a fix may end its one line with "push?",
+e.g. "done in wpupvypy, push?". It never pushes on its own.
 
 ## Pushing
 
@@ -121,7 +118,8 @@ sees the push.
 \`\`\`sh
 riff threads list [--json]              # id, anchor, state, last message
 riff threads show <id> [--json]         # the thread whole, with reactions
-riff threads reply <id> "<text>"        # answer a thread
+riff threads react <id> <👀|✅|❌>      # on the reviewer's last message
+riff threads reply <id> "<text>"        # a question, or the answer to one
 riff threads resolve <id>               # mark it resolved
 riff threads new <file:line> "<text>"   # start a thread on a line
 riff edits list [--json]                # the reviewer's pending edits: lines, before/after, state

@@ -1,7 +1,7 @@
 import type { Comment } from "../../types"
 import { panelItems, panelStops } from "../../utils/threads"
 import type { AgentMessage, AgentThread, AgentThreadState } from "./types"
-import { STOPPED } from "./types"
+import { AGENT_REACTIONS, STOPPED } from "./types"
 
 /**
  * What the panel says on an agent's row: the opencode session's state, or
@@ -100,6 +100,7 @@ export function agentThreadsAsComments(
       ...(thread.resolved ? { isThreadResolved: true } : {}),
       // The reviewer's alone: each is one, and theirs.
       ...(message.reactions?.length ? { reactions: message.reactions.map((content) => ({ content, count: 1, viewerHasReacted: true })) } : {}),
+      ...(message.agentReactions?.length ? { agentReactions: message.agentReactions.map((reaction) => AGENT_REACTIONS[reaction]) } : {}),
     })
     const stored = thread.messages.map((message, i) => comment(agentMessageId(thread.id, i), message, i > 0))
     if (stored.length === 0 || !withPending) return stored

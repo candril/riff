@@ -204,6 +204,8 @@ export interface ThreadCommentModel {
   bodyText: string
   images: CommentImage[]
   reactions: ReactionSummary[] | null
+  /** opencode's 👀 ✅ ❌ on an agent message, drawn after the reviewer's as pills of no one's in particular. */
+  agentReactions?: string[]
 }
 
 export interface ThreadModel {
@@ -716,6 +718,7 @@ function commentModel(
       comment.reactions !== undefined && comment.reactions.length > 0
         ? comment.reactions.map((reaction) => ({ ...reaction }))
         : null,
+    ...(comment.agentReactions?.length ? { agentReactions: [...comment.agentReactions] } : {}),
   }
 }
 

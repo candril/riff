@@ -178,12 +178,10 @@ export function CommentRow(props: { comment: ThreadCommentModel; markdown: Panel
         </Show>
       </Show>
       <ImageRows images={comment().images} indent={comment().bodyIndent} />
-      <Show when={comment().reactions}>
-        {(reactions: () => ReactionSummary[]) => (
-          <box flexDirection="row" height={1} paddingLeft={comment().bodyIndent}>
-            <Reactions reactions={reactions()} />
-          </box>
-        )}
+      <Show when={comment().reactions || comment().agentReactions?.length}>
+        <box flexDirection="row" height={1} paddingLeft={comment().bodyIndent}>
+          <Reactions reactions={comment().reactions ?? []} agentReactions={comment().agentReactions ?? []} />
+        </box>
       </Show>
     </box>
     </box>
@@ -228,17 +226,20 @@ function ImageRows(props: { images: CommentImage[]; indent: number }) {
  * by its text colour, not a background: the emoji renders cleaner without
  * a block of colour behind it (spec 042).
  */
-function Reactions(props: { reactions: ReactionSummary[] }) {
-  const shown = () => props.reactions.filter((reaction) => reaction.count > 0 || reaction.viewerHasReacted)
+function Reactions(props: { reactions: ReactionSummary[]; agentReactions: string[] }) {
+  const pills = () => [
+    ...props.reactions
+      .filter((reaction) => reaction.count > 0 || reaction.viewerHasReacted)
+      .map((reaction) => ({ text: `${REACTION_META[reaction.content].emoji} ${reaction.count}`, fg: reaction.viewerHasReacted ? theme.blue : theme.subtext1 })),
+    ...props.agentReactions.map((emoji) => ({ text: `${emoji} 1`, fg: theme.subtext1 })),
+  ]
   return (
-    <Show when={shown().length > 0}>
+    <Show when={pills().length > 0}>
       <box flexDirection="row" gap={1}>
-        <For each={shown()}>
-          {(reaction) => (
+        <For each={pills()}>
+          {(pill) => (
             <box flexDirection="row" paddingX={1}>
-              <text fg={reaction.viewerHasReacted ? theme.blue : theme.subtext1}>
-                {`${REACTION_META[reaction.content].emoji} ${reaction.count}`}
-              </text>
+              <text fg={pill.fg}>{pill.text}</text>
             </box>
           )}
         </For>

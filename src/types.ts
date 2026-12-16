@@ -115,6 +115,8 @@ export interface Comment {
   // Reactions (spec 042). Populated from GraphQL `reactionGroups` on PR load
   // and updated optimistically during toggles. Undefined/empty = no reactions.
   reactions?: ReactionSummary[]
+  /** On an agent message: opencode's 👀 ✅ ❌ as their emoji (spec 121), which no picker toggles. */
+  agentReactions?: string[]
 
   // Local edits to synced comments (body differs from what's on GitHub)
   // When set, this is the edited version; body contains the original GitHub version

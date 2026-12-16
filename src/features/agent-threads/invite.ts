@@ -3,7 +3,7 @@
  * session gets a terse prompt: one header line naming the thread, the PR
  * and the anchor, then what was said that it has not seen, the reviewer's
  * `/opencode` taken out. What to do with it is the riff-threads skill's
- * (src/cli/opencode-skill.ts), so the prompt carries no instructions.
+ * (src/cli/opencode-skill.ts); the prompt carries only how terse to answer.
  */
 
 import type { OpencodeTransport } from "../../providers/opencode/transport"
@@ -44,6 +44,19 @@ export function reviewLabel(source: string): string {
 const header = (thread: StoredAgentThread, source: string) => `riff thread ${thread.id} · ${reviewLabel(source)} · ${invitePlace(thread.anchor)}`
 
 /**
+ * How to answer, under the header of every prompt: the skill says it too,
+ * but a subagent handed the prompt may never have read the skill, and a
+ * wall of text in a narrow panel is what this keeps out.
+ */
+export function terseRules(thread: StoredAgentThread): string[] {
+  const id = thread.id.slice(0, 8)
+  return [
+    `Taking it up: \`riff threads react ${id} 👀\`. Done: \`riff threads react ${id} ✅\` (❌ failed) and one line at most, e.g. "done in wpupvypy".`,
+    "More only to ask a question or answer one, with `riff threads reply`. No summaries.",
+  ]
+}
+
+/**
  * What the lead session is sent for `thread`, whose last message is the
  * reviewer's request. `source` is the PR as riff keys it. `prUrl` goes
  * under the header in the first prompt of a session riff started: cardo
@@ -51,7 +64,7 @@ const header = (thread: StoredAgentThread, source: string) => `riff thread ${thr
  */
 export function opencodePrompt(thread: StoredAgentThread, source: string, prUrl?: string): string {
   const messages = unseenByOpencode(thread.messages)
-  return [header(thread, source), ...(prUrl ? [prUrl] : []), "", ...messages.map(said)].join("\n")
+  return [header(thread, source), ...(prUrl ? [prUrl] : []), ...terseRules(thread), "", ...messages.map(said)].join("\n")
 }
 
 const QUOTED_LENGTH = 80
@@ -78,7 +91,7 @@ export function reactionPrompt(thread: StoredAgentThread, source: string, index:
   const { emoji } = REACTION_META[content]
   const meaning = REACTION_MEANING[content]
   const reacted = `you reacted ${emoji}${meaning ? ` (${meaning})` : ""} to ${message?.author ?? "opencode"}: ${quoted(message?.body ?? "")}`
-  return [header(thread, source), "", reacted].join("\n")
+  return [header(thread, source), ...terseRules(thread), "", reacted].join("\n")
 }
 
 export interface OpencodeInviterDeps {

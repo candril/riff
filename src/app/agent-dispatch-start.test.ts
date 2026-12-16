@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
 import { sendAgentMessage } from "../features/agent-threads/compose"
+import { terseRules } from "../features/agent-threads/invite"
 import type { PrHead } from "../features/agent-threads/start-session"
 import { createAgentThreadsState } from "../features/agent-threads/state"
 import { fakeAgent } from "../features/chat/fake-agent"
@@ -196,7 +197,13 @@ test("a picked session is linked, handed the thread and kept for the key; the ne
   expect(agentThreads.linkedSession()).toBe("ses_ws")
   expect(transports[0]!.sent[0]).toEqual({
     threadId: thread.id,
-    prompt: `riff thread ${thread.id} · owner/repo#7 · src/greet.ts:2\nhttps://github.com/owner/repo/pull/7\n\nyou: fix the greeting`,
+    prompt: [
+      `riff thread ${thread.id} · owner/repo#7 · src/greet.ts:2`,
+      "https://github.com/owner/repo/pull/7",
+      ...terseRules(thread),
+      "",
+      "you: fix the greeting",
+    ].join("\n"),
   })
   expect(riff.asked).toHaveLength(0)
   expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws", directory: ON_BRANCH.directory })

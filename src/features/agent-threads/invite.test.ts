@@ -37,10 +37,16 @@ function memoryStore() {
   return { store, log }
 }
 
-test("a first invite sends one header line, then the whole thread as who said what, the command left out", () => {
+const RULES = [
+  'Taking it up: `riff threads react 3f9c2a1e 👀`. Done: `riff threads react 3f9c2a1e ✅` (❌ failed) and one line at most, e.g. "done in wpupvypy".',
+  "More only to ask a question or answer one, with `riff threads reply`. No summaries.",
+]
+
+test("a first invite sends one header line, how terse to answer, then the whole thread as who said what, the command left out", () => {
   expect(opencodePrompt(thread(), SOURCE)).toBe(
     [
       "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2",
+      ...RULES,
       "",
       "you: why a template literal?",
       "riff: It reads better than concatenation.",
@@ -61,6 +67,7 @@ test("a follow-up invite sends only what came after opencode's last reply, which
   expect(opencodePrompt(followUp, SOURCE)).toBe(
     [
       "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2",
+      ...RULES,
       "",
       "riff: The farewell test still expects the old text.",
       "you: fix that test.",
@@ -107,13 +114,13 @@ const answered = () => thread({ messages: [...thread().messages, msg("opencode",
 test("a reaction sends the header line, then one line naming the message reacted to and what the thumb means", () => {
   const header = "riff thread 3f9c2a1e · owner/repo#1 · src/greet.ts:2"
   expect(reactionPrompt(answered(), SOURCE, 3, "+1")).toBe(
-    [header, "", 'you reacted 👍 (yes: do what you asked or suggested) to opencode: "Switched both."'].join("\n")
+    [header, ...RULES, "", 'you reacted 👍 (yes: do what you asked or suggested) to opencode: "Switched both."'].join("\n")
   )
-  expect(reactionPrompt(answered(), SOURCE, 3, "-1")).toBe([header, "", 'you reacted 👎 (no: drop it) to opencode: "Switched both."'].join("\n"))
+  expect(reactionPrompt(answered(), SOURCE, 3, "-1")).toBe([header, ...RULES, "", 'you reacted 👎 (no: drop it) to opencode: "Switched both."'].join("\n"))
 })
 
 test("any other reaction goes as its emoji alone, for the session to read", () => {
-  const lines = (["laugh", "confused", "heart", "hooray", "rocket", "eyes"] as const).map((content) => reactionPrompt(answered(), SOURCE, 3, content).split("\n")[2])
+  const lines = (["laugh", "confused", "heart", "hooray", "rocket", "eyes"] as const).map((content) => reactionPrompt(answered(), SOURCE, 3, content).split("\n").at(-1))
   expect(lines).toEqual(["😄", "😕", "❤️", "🎉", "🚀", "👀"].map((emoji) => `you reacted ${emoji} to opencode: "Switched both."`))
 })
 

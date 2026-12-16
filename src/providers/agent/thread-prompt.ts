@@ -70,7 +70,9 @@ const ROLES =
   "\"opencode\" is the session that wrote the PR: it changes the code when the reviewer invites it, " +
   "and its messages are what it did."
 
-const REPLY = "Answer the reviewer's last message. Your answer is your next message in this thread."
+const REPLY =
+  "Answer the reviewer's last message in three lines at most, unless they ask for detail: no recap, no summary. " +
+  "Your answer is your next message in this thread."
 
 // riff's agent only ever gets a /opencode message that no session took (the picker dismissed, no clone,
 // the session gone); left unsaid, it tells the reviewer opencode will do it, and nobody does.
