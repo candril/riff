@@ -5,9 +5,11 @@ import type { DiffLineMapping } from "../../vim-diff/line-mapping"
 import type { VimCursorState } from "../../vim-diff/types"
 import { blockAnchor, type BlockAnchor } from "../comments/block-anchor"
 import type { ToastType } from "../../components/notification-model"
-import { agentAnchorOf } from "./compose"
+import type { FileContentState } from "../file-content/state"
+import { agentAnchorOf, withAnchorContext } from "./compose"
 import type { AgentThreadsState } from "./state"
 import { hasAgentThreads } from "./pr-thread"
+import type { AgentThreadAnchor } from "./types"
 
 export interface StartFromDiffDeps {
   getState: () => AppState
@@ -18,7 +20,10 @@ export interface StartFromDiffDeps {
   getCommentScope: () => CommentScope
   render: () => void
   toast: { show(message: string, type?: ToastType): void }
-  agentThreads: Pick<AgentThreadsState, "show" | "compose">
+  agentThreads: Pick<AgentThreadsState, "show" | "compose" | "completeNewAnchor">
+  /** Both versions of each loaded file, where the anchor's surrounding lines are read from. */
+  fileContent?: Pick<FileContentState, "entry">
+  loadFileContent?: (filename: string) => Promise<void>
 }
 
 /**
@@ -46,8 +51,11 @@ export function startAgentThreadFromDiff(deps: StartFromDiffDeps): boolean {
     return { ...closed, focusedPanel: "agent-threads" }
   })
   deps.agentThreads.show()
-  deps.agentThreads.compose({ kind: "new", anchor: agentAnchorOf(block) })
+  const bare = agentAnchorOf(block)
+  const anchor = withAnchorContext(bare, sideLines(deps, bare))
+  deps.agentThreads.compose({ kind: "new", anchor })
   deps.render()
+  if (anchor.anchorHash && !anchor.anchorContext) addContextOnceRead(deps, anchor)
   return true
 }
 
@@ -64,4 +72,23 @@ function belowFold(deps: Pick<StartFromDiffDeps, "getLineMapping" | "getCommentS
     if (anchor) return { anchor, anchorHash: mapping.hashAt(i) }
   }
   return null
+}
+
+function sideLines(deps: StartFromDiffDeps, anchor: AgentThreadAnchor): string[] | null | undefined {
+  const entry = deps.fileContent?.entry(anchor.filename)
+  if (!entry || entry.loading || entry.error !== undefined) return undefined
+  const text = anchor.side === "RIGHT" ? entry.newContent : entry.oldContent
+  return text === null ? null : text.split("\n")
+}
+
+/** The diff draws a file before riff has read it whole; the context joins the anchor if it is read while the message is still being typed. */
+function addContextOnceRead(deps: StartFromDiffDeps, anchor: AgentThreadAnchor): void {
+  if (!deps.loadFileContent) return
+  deps.loadFileContent(anchor.filename).then(
+    () => {
+      const completed = withAnchorContext(anchor, sideLines(deps, anchor))
+      if (completed !== anchor) deps.agentThreads.completeNewAnchor(anchor, completed)
+    },
+    () => {}
+  )
 }

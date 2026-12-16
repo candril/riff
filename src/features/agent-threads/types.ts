@@ -4,6 +4,7 @@
  */
 
 import type { AnchorPlacement, ReactionContent } from "../../types"
+import type { AnchorContext } from "../../utils/anchor-context"
 
 /** Where the thread's subagent is, as the session reports it; `idle` while no subagent has it. */
 export type AgentThreadState = "idle" | "queued" | "working" | "done" | "failed"
@@ -66,6 +67,8 @@ export interface AgentThreadAnchor {
   side: "LEFT" | "RIGHT"
   /** The anchored line as it read when the thread started, which says it moved (spec 083). */
   anchorHash?: string
+  /** The lines around it as they read then, which find what replaced it once it changes. */
+  anchorContext?: AnchorContext
 }
 
 export interface AgentThread {

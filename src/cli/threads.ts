@@ -38,6 +38,7 @@ import {
   type ThreadPatch,
 } from "../storage/agent-threads"
 import { hashLine } from "../utils/line-hash"
+import { anchorContextOf } from "../utils/anchor-context"
 import { anchorDrift } from "../features/agent-threads/drift"
 import { installOpencodeSkill } from "./opencode-skill"
 import { REACTION_META } from "../types"
@@ -160,9 +161,10 @@ export function anchorLabel(anchor: AgentThreadAnchor | null): string {
 }
 
 /**
- * The anchor with the hash the app gives a thread it starts there: the
- * anchored (last) line as the checkout reads it, so the thread can tell when
- * that line moves (spec 083). A message instead when the line is not there.
+ * The anchor with the hash and context the app gives a thread it starts
+ * there: the anchored (last) line and the lines around it as the checkout
+ * reads them, so the thread can tell when that line moves or changes (spec
+ * 083). A message instead when the line is not there.
  */
 export async function withAnchorHash(
   anchor: AgentThreadAnchor,
@@ -172,7 +174,11 @@ export async function withAnchorHash(
   if (text === null) return `cannot read ${anchor.filename}`
   const lines = text.split("\n")
   if (anchor.line > lines.length) return `${anchor.filename} has ${lines.length} lines, not ${anchor.line}`
-  return { ...anchor, anchorHash: hashLine(lines[anchor.line - 1]!) }
+  return {
+    ...anchor,
+    anchorHash: hashLine(lines[anchor.line - 1]!),
+    anchorContext: anchorContextOf(lines, anchor.startLine ?? anchor.line, anchor.line),
+  }
 }
 
 function lastMessage(thread: StoredAgentThread): AgentMessage | null {
@@ -218,11 +224,12 @@ function messageJson(message: AgentMessage | null) {
 
 /**
  * Where a thread's line is now, as `riff comments` says it of a note's:
- * `here`, `moved` to `line` (and `startLine`), or `lost`. Null when there is
- * nothing to compare against: a thread on the PR, an anchor written without
- * a hash, or a file that cannot be read.
+ * `here`, `moved` to `line` (and `startLine`), `changed` to the lines that
+ * replaced it, or `lost`. Null when there is nothing to compare against: a
+ * thread on the PR, an anchor written without a hash, or a file that cannot
+ * be read.
  */
-export type ThreadDrift = { state: "here" | "moved"; line: number; startLine?: number } | { state: "lost"; line: null } | null
+export type ThreadDrift = { state: "here" | "moved" | "changed"; line: number; startLine?: number } | { state: "lost"; line: null } | null
 
 export function threadDrift(anchor: AgentThreadAnchor | null, text: string | null | undefined): ThreadDrift {
   if (!anchor?.anchorHash || text === undefined) return null
@@ -237,7 +244,8 @@ export function threadDrift(anchor: AgentThreadAnchor | null, text: string | nul
     case "here":
       return { state: "here", line: anchor.line, ...(anchor.startLine !== undefined ? { startLine: anchor.startLine } : {}) }
     case "moved":
-      return { state: "moved", line: drift.line, ...(drift.startLine !== undefined ? { startLine: drift.startLine } : {}) }
+    case "changed":
+      return { state: drift.kind, line: drift.line, ...(drift.startLine !== undefined ? { startLine: drift.startLine } : {}) }
   }
 }
 

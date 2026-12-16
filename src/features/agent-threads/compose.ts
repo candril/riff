@@ -12,6 +12,8 @@ import type { AgentComposing, AgentThreadsState } from "./state"
 import type { AgentMessage, AgentThread, AgentThreadAnchor } from "./types"
 import type { ReactionContent } from "../../types"
 import { STOPPED } from "./types"
+import { anchorContextOf } from "../../utils/anchor-context"
+import { hashLine } from "../../utils/line-hash"
 
 /**
  * Who a sent message goes to, handed the thread as stored with the message
@@ -64,6 +66,19 @@ export function agentAnchorOf(block: BlockAnchor): AgentThreadAnchor {
     ...(block.blockStart !== undefined ? { startLine: block.blockStart } : {}),
     ...(block.anchorHash !== undefined ? { anchorHash: block.anchorHash } : {}),
   }
+}
+
+/**
+ * The anchor with the lines around it from `lines`, the file on its side,
+ * which let it follow a change to its own lines (drift.ts). As it was where
+ * `lines` does not read the anchored line as its hash says: they are not
+ * the file the anchor was taken from.
+ */
+export function withAnchorContext(anchor: AgentThreadAnchor, lines: readonly string[] | null | undefined): AgentThreadAnchor {
+  if (!lines || !anchor.anchorHash || anchor.anchorContext) return anchor
+  const text = lines[anchor.line - 1]
+  if (text === undefined || hashLine(text) !== anchor.anchorHash) return anchor
+  return { ...anchor, anchorContext: anchorContextOf(lines, anchor.startLine ?? anchor.line, anchor.line) }
 }
 
 /**

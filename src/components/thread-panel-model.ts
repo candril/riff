@@ -663,13 +663,19 @@ function hiddenNote(reason: string): Segment[] {
   return [{ text: reason === "hidden" ? "hidden" : `hidden: ${reason}`, fg: theme.overlay1 }]
 }
 
-/** An agent thread's line the file has moved (`moved :42 → :45`) or no longer has, in outdated's peach. */
+/**
+ * An agent thread's line the file has moved (`moved :42 → :45`), replaced
+ * (`changed :42 → :42-44`, or `changed :42` where the new lines are where
+ * the old were) or no longer has, in outdated's peach.
+ */
 function placementNote(root: Comment): Segment[] {
   const placement = root.agentPlacement
   if (!placement) return []
   if (placement.kind === "lost") return [{ text: "⊘ lost", fg: theme.peach }]
   const from = lineLabel({ ...root, line: placement.fromLine, startLine: placement.fromStartLine })
-  return [{ text: `moved ${from} → ${lineLabel(root)}`, fg: theme.peach }]
+  const to = lineLabel(root)
+  if (placement.kind === "changed" && from === to) return [{ text: `changed ${from}`, fg: theme.peach }]
+  return [{ text: `${placement.kind} ${from} → ${to}`, fg: theme.peach }]
 }
 
 /** A review's verdict: approval is done, a request for changes is the one thing here that is red. */

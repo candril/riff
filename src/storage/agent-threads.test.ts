@@ -41,6 +41,15 @@ const anchor: AgentThreadAnchor = {
 }
 
 describe("agent thread store", () => {
+  test("the lines around an anchor are stored with it, an empty side included", async () => {
+    await withHome(async () => {
+      const withContext: AgentThreadAnchor = { ...anchor, anchorContext: { above: [], below: ["0123456789abcdef", "fedcba9876543210"] } }
+      await createThread(SOURCE, { id: "t1", anchor: withContext, message: { author: "you", at: "2026-12-14T10:00:00.000Z", body: "hi" } })
+      const [thread] = await loadAgentThreads(SOURCE)
+      expect(thread!.anchor).toEqual(withContext)
+    })
+  })
+
   test("a thread and its messages round-trip through the PR's store", async () => {
     await withHome(async (home) => {
       const created = await createThread(SOURCE, {

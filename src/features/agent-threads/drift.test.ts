@@ -3,6 +3,7 @@ import { anchorDrift, anchorFilesToRead, cachedSideLines, placeAgentThreads } fr
 import type { FileContentCache } from "../file-content/state"
 import { hashLine } from "../../utils/line-hash"
 import { DRIFT_WINDOW } from "../../utils/line-drift"
+import { anchorContextOf } from "../../utils/anchor-context"
 import type { AgentThread, AgentThreadAnchor } from "./types"
 
 const anchor = (over: Partial<AgentThreadAnchor> = {}): AgentThreadAnchor => ({
@@ -81,6 +82,69 @@ describe("anchorDrift", () => {
   })
 })
 
+describe("anchorDrift with the lines around it", () => {
+  const file = ["import x", "", "function largest(xs) {", "  let best = 0", "  for (const x of xs) best = Math.max(best, x)", "  return best", "}", "", "export {}"]
+  // On `return best`, as a thread started there with A would be.
+  const onReturn = (over: Partial<AgentThreadAnchor> = {}) =>
+    anchor({ line: 6, anchorHash: hashLine("  return best"), anchorContext: anchorContextOf(file, 6, 6), ...over })
+
+  test("a line changed in place follows the change", () => {
+    const fixed = file.map((line) => (line === "  return best" ? "  return max" : line))
+    expect(anchorDrift(onReturn(), fixed)).toEqual({ kind: "changed", line: 6 })
+  })
+
+  test("a line replaced by several follows all of them", () => {
+    const fixed = [...file.slice(0, 5), "  if (xs.length === 0) return null", "  return best + 0", ...file.slice(6)]
+    expect(anchorDrift(onReturn(), fixed)).toEqual({ kind: "changed", line: 7, startLine: 6 })
+  })
+
+  test("a change that moves it as well is followed to where it went", () => {
+    const fixed = ["// header", "// more", ...file.slice(0, 5), "  return max", ...file.slice(6)]
+    expect(anchorDrift(onReturn(), fixed)).toEqual({ kind: "changed", line: 8 })
+  })
+
+  test("a change that reaches the line above takes it into the thread's lines", () => {
+    const fixed = [...file.slice(0, 4), "  for (const x of xs) best = x > best ? x : best", "  return max", ...file.slice(6)]
+    expect(anchorDrift(onReturn(), fixed)).toEqual({ kind: "changed", line: 6, startLine: 5 })
+  })
+
+  test("a range whose lines changed follows the lines that replaced it", () => {
+    const ranged = onReturn({ startLine: 4, anchorContext: anchorContextOf(file, 4, 6) })
+    const fixed = [...file.slice(0, 3), "  return Math.max(0, ...xs)", ...file.slice(6)]
+    expect(anchorDrift(ranged, fixed)).toEqual({ kind: "changed", line: 4 })
+  })
+
+  test("a line deleted with nothing in its place is lost", () => {
+    const deleted = file.filter((line) => line !== "  return best")
+    expect(anchorDrift(onReturn(), deleted)).toEqual({ kind: "lost" })
+  })
+
+  test("a moved line is still moved, and one left alone still here", () => {
+    expect(anchorDrift(onReturn(), ["// a", "// b", ...file])).toEqual({ kind: "moved", line: 8 })
+    expect(anchorDrift(onReturn(), file)).toEqual({ kind: "here" })
+  })
+
+  test("a line changed beside an unchanged copy of it follows the change, not the copy", () => {
+    const twice = [...file, "function other(xs) {", "  return best", "}"]
+    const anchored = onReturn({ anchorContext: anchorContextOf(twice, 6, 6) })
+    const fixed = twice.map((line, i) => (i === 5 ? "  return max" : line))
+    expect(anchorDrift(anchored, fixed)).toEqual({ kind: "changed", line: 6 })
+  })
+
+  test("the file's first and last lines follow their change, the file's edge being their context", () => {
+    const first = anchor({ line: 1, anchorHash: hashLine("import x"), anchorContext: anchorContextOf(file, 1, 1) })
+    expect(anchorDrift(first, ["import y", ...file.slice(1)])).toEqual({ kind: "changed", line: 1 })
+    const last = anchor({ line: 9, anchorHash: hashLine("export {}"), anchorContext: anchorContextOf(file, 9, 9) })
+    expect(anchorDrift(last, [...file.slice(0, 8), "export { largest }"])).toEqual({ kind: "changed", line: 9 })
+  })
+
+  test("where the lines around it are gone too, the line alone is looked for, as without them", () => {
+    const rewritten = ["something else", "entirely", "  return best"]
+    expect(anchorDrift(onReturn({ line: 3 }), rewritten)).toEqual({ kind: "here" })
+    expect(anchorDrift(onReturn(), ["nothing", "here"])).toEqual({ kind: "lost" })
+  })
+})
+
 describe("placeAgentThreads", () => {
   const thread = (id: string, over: Partial<AgentThreadAnchor> = {}): AgentThread => ({
     id,
@@ -98,6 +162,13 @@ describe("placeAgentThreads", () => {
     const [placed] = placeAgentThreads([thread("t", { startLine: 2 })], cachedSideLines(cache(["x", ...lines].join("\n"), null)))
     expect(placed!.anchor).toMatchObject({ line: 4, startLine: 3 })
     expect(placed!.placement).toEqual({ kind: "moved", fromLine: 3, fromStartLine: 2 })
+  })
+
+  test("a changed thread is drawn on the lines that replaced its own, the line it was stored on kept beside it", () => {
+    const anchored = thread("t", { anchorContext: anchorContextOf(lines, 3, 3) })
+    const [placed] = placeAgentThreads([anchored], cachedSideLines(cache(["one", "two", "3a", "3b", "four", "five"].join("\n"), null)))
+    expect(placed!.anchor).toMatchObject({ line: 4, startLine: 3 })
+    expect(placed!.placement).toEqual({ kind: "changed", fromLine: 3 })
   })
 
   test("a lost thread keeps its stored anchor and is marked", () => {

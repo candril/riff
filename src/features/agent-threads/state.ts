@@ -242,6 +242,11 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
       }
       setComposing(next)
     },
+    /** The new thread's anchor completed while its message is typed (start.ts): the composer and its pickers carry on. */
+    completeNewAnchor(from: AgentThreadAnchor, to: AgentThreadAnchor) {
+      const current = composing()
+      if (current?.kind === "new" && current.anchor === from) setComposing({ kind: "new", anchor: to })
+    },
     /** The message went: the folds stay as the new thread left them. */
     stopComposing() {
       pickers.clear()

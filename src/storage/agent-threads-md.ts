@@ -8,6 +8,7 @@ import {
   type AgentThreadState,
 } from "../features/agent-threads/types"
 import { REACTION_CONTENT, type ReactionContent } from "../types"
+import { formatAnchorContext, parseAnchorContext } from "../utils/anchor-context"
 
 /**
  * A thread as its folder holds it: what the panel shows, plus what only the
@@ -123,12 +124,14 @@ function readAnchor(meta: Frontmatter): AgentThreadAnchor | null | undefined {
   if (!filename || !Number.isInteger(line) || line < 1) return undefined
   const startLine = Number(anchor.get("startLine"))
   const anchorHash = str(meta, "anchorHash")
+  const anchorContext = parseAnchorContext(str(meta, "anchorContext"))
   return {
     filename,
     line,
     side: anchor.get("side") === "LEFT" ? "LEFT" : "RIGHT",
     ...(Number.isInteger(startLine) && startLine >= 1 ? { startLine } : {}),
     ...(anchorHash ? { anchorHash } : {}),
+    ...(anchorContext ? { anchorContext } : {}),
   }
 }
 
@@ -191,6 +194,7 @@ export function applyThreadPatch(meta: Frontmatter, patch: ThreadPatch): Frontma
   if (patch.anchor === null) {
     meta.delete("anchor")
     meta.delete("anchorHash")
+    meta.delete("anchorContext")
   } else if (patch.anchor) {
     const anchor = group(meta, "anchor") ?? new Map<string, string>()
     anchor.set("filename", patch.anchor.filename)
@@ -199,6 +203,7 @@ export function applyThreadPatch(meta: Frontmatter, patch: ThreadPatch): Frontma
     anchor.set("side", patch.anchor.side)
     meta.set("anchor", anchor)
     setOrDelete(meta, "anchorHash", patch.anchor.anchorHash ?? null)
+    setOrDelete(meta, "anchorContext", patch.anchor.anchorContext ? formatAnchorContext(patch.anchor.anchorContext) : null)
   }
   setOrDelete(meta, "createdAt", patch.createdAt)
   if (patch.resolved !== undefined) meta.set("resolved", String(patch.resolved))

@@ -9,6 +9,7 @@ import { send } from "../testing/composer-keys"
 import { createThread, loadAgentThreads, patchThread, type StoredAgentThread } from "../storage/agent-threads"
 import type { AgentThreadDispatch } from "../features/agent-threads/compose"
 import { prInfo } from "../testing/pr-info"
+import { hashLine } from "../utils/line-hash"
 
 const FILE = `diff --git a/src/greet.ts b/src/greet.ts
 new file mode 100644
@@ -60,6 +61,7 @@ async function agentPanel(options: { linked?: string; threads?: StoredAgentThrea
   const keys = keysOn(mounted, {
     getCommentScope: mounted.ctx.split.commentScope,
     agentDispatch: dispatch,
+    fileContent: mounted.fileContent,
     render: () => {
       if (!mounted.setup.renderer.isDestroyed) mounted.render()
     },
@@ -89,6 +91,7 @@ test("A in the diff starts an agent thread on the cursor's line, anchored as a c
   panel.press("q")
   expect(mounted.agentThreads.open()).toBe(false)
   expect(mounted.ctx.getState().focusedPanel).toBe("diff")
+  mounted.fileContent.set("src/greet.ts", Array.from({ length: 10 }, (_, i) => `export const line${i + 1} = ${i + 1}`).join("\n") + "\n", null)
   moveTo(mounted, keys.vimState, "export const line3 = 3")
   panel.press("A", { shift: true })
   const drawn = await mounted.frame()
@@ -105,6 +108,11 @@ test("A in the diff starts an agent thread on the cursor's line, anchored as a c
   expect(stored!.anchor).toMatchObject({ filename: "src/greet.ts", line: 3, side: "RIGHT" })
   expect(stored!.anchor!.startLine).toBeUndefined()
   expect(stored!.anchor!.anchorHash).toBe(mounted.ctx.getLineMapping().hashAt(keys.vimState().line))
+  // The lines around it, which let it follow a change to its own line.
+  expect(stored!.anchor!.anchorContext).toEqual({
+    above: ["export const line1 = 1", "export const line2 = 2"].map(hashLine),
+    below: ["export const line4 = 4", "export const line5 = 5", "export const line6 = 6"].map(hashLine),
+  })
   expect(stored!.messages.map((m) => m.body)).toEqual(["why three?"])
   expect(mounted.agentThreads.composing()).toBeNull()
   // In the panel at once: the watcher skips riff's own writes.

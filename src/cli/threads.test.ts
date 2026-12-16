@@ -5,7 +5,8 @@ import { join } from "path"
 import { appendMessage, createThread, loadAgentThreads, patchThread, toggleReaction } from "../storage/agent-threads"
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 import { hashLine } from "../utils/line-hash"
-import { parseAnchor, prSource, runThreadsCli, type ThreadsDeps } from "./threads"
+import { parseAnchor, prSource, runThreadsCli, threadDrift, type ThreadsDeps } from "./threads"
+import { anchorContextOf } from "../utils/anchor-context"
 import { clearReviewKeys, setReviewKey } from "../storage/review-key"
 
 const roots: string[] = []
@@ -149,6 +150,13 @@ describe("riff threads list", () => {
       // The base is read for the old side alone, once per file.
       expect(bases).toEqual([`${SOURCE} src/c.ts`])
     })
+  })
+
+  test("a thread whose line was changed reports the lines that replaced it, and one whose line was deleted lost", () => {
+    const before = ["a", "b", "c", "best", "d", "e", "f"]
+    const anchor = { filename: "src/c.ts", line: 4, side: "RIGHT" as const, anchorHash: hashLine("best"), anchorContext: anchorContextOf(before, 4, 4) }
+    expect(threadDrift(anchor, ["a", "b", "c", "max", "max2", "d", "e", "f"].join("\n"))).toEqual({ state: "changed", line: 5, startLine: 4 })
+    expect(threadDrift(anchor, ["a", "b", "c", "d", "e", "f"].join("\n"))).toEqual({ state: "lost", line: null })
   })
 
   test("--pr picks the store; without it the checkout's PR does", async () => {
@@ -360,6 +368,8 @@ describe("riff threads new", () => {
         startLine: 4,
         side: "RIGHT",
         anchorHash: hashLine("six"),
+        // The file ends in a newline, so the empty line after it is the one below.
+        anchorContext: { above: ["one", "two", "three"].map(hashLine), below: [hashLine("")] },
       })
       expect(thread!.messages).toEqual([{ author: "opencode", at: NOW, body: "This leaks", file: expect.any(String) }])
     })

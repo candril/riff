@@ -70,16 +70,26 @@ thread, and start one on a line itself.
   marks each kind apart. `A` in the diff, beside `c` and `C` that start a
   comment, starts one on the cursor's line or the selection, opening the
   agent panel in the human panel's place.
-- **Threads follow their code.** A line thread stores its line and a hash
-  of what the line read, and across pushes riff looks for that line in
+- **Threads follow their code.** A line thread stores its line, a hash
+  of what the line read and hashes of the three lines above and below
+  it (fewer at the file's edge), and across pushes riff looks for it in
   the file as it reads now, as spec 086 does for notes: the base for an
-  anchor on a removed line, the PR's head otherwise. It is `here`,
-  `moved` or `lost`. A moved thread shows `moved :3 → :5` and its sign
-  sits on the new line; a lost one shows `⊘ lost`, has no sign in the
-  diff and starts folded. Only where riff draws the thread changes: the
-  stored anchor is never rewritten. An anchor without a hash stays where
-  it was stored. `riff threads list --json` reports each thread's `drift`
-  (`here`, `moved` with its new `line` and `startLine`, or `lost`), read
+  anchor on a removed line, the PR's head otherwise. The lines between
+  where those around it now stand are what replaced it, as a diff from
+  the file it was anchored on would show: its own line there is `here`
+  or `moved`; other lines there are `changed`, the thread following
+  them, since changing the line is what `/opencode` on it usually does;
+  nothing there means it was deleted, `lost`. Where the lines around it
+  are gone too, and for a thread stored without them, the line alone is
+  looked for nearby and is `lost` where it is not found. A moved thread
+  shows `moved :3 → :5` and its sign sits on the new line; a changed
+  one shows `changed :3 → :3-4` (`changed :3` where the new lines are
+  where the old were) and its sign sits on the new lines' last; a lost
+  one shows `⊘ lost`, has no sign in the diff and starts folded. Only
+  where riff draws the thread changes: the stored anchor is never
+  rewritten. An anchor without a hash stays where it was stored. `riff
+  threads list --json` reports each thread's `drift` (`here`, `moved` or
+  `changed` with its new `line` and `startLine`, or `lost`), read
   against the checkout, or the base for a removed-line anchor.
 - **A thread for the whole PR.** The first thread in the agent panel has
   no anchor and stands where the chat column was. The chat column's key
@@ -123,7 +133,7 @@ thread, and start one on a line itself.
   or `PR`) and the first line of its latest message; at its right edge
   only what needs the reader: the spinner while an agent has it
   (`⠹ opencode working`), `✗ failed`, where its line went (`moved :3 →
-  :5`, `⊘ lost`) and `✓ resolved` on the shelf. No count of its messages,
+  :5`, `changed :3`, `⊘ lost`) and `✓ resolved` on the shelf. No count of its messages,
   no `✓ done`. A file's header names the file without counts; the
   panel's header keeps the total. In an open thread a message by the
   author of the one before has no author row, its text starting on the

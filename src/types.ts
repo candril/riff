@@ -136,10 +136,10 @@ export interface Comment {
 
 /**
  * An anchor the file no longer has where it was written: found further
- * up or down (`moved`, from the line it was stored on), or not found at
- * all (`lost`).
+ * up or down (`moved`, from the line it was stored on), its lines replaced
+ * by others it now sits on (`changed`), or deleted (`lost`).
  */
-export type AnchorPlacement = { kind: "moved"; fromLine: number; fromStartLine?: number } | { kind: "lost" }
+export type AnchorPlacement = { kind: "moved" | "changed"; fromLine: number; fromStartLine?: number } | { kind: "lost" }
 
 export type ConversationRef =
   | { kind: "comment"; githubId: number }

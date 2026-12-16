@@ -347,6 +347,28 @@ describe("the thread panel's one gutter", () => {
     expect(rows[rowWith(rows, "⊘ lost")]!.indexOf("why t9?")).toBe(column)
     for (const label of [":40 ", ":1035 ", ":9 ", "PR "]) expect(rows[rowWith(rows, label)]!.indexOf(label)).toBe(3 + 2)
   })
+
+  test("a thread whose lines were changed says so, open beside its author and folded at its row's end", async () => {
+    const threads = [
+      agentThread("t13", { anchor: { filename: "src/calc.ts", line: 14, startLine: 13, side: "RIGHT" }, placement: { kind: "changed", fromLine: 13 } }),
+      agentThread("t20", { anchor: { filename: "src/calc.ts", line: 20, side: "RIGHT" }, placement: { kind: "changed", fromLine: 20 } }),
+    ]
+    await mounted?.dispose()
+    mounted = await mountRenderable(
+      (renderer) => {
+        island = createThreadPanelIsland(renderer as unknown as CliRenderer)
+        island.update(agentPanelInput(threads, { width: WIDTH }, { toggledThreads: new Set(["t20"]) }))
+        return island.host
+      },
+      { width: WIDTH, height: HEIGHT }
+    )
+    const rows = (await mounted.frame()).split("\n")
+    const open = rowWith(rows, "changed :13 → :13-14")
+    expect(rows[open]!.indexOf("you")).toBe(3 + 2 + ":13-14".length + 2)
+    const folded = rowWith(rows, "why t20?")
+    expect(rows[folded]).toMatch(/changed :20\s*$/)
+    expect(rows.some((row) => row.includes("⊘ lost"))).toBe(false)
+  })
 })
 
 describe("the PR's conversation in the thread panel", () => {
