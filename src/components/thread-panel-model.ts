@@ -482,7 +482,8 @@ function threadModel(
   const author = agent ? "" : authorName(root, input.viewer)
   const replies = agent ? null : thread.comments.length > 1 ? `+${thread.comments.length - 1}` : null
   const unseen = thread.comments.some((comment) => input.unseenIds.has(comment.id))
-  const status = agent ? foldedAgentStatus(thread, input) : null
+  // Folded, a hidden thread still says why it sits on the shelf without being resolved.
+  const status = agent ? foldedAgentStatus(thread, input) : thread.hidden ? hiddenNote(thread.hidden) : null
   const statusSegments = status ? [{ text: "  ", fg: theme.overlay1 }, ...status] : null
   // With no author between them, the gap before the preview is the one past the gutter's label.
   const rowGutter = agent ? (onNoLine(root) ? "PR" : lineLabel(root)).padEnd(Math.max(0, lead.gutter - GUTTER_GAP)) : gutter
@@ -641,7 +642,8 @@ function notesOn(comment: Comment, thread: Thread, editing: boolean, status: Seg
   const notes: Segment[][] = [
     status ?? [],
     comment.conversation?.kind === "review" ? [{ text: conversationLabel(comment.conversation), fg: REVIEW_FG[comment.conversation.state] }] : [],
-    first && thread.resolved ? [{ text: "✓", fg: DONE_FG }, { text: " resolved", fg: quiet }] : [],
+    first && thread.resolved && (!thread.hidden || comment.isThreadResolved === true) ? [{ text: "✓", fg: DONE_FG }, { text: " resolved", fg: quiet }] : [],
+    first && thread.hidden ? hiddenNote(thread.hidden) : [],
     // Outdated asks for care, as a file changed since it was viewed does, in the same peach.
     first && thread.outdated ? [{ text: "⊘ outdated", fg: theme.peach }] : [],
     first ? placementNote(comment) : [],
@@ -652,6 +654,11 @@ function notesOn(comment: Comment, thread: Thread, editing: boolean, status: Seg
   ]
   // Two spaces part one note from the next, and the first from the author.
   return notes.filter((note) => note.length > 0).flatMap((note) => [{ text: "  ", fg: quiet }, ...note])
+}
+
+/** Why GitHub hid the thread, as its web says it, quiet as resolved is: the thread is as settled. */
+function hiddenNote(reason: string): Segment[] {
+  return [{ text: reason === "hidden" ? "hidden" : `hidden: ${reason}`, fg: theme.overlay1 }]
 }
 
 /** An agent thread's line the file has moved (`moved :42 → :45`) or no longer has, in outdated's peach. */

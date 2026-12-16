@@ -9,8 +9,11 @@ export interface Thread {
   filename: string
   line: number
   comments: Comment[]           // Root + replies, chronological order
+  /** Closed as the web shows it: resolved, or its first comment hidden. */
   resolved: boolean
   outdated: boolean             // GitHub flagged this thread as outdated (line moved)
+  /** Why GitHub hid the thread's first comment (`outdated`, `duplicate`…). */
+  hidden?: string
   /** An agent thread whose line the file no longer has (spec 121). */
   lost?: boolean
 }
@@ -22,6 +25,14 @@ export interface Thread {
  */
 export function heldOpen(root: Comment): boolean {
   return !root.inReplyTo && root.isThreadResolved === false
+}
+
+/**
+ * Whether this root's thread is closed as GitHub's web shows it: resolved,
+ * or its first comment hidden, which the web folds away just the same.
+ */
+export function closedThread(root: Pick<Comment, "isThreadResolved" | "hidden">): boolean {
+  return root.isThreadResolved === true || root.hidden !== undefined
 }
 
 /**
@@ -157,8 +168,9 @@ export function groupIntoThreads(comments: Comment[]): Thread[] {
       filename: root.filename,
       line: root.line,
       comments: threadComments,
-      resolved: root.isThreadResolved ?? false, // Use resolved state from root comment
+      resolved: closedThread(root),
       outdated: root.outdated ?? false, // Outdated state from root comment
+      ...(root.hidden ? { hidden: root.hidden } : {}),
       ...(root.agentPlacement?.kind === "lost" ? { lost: true } : {}),
     }
   })

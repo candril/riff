@@ -190,6 +190,8 @@ export interface PrComment {
 
   // Reactions from GraphQL reactionGroups (spec 042)
   reactions?: ReactionSummary[]
+  /** Why GitHub hid this comment (`outdated`, `resolved`…); unset while shown. */
+  hidden?: string
 }
 
 /**

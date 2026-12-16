@@ -79,6 +79,15 @@ describe("mergeComments", () => {
     expect(merged.find((c) => c.githubId === 2)!.reactions).toEqual([])
   })
 
+  test("drops a fetched comment GitHub no longer sends, since it was deleted there", () => {
+    const draft = comment({ id: "draft", status: "local" })
+    const merged = mergeComments(
+      [comment({ id: "gh-1", githubId: 1 }), comment({ id: "gh-2", githubId: 2 }), draft],
+      [comment({ id: "gh-2", githubId: 2 })],
+    )
+    expect(merged.map((c) => c.id)).toEqual(["draft", "gh-2"])
+  })
+
   test("sorts by creation time", () => {
     const merged = mergeComments([], [
       comment({ id: "b", githubId: 2, createdAt: "2026-02-01T00:00:00Z" }),
@@ -121,6 +130,18 @@ describe("applyThreadStates", () => {
     expect(applyThreadStates(comments, [
       { threadId: "PRRT_1", rootCommentId: 1, isResolved: true, isOutdated: false },
     ])).toBe(comments)
+  })
+
+  test("a root GitHub hides picks up why, and loses it once shown again", () => {
+    const comments = [comment({ id: "gh-1", githubId: 1, githubThreadId: "PRRT_1", isThreadResolved: false, outdated: false })]
+    const hidden = applyThreadStates(comments, [
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: false, isOutdated: false, hidden: "outdated" },
+    ])
+    expect(hidden[0]!.hidden).toBe("outdated")
+    const shown = applyThreadStates(hidden, [
+      { threadId: "PRRT_1", rootCommentId: 1, isResolved: false, isOutdated: false },
+    ])
+    expect("hidden" in shown[0]!).toBe(false)
   })
 
   test("an empty state list is a no-op — a failed query must not unresolve threads", () => {

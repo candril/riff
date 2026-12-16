@@ -626,6 +626,14 @@ describe("the thread panel's header", () => {
     expect(none.rows[0]!.trim()).toMatch(/^greet\.ts\s+0 open$/)
   })
 
+  test("shelves a thread GitHub hid with the resolved ones, its row saying why", async () => {
+    const hidden = comment("h1", 4, { author: "bot", isThreadResolved: false, hidden: "outdated" })
+    const { rows } = await mountPanel({ comments: [comment("a1", 1), hidden], openShelves: new Set(["src/greet.ts"]) })
+    expect(rows[0]!.trim()).toMatch(/^greet\.ts\s+1 open · 1 resolved$/)
+    expect(rows[shelfRow(rows)]!.slice(3)).toBe("▾ ✓ 1 resolved")
+    expect(rows[rowWith(rows, ":4  bot")]).toMatch(/hidden: outdated\s*$/)
+  })
+
   test("keeps an accepted filter beside the name", async () => {
     const { rows } = await mountPanel({ comments: [comment("a1", 1)], filter: "nit" })
     expect(rows[0]!.trim()).toMatch(/^greet\.ts {2}\/nit\s+1 open$/)

@@ -12,6 +12,7 @@
  */
 
 import type { Comment } from "../types"
+import { closedThread } from "./threads"
 import type { PrCheck, PrCommit, PrInfo } from "../providers/github/types"
 
 export type FeedEventType =
@@ -198,7 +199,7 @@ function fromTimeline(
 function fromComments(comments: readonly Comment[]): FeedEvent[] {
   // Resolution lives on the root; every reply in the thread inherits it.
   const resolvedRoots = new Set(
-    comments.filter((c) => !c.inReplyTo && c.isThreadResolved).map((c) => c.id)
+    comments.filter((c) => !c.inReplyTo && closedThread(c)).map((c) => c.id)
   )
   return comments.map((comment) => ({
     id: `comment:${comment.id}`,

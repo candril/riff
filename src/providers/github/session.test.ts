@@ -1,5 +1,6 @@
 import { test, expect, describe } from "bun:test"
-import { prInfoOf } from "./session"
+import { partitionStoredComments, prInfoOf } from "./session"
+import type { Comment } from "../../types"
 
 const commit = (oid: string, authors: unknown[]) => ({
   commit: {
@@ -313,5 +314,35 @@ describe("reading the merge queue", () => {
       removal: null,
     })
     expect(prInfoOf(queue(), "o", "r").mergeQueue).toEqual({ entry: null, inQueue: false, removal: null })
+  })
+})
+
+describe("stored comments against a fresh fetch", () => {
+  const stored = (id: string, githubId?: number): Comment => ({
+    id,
+    filename: "schema.graphql",
+    line: 333,
+    side: "RIGHT",
+    body: "",
+    createdAt: "2026-12-16T12:53:26Z",
+    status: githubId ? "synced" : "local",
+    ...(githubId ? { githubId } : {}),
+  })
+
+  test("a fetched comment GitHub no longer sends was deleted there, and its file goes", () => {
+    const { kept, onGitHub, toDelete } = partitionStoredComments(
+      [stored("gh-4946124241", 4946124241), stored("gh-4951313512", 4951313512)],
+      [4951313512]
+    )
+    expect(kept).toEqual([])
+    expect(onGitHub.map((c) => c.id)).toEqual(["gh-4951313512"])
+    expect(toDelete).toEqual(["gh-4946124241"])
+  })
+
+  test("a draft GitHub never had stays, and a synced local copy gives way to GitHub's", () => {
+    const { kept, onGitHub, toDelete } = partitionStoredComments([stored("draft"), stored("uuid-1", 7)], [7])
+    expect(kept.map((c) => c.id)).toEqual(["draft"])
+    expect(onGitHub.map((c) => c.id)).toEqual(["uuid-1"])
+    expect(toDelete).toEqual(["uuid-1"])
   })
 })

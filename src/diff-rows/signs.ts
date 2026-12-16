@@ -1,6 +1,7 @@
 import { colors, theme } from "../theme"
 import { shownType } from "./shown-type"
 import type { Comment } from "../types"
+import { closedThread } from "../utils/threads"
 import type { Edit } from "../features/edits/types"
 import { markedLines } from "../features/edits/marked-lines"
 import type { DiffLineMapping } from "../vim-diff/line-mapping"
@@ -17,10 +18,10 @@ export interface CommentSign {
 export const COMMENT_GLYPH = "●"
 export const AGENT_GLYPH = "◆"
 
-type SignedComment = Pick<Comment, "isThreadResolved" | "status" | "localEdit" | "kind">
+type SignedComment = Pick<Comment, "isThreadResolved" | "hidden" | "status" | "localEdit" | "kind">
 
 function commentSignColor(comment: SignedComment): string {
-  if (comment.isThreadResolved) return colors.commentResolved
+  if (closedThread(comment)) return colors.commentResolved
   // No status to say: an agent thread never goes to GitHub. Mauve is in no other sign.
   if (comment.kind === "agent") return theme.mauve
   // Synced, but with an edit that has not gone up yet.

@@ -8,6 +8,7 @@
 
 import type { AppState } from "../../state"
 import { unseenComments, type VisitWatermark } from "../../utils/visit"
+import { closedThread } from "../../utils/threads"
 import type { VisitState } from "../visit/state"
 import type { ComposerPickersState } from "../inline-comment-overlay/composer-pickers-state"
 import type { CodePeekState } from "../inline-comment-overlay/code-peek-state"
@@ -66,7 +67,7 @@ export function getThreadAnchors(
   const anchors: ThreadAnchor[] = []
   for (const c of state.comments) {
     if (c.inReplyTo) continue
-    const resolved = c.isThreadResolved ?? false
+    const resolved = closedThread(c)
     const outdated = c.outdated ?? false
     if (skipResolved && resolved) continue
     if (skipOutdated && outdated) continue

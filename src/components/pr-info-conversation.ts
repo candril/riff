@@ -1,6 +1,6 @@
 import type { PrInfo, PrReview, PrConversationComment } from "../providers/github/types"
 import type { Comment, ReactionSummary } from "../types"
-import { heldOpen } from "../utils/threads"
+import { closedThread, heldOpen } from "../utils/threads"
 
 /**
  * Unified conversation item for display
@@ -77,7 +77,7 @@ export function conversationItems(
       body: comment.body,
       createdAt: comment.createdAt,
       url: comment.githubUrl,
-      isResolved: comment.isThreadResolved ?? false,
+      isResolved: closedThread(comment),
       heldOpen: heldOpen(comment),
       diffHunk: comment.diffHunk,
       replies: [],

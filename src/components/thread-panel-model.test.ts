@@ -435,6 +435,22 @@ describe("the thread panel's header", () => {
     expect(right([...open, ...resolved], { openShelves: SHELF_OPEN })).toBe("2 open · 1 resolved")
   })
 
+  test("counts a thread GitHub hid as closed, as its web folds it away with the resolved ones", () => {
+    const right = (comments: Comment[]) => model({ comments }).header.right
+    const hidden = [comment("h1", 3, { hidden: "outdated", isThreadResolved: false }), comment("h2", 3, { inReplyTo: "h1" })]
+    expect(right([comment("o1", 1), ...hidden])).toBe("1 open · 1 resolved")
+  })
+
+  test("says why a hidden thread is closed, folded and opened, and that it is resolved only when it is", () => {
+    const shelved = (fields: Partial<Comment>) => model({ comments: [comment("h1", 1, fields)], openShelves: SHELF_OPEN })
+    const folded = byKey(shelved({ hidden: "outdated", isThreadResolved: false }), "h1")
+    expect(said(folded.row!.status!)).toBe("hidden: outdated")
+    const notes = (fields: Partial<Comment>) =>
+      byKey(model({ comments: [comment("h1", 1, fields)], openShelves: SHELF_OPEN, expandedThreadIds: new Set(["h1"]) }), "h1").comments[0]!.notes
+    expect(said(notes({ hidden: "duplicate", isThreadResolved: false }))).toBe("hidden: duplicate")
+    expect(textOf(notes({ hidden: "outdated", isThreadResolved: true }))).toBe("  ✓ resolved  hidden: outdated")
+  })
+
   test("leaves the PR's conversation out of the threads it counts, and counts its comments where there is nothing else", () => {
     const entry = (id: string) => comment(id, 0, { filename: "", conversation: { kind: "comment", githubId: 1 } })
     const right = (comments: Comment[]) => model({ comments, scopeFilename: null }).header.right

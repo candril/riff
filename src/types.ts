@@ -109,6 +109,12 @@ export interface Comment {
   // current PR head. Only set on root comments; replies inherit via the
   // surrounding Thread.
   outdated?: boolean
+  /** Why GitHub hid ("minimized") this comment: `outdated`, `resolved`,
+   *  `duplicate`… The web folds a thread whose first comment is hidden away
+   *  with the resolved ones, so riff counts it closed whatever
+   *  `isThreadResolved` says; that flag stays GitHub's own, which merging
+   *  goes by. */
+  hidden?: string
   author?: string // GitHub username (for others' comments)
   inReplyTo?: string // Parent comment ID for threads
 

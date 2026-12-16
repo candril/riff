@@ -8,6 +8,7 @@
 import type { AppState } from "../../state"
 import type { Comment } from "../../types"
 import { fuzzyFilterMatches, fuzzyMatchPositions } from "../../utils/fuzzy"
+import { closedThread } from "../../utils/threads"
 import { extractCommentImages } from "../../utils/comment-images"
 
 export interface CommentsPickerEntry {
@@ -51,7 +52,7 @@ export function buildEntries(state: AppState): CommentsPickerEntry[] {
   const rootResolved = new Map<string, boolean>()
   for (const c of state.comments) {
     if (!c.inReplyTo) {
-      rootResolved.set(c.id, c.isThreadResolved ?? false)
+      rootResolved.set(c.id, closedThread(c))
     }
   }
 

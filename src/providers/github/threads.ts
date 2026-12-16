@@ -18,6 +18,8 @@ export interface GraphQLThreadInfo {
   comments: {
     nodes: Array<{
       databaseId: number
+      isMinimized?: boolean
+      minimizedReason?: string | null
       reactionGroups?: RawReactionGroup[]
     }>
   }
@@ -31,6 +33,19 @@ export interface ReviewThreadState {
   rootCommentId: number
   isResolved: boolean
   isOutdated: boolean
+  /** Why GitHub hid the root comment, when it did; see `hiddenReasonOf`. */
+  hidden?: string
+}
+
+/**
+ * Why GitHub hid ("minimized") a comment, lowercased as the web says it
+ * (`outdated`, `resolved`, `duplicate`, `off-topic`, `spam`, `abuse`), or
+ * undefined when it shows it. The web folds a hidden comment away as it does
+ * a resolved thread, so riff counts it closed too.
+ */
+export function hiddenReasonOf(node: { isMinimized?: boolean; minimizedReason?: string | null } | undefined): string | undefined {
+  if (!node?.isMinimized) return undefined
+  return (node.minimizedReason ?? "hidden").toLowerCase().replace(/_/g, "-")
 }
 
 /**
@@ -55,7 +70,7 @@ export async function getPrThreadStates(
               id
               isResolved
               isOutdated
-              comments(first: 1) { nodes { databaseId } }
+              comments(first: 1) { nodes { databaseId isMinimized minimizedReason } }
             }
           }
         }
@@ -67,13 +82,16 @@ export async function getPrThreadStates(
     const result = await $`gh api graphql -f query=${query} -F owner=${owner} -F repo=${repo} -F prNumber=${prNumber}`.json() as any
     const nodes = result?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? []
     return nodes.flatMap((node: any) => {
-      const rootCommentId = node?.comments?.nodes?.[0]?.databaseId
+      const root = node?.comments?.nodes?.[0]
+      const rootCommentId = root?.databaseId
+      const hidden = hiddenReasonOf(root)
       return rootCommentId && node.id
         ? [{
             threadId: String(node.id),
             rootCommentId,
             isResolved: Boolean(node.isResolved),
             isOutdated: Boolean(node.isOutdated),
+            ...(hidden ? { hidden } : {}),
           }]
         : []
     })
@@ -123,6 +141,8 @@ async function getPrReviewThreads(
               comments(first: ${commentsPerThread}) {
                 nodes {
                   databaseId
+                  isMinimized
+                  minimizedReason
                   reactionGroups {
                     content
                     viewerHasReacted
@@ -188,6 +208,7 @@ export function mergeReviewComments(
   // Reactions by comment databaseId — every comment in every thread, not
   // just roots (spec 042).
   const reactionsByCommentId = new Map<number, ReactionSummary[]>()
+  const hiddenByCommentId = new Map<number, string>()
   for (const thread of threads) {
     const nodes = thread.comments?.nodes ?? []
     const firstCommentId = nodes[0]?.databaseId
@@ -197,6 +218,8 @@ export function mergeReviewComments(
     for (const node of nodes) {
       if (node.databaseId) {
         reactionsByCommentId.set(node.databaseId, parseReactionGroups(node.reactionGroups))
+        const hidden = hiddenReasonOf(node)
+        if (hidden) hiddenByCommentId.set(node.databaseId, hidden)
       }
     }
   }
@@ -228,6 +251,7 @@ export function mergeReviewComments(
       // populates `original_line` when the comment is outdated.
       isOutdated: thread?.isOutdated ?? (c.line === null && c.original_line != null),
       reactions: reactionsByCommentId.get(c.id) ?? [],
+      ...(hiddenByCommentId.has(c.id) ? { hidden: hiddenByCommentId.get(c.id) } : {}),
     }
   })
 
@@ -275,6 +299,7 @@ export function convertPrComment(c: PrComment, prHeadSha: string): Comment {
     author: c.author, // Preserve original author
     inReplyTo: c.inReplyToId ? `gh-${c.inReplyToId}` : undefined,
     reactions: c.reactions,
+    ...(c.hidden ? { hidden: c.hidden } : {}),
   }
 }
 

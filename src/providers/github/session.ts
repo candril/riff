@@ -89,7 +89,7 @@ const PR_BUNDLE_QUERY = `
             id isResolved isOutdated path line
             comments(first: ${THREAD_COMMENTS_FULL}) {
               nodes {
-                databaseId
+                databaseId isMinimized minimizedReason
                 reactionGroups { content viewerHasReacted reactors(first: 0) { totalCount } }
               }
             }
@@ -368,6 +368,36 @@ function normalizeCheckConclusion(conclusion: string | null): PrCheck["conclusio
 }
 
 /**
+ * The stored comments against what GitHub sent: `kept` are the ones GitHub
+ * does not have (drafts, notes, agent threads), `onGitHub` the ones it now
+ * sends itself, and `toDelete` the files to remove: a synced local copy
+ * GitHub's own replaces, and a `gh-` copy of an earlier fetch GitHub no
+ * longer sends, because it was deleted there (a bot replacing its last
+ * run's comments does that on every run).
+ */
+export function partitionStoredComments(
+  stored: readonly Comment[],
+  fetchedGithubIds: readonly number[]
+): { kept: Comment[]; onGitHub: Comment[]; toDelete: string[] } {
+  const fetched = new Set(fetchedGithubIds)
+  const kept: Comment[] = []
+  const onGitHub: Comment[] = []
+  const toDelete: string[] = []
+  for (const comment of stored) {
+    const fromFetch = comment.id.startsWith("gh-")
+    if (comment.githubId && fetched.has(comment.githubId)) {
+      onGitHub.push(comment)
+      if (!fromFetch) toDelete.push(comment.id)
+    } else if (fromFetch) {
+      toDelete.push(comment.id)
+    } else {
+      kept.push(comment)
+    }
+  }
+  return { kept, onGitHub, toDelete }
+}
+
+/**
  * Load a GitHub PR - fetches data and persists to local markdown storage
  */
 export async function loadPrSession(
@@ -409,43 +439,11 @@ export async function loadPrSession(
   // Load existing local comments first
   const existingComments = await loadComments(prSource)
   
-  // Build a set of GitHub IDs we're fetching (as numbers)
-  const fetchedGithubIds = new Set<number>(prComments.map(c => c.id))
-  
   const githubComments = prComments.map((c) => convertPrComment(c, headSha))
   await Promise.all(githubComments.map((comment) => saveComment(comment, prSource)))
-  
-  // Merge: GitHub comments + local comments (that aren't already on GitHub)
-  const kept: Comment[] = []
-  const onGitHub: Comment[] = []
-  
-  // Track which local comments to delete (synced ones that now exist on GitHub)
-  const localCommentsToDelete: string[] = []
-  
-  // Add existing comments, but skip any that are now on GitHub
-  for (const existing of existingComments) {
-    // Skip if this comment's githubId is in the fetched set
-    // (either it was submitted and now exists on GitHub, or it was re-fetched)
-    if (existing.githubId && fetchedGithubIds.has(existing.githubId)) {
-      onGitHub.push(existing)
-      // If this is a local comment that was synced (has UUID id, not gh- prefix)
-      // we should delete its local file since the GitHub version takes precedence
-      if (!existing.id.startsWith("gh-")) {
-        localCommentsToDelete.push(existing.id)
-      }
-      continue
-    }
-    
-    // Skip if this is a gh- prefixed comment (will be re-added from fresh fetch)
-    if (existing.id.startsWith("gh-") && fetchedGithubIds.has(existing.githubId ?? 0)) {
-      continue
-    }
-    
-    kept.push(existing)
-  }
-  
-  // Delete local comment files that are now on GitHub
-  await Promise.all(localCommentsToDelete.map((id) => deleteCommentFile(id, prSource)))
+
+  const { kept, onGitHub, toDelete } = partitionStoredComments(existingComments, prComments.map((c) => c.id))
+  await Promise.all(toDelete.map((id) => deleteCommentFile(id, prSource)))
 
   const comments = reparentReplies(kept, onGitHub, githubComments)
   await Promise.all(comments.filter((c, i) => c !== kept[i]).map((c) => saveComment(c, prSource)))

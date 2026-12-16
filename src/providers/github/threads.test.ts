@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test"
-import { mergeReviewComments } from "./threads"
+import { convertPrComment, hiddenReasonOf, mergeReviewComments } from "./threads"
 
 const rest = (over: Record<string, unknown>) => ({
   body: "",
@@ -56,9 +56,38 @@ describe("folding GraphQL threads into REST comments", () => {
     expect(reply!.path).toBe("src/a.ts")
   })
 
+  test("a comment GitHub hid carries why, as the web says it", () => {
+    const hiddenThread = {
+      ...thread,
+      isResolved: false,
+      comments: { nodes: [{ databaseId: 1, isMinimized: true, minimizedReason: "OUTDATED" }, { databaseId: 2, isMinimized: false, minimizedReason: null }] },
+    }
+    const [root, reply] = mergeReviewComments(
+      [rest({ id: 1 }), rest({ id: 2, in_reply_to_id: 1, line: null, original_line: null })],
+      [hiddenThread]
+    )
+    expect(root!.hidden).toBe("outdated")
+    expect(root!.isThreadResolved).toBe(false)
+    expect(reply!.hidden).toBeUndefined()
+    expect(convertPrComment(root!, "abc").hidden).toBe("outdated")
+  })
+
   test("without a GraphQL thread, an outdated comment is read off REST's null line", () => {
     const [comment] = mergeReviewComments([rest({ id: 9, line: null, original_line: 5 })], [])
     expect(comment!.isOutdated).toBe(true)
     expect(comment!.reactions).toEqual([])
+  })
+})
+
+describe("why GitHub hid a comment", () => {
+  test("a shown comment has no reason", () => {
+    expect(hiddenReasonOf({ isMinimized: false, minimizedReason: null })).toBeUndefined()
+    expect(hiddenReasonOf(undefined)).toBeUndefined()
+  })
+
+  test("GitHub's reasons read as its web writes them", () => {
+    expect(hiddenReasonOf({ isMinimized: true, minimizedReason: "RESOLVED" })).toBe("resolved")
+    expect(hiddenReasonOf({ isMinimized: true, minimizedReason: "OFF_TOPIC" })).toBe("off-topic")
+    expect(hiddenReasonOf({ isMinimized: true, minimizedReason: null })).toBe("hidden")
   })
 })

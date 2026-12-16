@@ -93,7 +93,7 @@ function signature(comments: Comment[]): string {
       const reactions = (c.reactions ?? [])
         .map((r) => `${r.content}:${r.count}`)
         .join(",")
-      return `${c.githubId}|${c.body.length}|${c.isThreadResolved ? 1 : 0}|${c.outdated ? 1 : 0}|${reactions}`
+      return `${c.githubId}|${c.body.length}|${c.isThreadResolved ? 1 : 0}|${c.outdated ? 1 : 0}|${c.hidden ?? ""}|${reactions}`
     })
     .sort()
     .join("\n")
@@ -111,8 +111,10 @@ function signature(comments: Comment[]): string {
 export function mergeComments(existing: Comment[], fetched: Comment[]): Comment[] {
   const fetchedGithubIds = new Set(fetched.map((c) => c.githubId))
   const isOnGitHub = (c: Comment) => !!c.githubId && fetchedGithubIds.has(c.githubId)
+  // A gh- comment came from an earlier fetch; missing from this one, GitHub deleted it.
+  const deletedOnGitHub = (c: Comment) => c.id.startsWith("gh-") && !isOnGitHub(c)
   const local = reparentReplies(
-    existing.filter((c) => !isOnGitHub(c)),
+    existing.filter((c) => !isOnGitHub(c) && !deletedOnGitHub(c)),
     existing.filter(isOnGitHub),
     fetched,
   )
@@ -157,10 +159,18 @@ export function applyThreadStates(
     if (
       c.isThreadResolved === state.isResolved &&
       c.outdated === state.isOutdated &&
+      c.hidden === state.hidden &&
       c.githubThreadId === threadId
     ) return c
     changed = true
-    return { ...c, isThreadResolved: state.isResolved, outdated: state.isOutdated, githubThreadId: threadId }
+    const { hidden: _, ...rest } = c
+    return {
+      ...rest,
+      isThreadResolved: state.isResolved,
+      outdated: state.isOutdated,
+      githubThreadId: threadId,
+      ...(state.hidden ? { hidden: state.hidden } : {}),
+    }
   })
 
   return changed ? next : comments
