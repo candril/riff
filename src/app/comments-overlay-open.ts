@@ -1,6 +1,6 @@
 import { expandThreadFor, openInlineCommentOverlay } from "../state"
 import { exitVisualMode, isVisualMode } from "../vim-diff/cursor-state"
-import { blockAnchor } from "../features/comments/block-anchor"
+import { blockAnchor, blockAnchorOrBelowFold } from "../features/comments/block-anchor"
 import type { AppKeyContext } from "./key-context"
 
 export interface CommentsOverlayOpen {
@@ -11,7 +11,7 @@ export interface CommentsOverlayOpen {
 export function createCommentsOverlayOpen(
   ctx: Pick<
     AppKeyContext,
-    "getState" | "setState" | "getVimState" | "setVimState" | "getLineMapping" | "getCommentScope" | "render" | "commentDrafts" | "composerPickers" | "codePeek"
+    "getState" | "setState" | "getVimState" | "setVimState" | "getLineMapping" | "getCommentScope" | "render" | "commentDrafts" | "composerPickers" | "codePeek" | "toast"
   >,
 ): CommentsOverlayOpen {
   /**
@@ -31,10 +31,19 @@ export function createCommentsOverlayOpen(
     // A visual-line selection anchors on the first commentable line
     // it covers — the same rule `handleAddComment` uses for `C`, so
     // both routes land the comment in the same place.
-    const block = blockAnchor(lineMapping, ctx.getCommentScope())
+    // `c` on a fold starts on the first line below it, as `A` does; Enter
+    // there is the fold's own and expands it.
+    const block =
+      mode === "compose"
+        ? blockAnchorOrBelowFold(lineMapping, ctx.getCommentScope(), vimState.line, isVisualMode(vimState))
+        : blockAnchor(lineMapping, ctx.getCommentScope())
     // A line GitHub cannot take is still a line, and what gets written on it
     // is a note (spec 085).
-    if (!block) return false
+    if (!block) {
+      if (mode !== "compose") return false
+      ctx.toast.show(isVisualMode(vimState) ? "No line in the selection for a comment" : "No line here for a comment: move onto one", "info")
+      return true
+    }
     const { anchor, blockStart, anchorHash } = block
 
     const root = s.comments.find(

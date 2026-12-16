@@ -32,3 +32,24 @@ export function blockAnchor(mapping: DiffLineMapping, scope: CommentScope): Bloc
     anchorHash: mapping.hashAt(scope.lines[scope.lines.length - 1]!),
   }
 }
+
+/**
+ * `blockAnchor`, and on a fold row in normal mode the first line below the
+ * fold in the same file, as the cursor on that line would anchor it: a fold
+ * hides lines, but what the reader points at is the code that follows.
+ */
+export function blockAnchorOrBelowFold(mapping: DiffLineMapping, scope: CommentScope, row: number, visual: boolean): BlockAnchor | null {
+  return blockAnchor(mapping, scope) ?? (visual ? null : belowFold(mapping, scope, row))
+}
+
+function belowFold(mapping: DiffLineMapping, scope: CommentScope, row: number): BlockAnchor | null {
+  const fold = mapping.getLine(row)
+  if (fold?.type !== "divider") return null
+  for (let i = row + 1; i < mapping.lineCount; i++) {
+    const line = mapping.getLine(i)
+    if (!line || line.type === "file-header" || line.filename !== fold.filename) return null
+    const anchor = mapping.getCommentAnchor(i, scope.pane)
+    if (anchor) return { anchor, anchorHash: mapping.hashAt(i) }
+  }
+  return null
+}

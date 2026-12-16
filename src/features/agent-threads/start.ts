@@ -3,7 +3,7 @@ import { closeInlineCommentOverlay, type AppState } from "../../state"
 import { exitVisualMode, isVisualMode } from "../../vim-diff/cursor-state"
 import type { DiffLineMapping } from "../../vim-diff/line-mapping"
 import type { VimCursorState } from "../../vim-diff/types"
-import { blockAnchor, type BlockAnchor } from "../comments/block-anchor"
+import { blockAnchorOrBelowFold } from "../comments/block-anchor"
 import type { ToastType } from "../../components/notification-model"
 import type { FileContentState } from "../file-content/state"
 import { agentAnchorOf, withAnchorContext } from "./compose"
@@ -40,7 +40,7 @@ export function startAgentThreadFromDiff(deps: StartFromDiffDeps): boolean {
     return false
   }
   const vimState = deps.getVimState()
-  const block = blockAnchor(deps.getLineMapping(), deps.getCommentScope()) ?? (isVisualMode(vimState) ? null : belowFold(deps, vimState.line))
+  const block = blockAnchorOrBelowFold(deps.getLineMapping(), deps.getCommentScope(), vimState.line, isVisualMode(vimState))
   if (!block) {
     deps.toast.show(isVisualMode(vimState) ? "No line in the selection for an agent thread" : "No line here for an agent thread: move onto one", "info")
     return false
@@ -59,20 +59,6 @@ export function startAgentThreadFromDiff(deps: StartFromDiffDeps): boolean {
   return true
 }
 
-/** The first line below a fold row (a divider), as `A` on the line itself would anchor it; null off a fold or past the file's end. */
-function belowFold(deps: Pick<StartFromDiffDeps, "getLineMapping" | "getCommentScope">, row: number): BlockAnchor | null {
-  const mapping = deps.getLineMapping()
-  const fold = mapping.getLine(row)
-  if (fold?.type !== "divider") return null
-  const pane = deps.getCommentScope().pane
-  for (let i = row + 1; i < mapping.lineCount; i++) {
-    const line = mapping.getLine(i)
-    if (!line || line.type === "file-header" || line.filename !== fold.filename) return null
-    const anchor = mapping.getCommentAnchor(i, pane)
-    if (anchor) return { anchor, anchorHash: mapping.hashAt(i) }
-  }
-  return null
-}
 
 function sideLines(deps: StartFromDiffDeps, anchor: AgentThreadAnchor): string[] | null | undefined {
   const entry = deps.fileContent?.entry(anchor.filename)
