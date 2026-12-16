@@ -1,6 +1,7 @@
 import type { Comment } from "../../types"
 import { panelItems, panelStops } from "../../utils/threads"
 import type { AgentMessage, AgentThread, AgentThreadState } from "./types"
+import { STOPPED } from "./types"
 
 /**
  * What the panel says on an agent's row: the opencode session's state, or
@@ -112,11 +113,14 @@ export function agentThreadsAsComments(
       ...(answering !== undefined ? [comment(streamingId(thread.id), { author: "riff", at: after(1), body: answering.trim() }, true)] : []),
       // Why it failed, or how far a session riff starts for it got, is the row's text, which wraps as a message does.
       ...(opencodePending(thread) && !pendingOnLastMessage(thread)
-        ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: thread.state === "failed" || thread.state === "queued" ? (thread.summary ?? "") : "" }, true)]
+        ? [comment(opencodePendingId(thread.id), { author: "opencode", at: after(2), body: (thread.state === "failed" && !stopped(thread)) || thread.state === "queued" ? (thread.summary ?? "") : "" }, true)]
         : []),
     ]
   })
 }
+
+/** The reader stopped it (`S`), which is no failure to explain. */
+const stopped = (thread: AgentThread) => thread.state === "failed" && thread.summary === STOPPED
 
 /** Whether the thread ends in a row for opencode: while it has the thread, and after it failed until the next message. */
 function opencodePending(thread: AgentThread): boolean {
@@ -153,7 +157,8 @@ export function agentThreadStatuses(
         answering !== undefined ? [[streamingId(thread.id), { state: answering.trim() ? "answering" : "thinking", summary: null }]] : []
       if (opencodePending(thread)) {
         const row = pendingOnLastMessage(thread) ? agentMessageId(thread.id, thread.messages.length - 1) : opencodePendingId(thread.id)
-        return [...riff, [row, { state: thread.state, summary: null }]]
+        // Stopped says so in its chip, `✗ stopped`, and has no reason under it.
+        return [...riff, [row, { state: thread.state, summary: stopped(thread) ? STOPPED : null }]]
       }
       const answered = thread.messages.findLastIndex((m) => m.author === "opencode")
       if (thread.state === "done" && answered >= 0) return [...riff, [agentMessageId(thread.id, answered), { state: "done", summary: thread.summary }]]

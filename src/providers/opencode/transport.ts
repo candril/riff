@@ -1,10 +1,7 @@
 /**
  * What riff needs of the opencode session a PR is worked in (spec 121): hand a
- * thread to the lead session, and follow the subagent the lead starts for it.
- *
- * The lead names each subagent after the thread it works on (the skill asks it
- * to put the thread id in the child's title), so a child is tied to its thread
- * by title alone; nothing riff sends to the lead reaches the child otherwise.
+ * thread to the lead session, and follow the lead's turn and the subagent it
+ * starts for it (transport-tracker.ts says how a child is tied to a thread).
  */
 export interface OpencodeTransport {
   /** Whether the session is there and not archived; an unreachable server counts as no. */
@@ -14,11 +11,14 @@ export interface OpencodeTransport {
   /** A message for the lead that belongs to no thread, such as "push". */
   sendLead(text: string): Promise<void>
   /**
-   * Follow a thread sent before this transport existed (a restart), so a child
-   * already running for it is matched again.
+   * Follow a thread sent before this transport existed (a restart): its state
+   * is read back from the session, and a child running for it is matched again.
    */
-  follow(threadId: string): void
-  /** Stop the thread's subagent; a thread with none yet turns failed. */
+  follow(threadId: string, options?: { answered?: boolean; since?: number }): void
+  /**
+   * Stop the thread: its subagent is interrupted, riff's prompt still in the
+   * lead's inbox taken out, and the thread ends failed as stopped.
+   */
   interrupt(threadId: string): Promise<void>
   on(listener: (event: OpencodeEvent) => void): () => void
   close(): void
@@ -26,11 +26,6 @@ export interface OpencodeTransport {
 
 export type OpencodeEvent =
   | { kind: "queued"; threadId: string }
-  // The lead's turn that took the thread ended without a subagent for it:
-  // it chose to wait. `text` is the lead's reply to riff's prompt for the
-  // thread, "" when it started a subagent, the lead replied to the thread
-  // itself, or no reply can be tied to the prompt.
-  | { kind: "deferred"; threadId: string; text: string }
   | { kind: "working"; threadId: string }
   | { kind: "done"; threadId: string }
   | { kind: "failed"; threadId: string; reason: string }

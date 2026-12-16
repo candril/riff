@@ -83,6 +83,13 @@ describe("the agent panel's model", () => {
     expect(model.threads[0]!.comments.at(-1)!.time).toBe("")
   })
 
+  test("a thread the reader stopped says ✗ stopped on opencode's row, with no reason under it", () => {
+    const rows = rowsOf(agentModel([asked({ state: "failed", summary: "stopped" })]), "t1")
+    expect(rows.at(-1)).toMatchObject({ key: "t1#opencode", author: "opencode", body: "" })
+    expect(rows.at(-1)!.notes).toContain("✗ stopped")
+    expect(rows.at(-1)!.notes).not.toContain("failed")
+  })
+
   test("the pending row goes once the answer is stored, and the answer says done", () => {
     const answered = asked({
       state: "done",
@@ -166,6 +173,7 @@ describe("a folded agent thread's row", () => {
     expect(statusOf(done)).toBe("")
     expect(rowOf(done).preview).toBe("set")
     expect(statusOf(asked({ state: "failed", summary: "no session" }))).toBe("✗ failed")
+    expect(statusOf(asked({ state: "failed", summary: "stopped" }))).toBe("✗ stopped")
   })
 
   test("on the shelf is folded, quiet and resolved", () => {

@@ -129,6 +129,12 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     async reactToOpencode(thread, index, content) {
       await createOpencodeInviter({ transport: link.transport, source: deps.source(), saved: deps.reload }).react(thread, index, content)
     },
+    async stopOpencode(thread) {
+      const transport = link.transport()
+      if (!transport) return false
+      await transport.interrupt(thread.id)
+      return true
+    },
   }
 
   const store = deps.store ?? threadFiles()

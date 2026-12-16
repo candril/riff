@@ -44,14 +44,6 @@ export function followOpencodeEvents(transport: Pick<OpencodeTransport, "on">, d
         // A summary left from waiting or an earlier run says nothing about this one.
         write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: "working", summary: null }))
         return
-      case "deferred":
-        write(event.threadId, async () => {
-          if (event.text.trim()) {
-            await store.appendMessage(deps.source, event.threadId, { author: "opencode", at: now().toISOString(), body: event.text.trim() })
-          }
-          await store.patchThread(deps.source, event.threadId, { state: "queued", summary: null })
-        })
-        return
       case "queued":
       case "done":
         write(event.threadId, () => store.patchThread(deps.source, event.threadId, { state: event.kind }))

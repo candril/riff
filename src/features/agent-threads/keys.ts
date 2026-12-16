@@ -16,7 +16,8 @@
  * the message, `gx`/`gX` its links, `+` reacts to it (react.ts), `g?`
  * the keymap, `q` and Esc close,
  * Ctrl-h goes back to the diff. `n` starts a thread on the PR and `r`
- * replies; a thread on a line is started from the diff with `A`
+ * replies; `R` sends the thread's last `/opencode` prompt to the session
+ * again and `S` stops what the session does for it. A thread on a line is started from the diff with `A`
  * (start.ts). Every other Ctrl key passes, so the palette, Ctrl-r and
  * Ctrl-t, which opens the human panel in its place, still reach it.
  *
@@ -38,7 +39,16 @@ import { agentMessageId, agentPanelStops, agentShelfAtStop, agentStopAt, agentTh
 import { entrySpans, halfPageEntry, UNLAID } from "../inline-comment-overlay/motions"
 import { gutterWidths } from "../../components/thread-rows-estimate"
 import type { Comment } from "../../types"
-import { noDispatch, setAgentThreadResolved, sendAgentMessage, type AgentThreadDispatch } from "./compose"
+import {
+  noDispatch,
+  retryAgentThread,
+  sendAgentMessage,
+  setAgentThreadResolved,
+  stopAgentThread,
+  type AgentThreadDispatch,
+  type AgentThreadWriter,
+  type RetryOutcome,
+} from "./compose"
 import type { AgentThreadsState } from "./state"
 import { hasAgentThreads } from "./pr-thread"
 import { saveAgentOpenOnly, type SaveAgentOpenOnly } from "./panel-filters"
@@ -51,6 +61,8 @@ export interface AgentThreadsKeyDeps {
   /** The agent panel's own textarea; without it the panel only reads. */
   composer?: ComposerHandle
   dispatch?: AgentThreadDispatch
+  /** Where `R` reads the thread back from; the thread files by default. */
+  writer?: AgentThreadWriter
   toast?: Pick<ToastState, "show">
   /** The diff's cursor on the line a stop is anchored to, as the human panel's j/k move it; the panel follows nothing without it. */
   goTo?: (stop: Comment) => void
@@ -330,6 +342,29 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
         const thread = highlighted()
         if (thread?.anchor) deps.openInEditor?.(thread.anchor.filename, thread.anchor.line)
       }),
+      command("retry", "Send the thread's last /opencode prompt again", () => {
+        const thread = highlighted()
+        if (!thread) return
+        void retryAgentThread(composeDeps(deps), thread).then(
+          (outcome) => {
+            const said = RETRY_SAID[outcome]
+            if (said) deps.toast?.show(said, "info")
+            deps.render()
+          },
+          (error: unknown) => failed(deps, error)
+        )
+      }),
+      command("stop", "Stop opencode on the thread", () => {
+        const thread = highlighted()
+        if (!thread) return
+        void stopAgentThread(composeDeps(deps), thread).then(
+          (stopped) => {
+            if (!stopped) deps.toast?.show("opencode is not working on this thread", "info")
+            deps.render()
+          },
+          (error: unknown) => failed(deps, error)
+        )
+      }),
       command("focusDiff", "Back to the diff", move((s) => focusLeft(s, true))),
       command("react", "React to the message", () => deps.react?.()),
     ],
@@ -364,6 +399,8 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
       ...without(["ctrl"], anyModifiers("/", "agentThreads.filter")),
       ...without(["ctrl"], anyModifiers("shift+y", "agentThreads.copyBody")),
       ...without(["ctrl", "shift"], anyModifiers("o", "agentThreads.openInEditor")),
+      ...without(["ctrl", "meta"], anyModifiers("shift+r", "agentThreads.retry")),
+      ...without(["ctrl", "meta"], anyModifiers("shift+s", "agentThreads.stop")),
       ...anyModifiers("backspace", "agentThreads.focusDiff"),
       ...anyModifiers("ctrl+h", "agentThreads.focusDiff"),
       ...anyModifiers("+", "agentThreads.react"),
@@ -376,6 +413,23 @@ export function registerAgentThreadsKeys(riffKeymap: RiffKeymap, deps: AgentThre
     unregisterFilter()
     unregisterPanel()
     unregisterComposer()
+  }
+}
+
+const RETRY_SAID: Record<RetryOutcome, string | null> = {
+  sent: null,
+  running: "opencode is still on this thread; S stops it",
+  "no-prompt": "No /opencode prompt in this thread to send again",
+  unlinked: "No opencode session linked to send it to",
+  gone: "The thread is no longer stored",
+}
+
+function composeDeps(deps: AgentThreadsKeyDeps) {
+  return {
+    source: deps.getState().source,
+    agentThreads: deps.agentThreads,
+    dispatch: deps.dispatch ?? noDispatch,
+    ...(deps.writer ? { writer: deps.writer } : {}),
   }
 }
 

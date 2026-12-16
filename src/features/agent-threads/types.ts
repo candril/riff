@@ -8,6 +8,9 @@ import type { AnchorPlacement, ReactionContent } from "../../types"
 /** Where the thread's subagent is, as the session reports it; `idle` while no subagent has it. */
 export type AgentThreadState = "idle" | "queued" | "working" | "done" | "failed"
 
+/** The summary of a `failed` thread the reader stopped, which the panel shows in place of "failed". */
+export const STOPPED = "stopped"
+
 export type AgentAuthor = "you" | "riff" | "opencode"
 
 export interface AgentMessage {

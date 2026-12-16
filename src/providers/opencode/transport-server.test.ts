@@ -21,11 +21,12 @@ const fixtureEvents = (): ServerEvent[] =>
 
 const expectedFixture: OpencodeEvent[] = [
   { kind: "queued", threadId: "fx-none" },
-  { kind: "deferred", threadId: "fx-none", text: "ok" },
+  { kind: "working", threadId: "fx-none" },
+  { kind: "result", threadId: "fx-none", text: "ok", summary: "no edits", offersPush: false },
+  { kind: "done", threadId: "fx-none" },
   { kind: "working", threadId: "fx-1" },
   { kind: "result", threadId: "fx-1", text: "Done. Want me to push?", summary: "edited 1 file", offersPush: true },
   { kind: "done", threadId: "fx-1" },
-  { kind: "failed", threadId: "fx-none", reason: "the opencode session was archived" },
 ]
 
 test("the recorded stream replays through the tracker", () => {
@@ -174,11 +175,13 @@ describe("connectOpencode", () => {
     down.close()
   })
 
-  test("interrupt stops the thread's child, or fails a thread with none", async () => {
+  test("interrupt stops the thread's child and fails it stopped, or takes a queued prompt back out of the inbox", async () => {
+    let sent = 0
     const server = fakeServer({
       ...defaultRoutes,
-      [`POST /api/session/${LEAD}/prompt`]: () => ({ data: { id: "in1" } }),
+      [`POST /api/session/${LEAD}/prompt`]: () => ({ data: { id: `in${++sent}` } }),
       "POST /api/session/ses_c/interrupt": () => ({ interrupted: true }),
+      [`DELETE /api/session/${LEAD}/inbox/in2`]: () => ({ data: true }),
     })
     const { transport, events } = open(server)
     await settle()
@@ -191,8 +194,38 @@ describe("connectOpencode", () => {
     await transport.interrupt("a")
     await transport.interrupt("b")
     expect(server.calls.some((c) => c.method === "POST" && c.path === "/api/session/ses_c/interrupt")).toBe(true)
+    expect(server.calls.some((c) => c.method === "DELETE" && c.path === `/api/session/${LEAD}/inbox/in2`)).toBe(true)
+    expect(events).toContainEqual({ kind: "failed", threadId: "a", reason: "stopped" })
     expect(events).toContainEqual({ kind: "failed", threadId: "b", reason: "stopped before opencode started it" })
-    expect(events.some((e) => e.kind === "failed" && e.threadId === "a")).toBe(false)
+  })
+
+  test("a thread followed after a restart is recovered from the lead's messages", async () => {
+    const server = fakeServer({
+      "GET /api/session": () => ({ data: [{ id: "ses_c", parentID: LEAD, title: "riff thr", outcome: "succeeded", time: { created: 200 } }] }),
+      "GET /api/session/active": () => ({ data: {} }),
+      [`GET /api/session/${LEAD}/message`]: () => ({
+        // newest first, as asked
+        data: [
+          { type: "idle", time: { created: 170 } },
+          { type: "assistant", time: { created: 160 }, content: [{ type: "text", text: "A subagent is on it." }] },
+          { type: "user", time: { created: 150 }, metadata: { riffThreadId: "thr" } },
+        ],
+      }),
+      [`GET /api/session/${LEAD}/inbox`]: () => ({ data: [] }),
+      "GET /api/session/ses_c/message": () => ({ data: [{ type: "assistant", content: [{ type: "text", text: "Fixed." }] }] }),
+      "GET /api/session/ses_c/diff": () => ({ data: [{}] }),
+    })
+    const { transport, events } = open(server)
+    transport.follow("thr", { since: 100 })
+    await settle()
+    server.push(`data: {"type":"server.connected","data":{}}\n\n`)
+    await settle()
+    await settle()
+    expect(events).toEqual([
+      { kind: "result", threadId: "thr", text: "Fixed.", summary: "edited 1 file", offersPush: false },
+      { kind: "done", threadId: "thr" },
+    ])
+    expect(server.calls.some((c) => c.path.startsWith(`/api/session/${LEAD}/message?order=desc`))).toBe(true)
   })
 
   test("after a dropped stream it reconnects and reconciles from the session list", async () => {

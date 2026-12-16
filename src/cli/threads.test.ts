@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
-import { appendMessage, createThread, loadAgentThreads, toggleReaction } from "../storage/agent-threads"
+import { appendMessage, createThread, loadAgentThreads, patchThread, toggleReaction } from "../storage/agent-threads"
 import type { AgentThreadAnchor } from "../features/agent-threads/types"
 import { hashLine } from "../utils/line-hash"
 import { parseAnchor, prSource, runThreadsCli, type ThreadsDeps } from "./threads"
@@ -233,6 +233,25 @@ describe("riff threads reply", () => {
       expect(out).toEqual(["Replied on 3f9c2a1e"])
       const [thread] = await loadAgentThreads(SOURCE)
       expect(thread!.messages.at(-1)).toEqual({ author: "opencode", at: NOW, body: "Because of the guard.", file: expect.any(String) })
+    })
+  })
+
+  test("ends a thread waiting on opencode done; an idle or failed one keeps its state", async () => {
+    // As on Dg.GalaxusAbos#1827: the subagent answered with `riff threads reply`, and the thread said queued under the answer.
+    await withHome(async () => {
+      await seed()
+      const ids = ["3f9c2a1e-0000-4000-8000-000000000001", "77aa0000-0000-4000-8000-000000000002"]
+      await patchThread(SOURCE, ids[0]!, { state: "queued" })
+      await patchThread(SOURCE, ids[1]!, { state: "failed", summary: "boom" })
+      const { run } = cli()
+      expect(await run("reply", "3f9c", "No. Dropped the policy. Want me to push?")).toBe(0)
+      expect(await run("reply", "77aa", "Too late.")).toBe(0)
+      const threads = await loadAgentThreads(SOURCE)
+      expect(threads.find((t) => t.id === ids[0])).toMatchObject({ state: "done" })
+      expect(threads.find((t) => t.id === ids[1])).toMatchObject({ state: "failed", summary: "boom" })
+      await patchThread(SOURCE, ids[0]!, { state: "working" })
+      expect(await run("reply", "3f9c", "Again.")).toBe(0)
+      expect((await loadAgentThreads(SOURCE)).find((t) => t.id === ids[0])).toMatchObject({ state: "done" })
     })
   })
 

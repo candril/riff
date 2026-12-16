@@ -28,6 +28,20 @@ export interface OpencodeLinkDeps {
   follow: (transport: OpencodeTransport) => () => void
 }
 
+/**
+ * What a thread waiting on opencode tells the transport after a restart: a
+ * reply from opencode as its last message answered it, whatever the stored
+ * state says; else riff's last prompt is read back from the session from the
+ * reviewer's last message on.
+ */
+export function followOptions(thread: Pick<AgentThread, "messages">): { answered: boolean; since?: number } {
+  const last = thread.messages.at(-1)
+  if (last?.author === "opencode") return { answered: true }
+  const asked = thread.messages.findLast((message) => message.author === "you")
+  const since = asked ? Date.parse(asked.at) : NaN
+  return Number.isNaN(since) ? { answered: false } : { answered: false, since }
+}
+
 export type OpencodeLink = ReturnType<typeof createOpencodeLink>
 
 export function createOpencodeLink(deps: OpencodeLinkDeps) {
@@ -49,7 +63,7 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
     current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport) }
     deps.setLinkedSession(session.sessionID)
     for (const thread of deps.threads()) {
-      if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id)
+      if (thread.state === "queued" || thread.state === "working") transport.follow(thread.id, followOptions(thread))
     }
   }
 

@@ -1,7 +1,7 @@
 # Agent Threads
 
 **Status**: Done — the agent panel opens from the palette's Toggle Agent Threads; one edit at a time is the lead's to keep, by the skill
-**Not built**: retrying a failed thread and stopping a working one (the transport's interrupt exists, no key reaches it); the list of agent threads across PRs (P3)
+**Not built**: the list of agent threads across PRs (P3)
 
 ## Description
 
@@ -212,8 +212,8 @@ thread, and start one on a line itself.
   message lands in the thread with a one-line summary of what it touched
   ("edited 3 files"). Tool calls and narration stay in opencode.
 - **One edit at a time.** Subagents read and explore in parallel; only
-  one edits the workspace at a time, and a thread waiting to edit shows
-  queued.
+  one edits the workspace at a time; a thread waiting to edit gets the
+  lead's word on what it waits for.
 - **Push on request.** A finished fix ends with the offer to push, in the
   thread and in opencode. "/opencode push" in the thread, or asking in
   opencode, has the lead session push everything ready; riff then loads
@@ -224,7 +224,7 @@ thread, and start one on a line itself.
   reviewer's alone and stay with the thread, never on GitHub. One added
   to opencode's message, while a session is linked, goes to that
   session as a reply does (delivery `queue`, for the thread's subagent,
-  the thread queued until it answers): the header line, then
+  the thread queued until the lead takes it): the header line, then
   `you reacted 👍 (yes: do what you asked or suggested) to opencode: "<its
   first line>"`. 👍 means yes, do what that message asked or suggested;
   👎 means no, drop it (`(no: drop it)`); any other emoji goes as it is,
@@ -257,7 +257,14 @@ thread, and start one on a line itself.
   `riff threads new`), and list a PR's threads (`riff threads list`), or
   read one whole with the reviewer's reactions (`riff threads show`).
 - Retry a failed thread, and stop a working one (the session's
-  interrupt).
+  interrupt). In the agent panel, on the highlighted thread, `R` sends
+  the thread's last `/opencode` prompt to the linked session again, the
+  prompt cut there, so what opencode answered to it is left out; not while
+  opencode still has the thread, nor without a session linked. `S` stops
+  a queued or working thread: its subagent interrupted, riff's prompt
+  taken out of the lead's inbox, the thread failed as stopped and drawn
+  `✗ stopped` with no reason under it; with no session linked it is only
+  marked. Both are listed in `g?`, not on the panel's hints row.
 
 ### P3
 
@@ -299,11 +306,65 @@ transport beside it rather than another `Agent`.
 
 ### Which subagent is which thread
 
-riff's message to the lead carries the thread id, and the skill tells the
-lead to put it in the subagent's title. riff matches child sessions of
-the lead by that id, and follows each child's busy and idle events for
-the thread's state. A child that never appears leaves the thread queued
-until the lead goes idle, then failed.
+riff's message to the lead carries the thread id (and `metadata.riffThreadId`),
+and the skill tells the lead to put it in the subagent's title. Leads
+title subagents as they like ("Riff: remove state comment"), so the title
+is one tie of several. `src/providers/opencode/transport-tracker.ts`
+reads the server's events and ties a child session of the lead to a
+thread when:
+
+- its title names the thread (the whole id, or a prefix of eight or more
+  characters); it stays tied for every later run;
+- the lead's subagent call that starts or continues it names the thread
+  in its description or prompt, or is made in the lead's answer to riff's
+  prompt (from that prompt's `session.inbox.delivered` until the next
+  input is delivered or the turn ends). The child is the one the call
+  names (`input.sessionID`, a continued child, which has no
+  `session.created`), else the next child created, else the call's
+  `metadata.sessionID` on success. Tied this way it speaks for the thread
+  for that run only. One child can hold several threads.
+
+The thread's state follows these rules, and nothing else writes it:
+
+- **queued** while riff's prompt sits in the lead's inbox, and only then.
+- **working** from the moment a turn of the lead takes the prompt
+  (`session.inbox.delivered`), and while a child tied to the thread runs.
+- **done** when opencode replies in the thread: `riff threads reply` run
+  by the lead or a child (which itself sets `done`, and the child's final
+  text is then not posted again), the tied child's final text posted as
+  the result, or, when the lead's turn ends having started no subagent,
+  its last text in answer to riff's prompt posted as the result. Only the
+  answer to riff's own prompt is posted, never the rest of a turn the
+  prompt was queued into.
+- **failed** when the run fails or is interrupted, when the lead's turn
+  ends having taken the prompt with no subagent and no text (`no answer`),
+  when the session is archived or deleted, or when the reader stops it
+  (`stopped`; `stopped before opencode started it` while still in the
+  inbox, which the stop also takes back out). A turn that started a
+  subagent that has not shown up yet leaves the thread working for it.
+
+No state is "queued for good": every state but done and failed has an
+event that ends it.
+
+**On load** (a restart, or a reconnect after the stream dropped), events
+are not replayed. A thread stored `queued` or `working` whose last
+message is opencode's is done at once (`followOptions` in
+`src/features/agent-threads/link.ts`). Any other is read back from the
+session: the lead's children (`/api/session?parentID=`), what runs now
+(`/api/session/active`), the lead's last 300 messages and its inbox. The
+user message with the thread's `riffThreadId` and the turn after it say
+what happened: a `riff threads reply` for it is done; a subagent it
+started or continued (or a child titled for it created after the prompt)
+that still runs is working, one that finished has its final text fetched
+and posted; a turn that ended with text posts it, one that ended silent
+fails with no answer, one still running is settled by its end as a live
+one would be. A prompt still in the inbox is queued; one the messages
+reach back past without finding is failed (`opencode has no record of
+riff's prompt`); when they do not reach back that far the state is left
+as stored.
+
+A child opencode never ends (still listed active after its last message)
+keeps its thread working until it does; stopping the thread ends it.
 
 ### Storage
 

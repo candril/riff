@@ -7,8 +7,12 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import type { CardoSession } from "./cardo"
 import type { OpencodeEvent, OpencodeTransport } from "./transport"
-import { createTracker, type MissedEnd, type ServerEvent, type SessionInfo } from "./transport-tracker"
+import { STOPPED } from "../../features/agent-threads/types"
+import { createTracker, NOT_STARTED, type LeadMessage, type MissedEnd, type ServerEvent, type SessionInfo } from "./transport-tracker"
 import { sseFrames } from "./transport-sse"
+
+/** How far back the lead's messages are read for threads followed after a restart. */
+const RECOVER_MESSAGES = 300
 
 export interface OpencodeService {
   url: string
@@ -214,14 +218,40 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
     return sent.data?.id ?? null
   }
 
+  /**
+   * After (re)connecting, and for threads followed after a restart: the
+   * children as listed and running, and the lead's own messages and inbox,
+   * which say what became of riff's prompts while no riff was listening.
+   */
   async function reconcile() {
     const [listed, active] = await Promise.all([
       json<{ data: SessionInfo[] }>("GET", `/api/session?parentID=${lead}&limit=200`),
       json<{ data: Record<string, unknown> }>("GET", `/api/session/active`),
     ])
-    const { events, missed } = tracker.reconcile(listed.data, new Set(Object.keys(active.data)))
-    emit(events)
-    for (const end of missed) emit(await finishMissed(end))
+    const running = new Set(Object.keys(active.data))
+    const reconciled = tracker.reconcile(listed.data, running)
+    emit(reconciled.events)
+    for (const end of reconciled.missed) emit(await finishMissed(end))
+    if (tracker.recovering().length === 0) return
+    const [messages, inbox] = await Promise.all([
+      json<{ data: LeadMessage[] }>("GET", `/api/session/${lead}/message?order=desc&limit=${RECOVER_MESSAGES}`),
+      json<{ data: unknown }>("GET", `/api/session/${lead}/inbox`).catch(() => ({ data: [] })),
+    ])
+    const recovered = tracker.recover([...messages.data].reverse(), listed.data, running, JSON.stringify(inbox.data ?? []))
+    emit(recovered.events)
+    for (const end of recovered.missed) emit(await finishMissed(end))
+  }
+
+  let connected = false
+  let syncing: Promise<void> | null = null
+  /** One reconcile at a time; a follow while one runs is read by the next. */
+  function sync() {
+    if (!connected || closed) return
+    const next = (syncing ?? Promise.resolve()).then(() => reconcile()).catch(() => {})
+    syncing = next
+    void next.then(() => {
+      if (syncing === next) syncing = null
+    })
   }
 
   async function finishMissed(end: MissedEnd): Promise<OpencodeEvent[]> {
@@ -238,7 +268,7 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
       .map((c) => c.text)
       .join("\n\n")
       .trim()
-    return tracker.finishMissed(end.childId, end.outcome, text, diff.data.length)
+    return tracker.finishMissed(end.childId, end.outcome, text, diff.data.length, end.threads)
   }
 
   function wait(ms: number): Promise<void> {
@@ -263,9 +293,10 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
             const event = frame as ServerEvent
             if (event.type === "server.connected") {
               delay = first
+              connected = true
               // Events are not replayed after a drop: what happened meanwhile
               // is read back from the session list.
-              reconcile().catch(() => {})
+              sync()
               continue
             }
             emit(tracker.apply(event))
@@ -303,17 +334,18 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
       await prompt(text)
     },
 
-    follow(threadId) {
-      emit(tracker.follow(threadId))
+    follow(threadId, options) {
+      emit(tracker.follow(threadId, options))
+      if (tracker.recovering().includes(threadId)) sync()
     },
 
     async interrupt(threadId) {
-      const child = tracker.childOf(threadId)
-      if (!child) {
-        emit(tracker.drop(threadId))
-        return
-      }
-      await json("POST", `/api/session/${child}/interrupt`)
+      const child = tracker.running(threadId) ? tracker.childOf(threadId) : null
+      const inboxId = tracker.queuedInbox(threadId)
+      if (child) await json("POST", `/api/session/${child}/interrupt`).catch(() => {})
+      if (inboxId) await request("DELETE", `/api/session/${lead}/inbox/${inboxId}`).catch(() => {})
+      // Stopped whatever the server says: a run that never answers the interrupt must not leave the thread spinning.
+      emit(tracker.drop(threadId, !child && tracker.waiting(threadId) ? NOT_STARTED : STOPPED))
     },
 
     on(listener) {

@@ -165,17 +165,18 @@ test("a failed subagent fails the thread with its reason", async () => {
   })
 })
 
-test("a thread opencode defers stays queued with its answer, and the subagent started later finishes it", async () => {
+test("a thread answered by the lead ends done, and a subagent started for it later works it again", async () => {
   const { app, transports, send } = setup()
   await app.relink()
   const thread = (await send("/opencode fix it"))!
   const transport = transports[0]!
-  transport.emit({ kind: "deferred", threadId: thread.id, text: "Queued behind aa92bdc2, which edits the same commit." })
+  transport.emit({ kind: "working", threadId: thread.id })
+  transport.emit({ kind: "result", threadId: thread.id, text: "Queued behind aa92bdc2, which edits the same commit.", summary: "no edits", offersPush: false })
+  transport.emit({ kind: "done", threadId: thread.id })
   await eventually(async () => {
-    const queued = (await loadAgentThread(SOURCE, thread.id))!
-    expect(queued.state).toBe("queued")
-    expect(queued.summary).toBeNull()
-    expect(queued.messages.at(-1)).toMatchObject({ author: "opencode", body: "Queued behind aa92bdc2, which edits the same commit." })
+    const answered = (await loadAgentThread(SOURCE, thread.id))!
+    expect(answered.state).toBe("done")
+    expect(answered.messages.at(-1)).toMatchObject({ author: "opencode", body: "Queued behind aa92bdc2, which edits the same commit." })
   })
   transport.emit({ kind: "working", threadId: thread.id })
   await eventually(async () => {
@@ -190,20 +191,6 @@ test("a thread opencode defers stays queued with its answer, and the subagent st
     expect(done.state).toBe("done")
     expect(done.summary).toBe("edited 1 file")
     expect(done.messages.map((m) => m.author)).toEqual(["you", "opencode", "opencode"])
-  })
-})
-
-test("a deferral with nothing to say adds no message", async () => {
-  const { app, transports, send } = setup()
-  await app.relink()
-  const thread = (await send("/opencode fix it"))!
-  transports[0]!.emit({ kind: "deferred", threadId: thread.id, text: "" })
-  // Each thread's writes run in order, so once the second deferral's message is there the first has been written.
-  transports[0]!.emit({ kind: "deferred", threadId: thread.id, text: "Still waiting." })
-  await eventually(async () => {
-    const queued = (await loadAgentThread(SOURCE, thread.id))!
-    expect(queued.messages.map((m) => m.body)).toEqual(["/opencode fix it", "Still waiting."])
-    expect(queued.state).toBe("queued")
   })
 })
 

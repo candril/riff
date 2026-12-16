@@ -117,7 +117,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       ["+", "React on the focused comment; on opencode's agent message 👍 is yes, 👎 no"],
       ["S", "Post the highlighted comment"],
       ["A", "Agent thread on the line or selection (opens the agent panel)"],
-      ["n / r / x", "Agent panel: thread on the PR / reply / resolve or reopen"],
+      ["n / r / x / R / S", "Agent panel: new on the PR / reply / resolve or reopen / retry /oc / stop it"],
       ["za / J / K / H", "Agent panel: as in the comments panel"],
       ["o / Y / gx / /", "Agent panel: file in $EDITOR / copy the message / its links / filter"],
       ["/opencode /oc", "Agent composer: first or last word asks the PR's opencode session or starts one"],

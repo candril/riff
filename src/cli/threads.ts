@@ -369,6 +369,8 @@ export async function runThreadsCli(argv: string[], overrides: Partial<ThreadsDe
   }
   if (verb === "reply") {
     await appendMessage(source, found.id, message(text))
+    // opencode answering in the thread ends whatever riff showed it waiting on.
+    if (found.state === "queued" || found.state === "working") await patchThread(source, found.id, { state: "done", summary: null })
     deps.out(`Replied on ${found.id.slice(0, SHORT_ID)}`)
     return 0
   }

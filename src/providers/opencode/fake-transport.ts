@@ -8,6 +8,7 @@ export interface FakeTransport extends OpencodeTransport {
   readonly sent: { threadId: string; prompt: string }[]
   readonly leadMessages: string[]
   readonly followed: string[]
+  readonly followOptions: { threadId: string; answered?: boolean; since?: number }[]
   readonly interrupted: string[]
   readonly sessions: Set<string>
   /** When set, `send` and `sendLead` reject with it. */
@@ -22,6 +23,7 @@ export function createFakeTransport(sessions: Iterable<string> = []): FakeTransp
     sent: [],
     leadMessages: [],
     followed: [],
+    followOptions: [],
     interrupted: [],
     sessions: new Set(sessions),
     failSend: null,
@@ -39,8 +41,9 @@ export function createFakeTransport(sessions: Iterable<string> = []): FakeTransp
       if (fake.failSend) throw fake.failSend
       fake.leadMessages.push(text)
     },
-    follow(threadId) {
+    follow(threadId, options) {
       fake.followed.push(threadId)
+      fake.followOptions.push({ threadId, ...options })
     },
     async interrupt(threadId) {
       fake.interrupted.push(threadId)

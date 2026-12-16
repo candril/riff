@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { CardoSession } from "../../providers/opencode/cardo"
 import { createFakeTransport, type FakeTransport } from "../../providers/opencode/fake-transport"
-import { createOpencodeLink } from "./link"
+import { createOpencodeLink, followOptions } from "./link"
 import type { AgentThread } from "./types"
 
 const SESSION: CardoSession = { sessionID: "ses_lead", directory: "/repo", service: "http://127.0.0.1:4096" }
@@ -55,6 +55,15 @@ test("the stored choice opencode still serves is linked again, and its threads i
   expect(link.transport()).toBe(transports[0]!)
   expect(link.sessionID()).toBe("ses_lead")
   expect(transports[0]!.followed).toEqual(["a", "c"])
+})
+
+test("a thread whose last message is opencode's is followed as answered; else from the reviewer's last message", () => {
+  const you = { author: "you" as const, at: "2026-12-16T14:46:05.197Z", body: "/oc do we even need the intermediate state here?" }
+  const reply = { author: "opencode" as const, at: "2026-12-16T14:46:24.045Z", body: "No. Dropped InternetContractState and the policy. Want me to push?" }
+  expect(followOptions({ messages: [you, reply] })).toEqual({ answered: true })
+  expect(followOptions({ messages: [you] })).toEqual({ answered: false, since: Date.parse(you.at) })
+  expect(followOptions({ messages: [reply, you, { ...reply, author: "riff" }] })).toEqual({ answered: false, since: Date.parse(you.at) })
+  expect(followOptions({ messages: [] })).toEqual({ answered: false })
 })
 
 test("nothing stored is nothing linked, and nothing is looked up or saved", async () => {

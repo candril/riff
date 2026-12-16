@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { OpencodeEvent } from "./transport"
-import { createTracker, NOT_STARTED, type ServerEvent } from "./transport-tracker"
+import { STOPPED } from "../../features/agent-threads/types"
+import { createTracker, NO_ANSWER, NOT_STARTED, type LeadMessage, type ServerEvent } from "./transport-tracker"
 
 const LEAD = "ses_lead"
 const DIR = "/repo"
@@ -162,35 +163,42 @@ describe("state from busy and idle", () => {
   })
 })
 
-describe("a child that never appears", () => {
+describe("the lead's turn", () => {
   const leadStarted = ev("session.execution.started", { sessionID: LEAD })
 
-  test("the lead ending its turn without one defers the thread, with the turn's last text", () => {
+  test("a turn that ends with text and no subagent answers the thread with its last message", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
-    expect(run(t, [leadStarted, delivered("in1")])).toEqual([])
+    expect(run(t, [leadStarted, delivered("in1")])).toEqual([{ kind: "working", threadId: "thr-1" }])
     const events = run(t, [
       text(LEAD, "m1", "Looking."),
-      text(LEAD, "m2", "Riff thread thr-1 is queued behind aa92bdc2, because both edit the same commit."),
+      text(LEAD, "m2", "thr-1 waits for aa92bdc2, because both edit the same commit."),
       succeeded(LEAD),
       ev("session.idle", { sessionID: LEAD }),
     ])
     expect(events).toEqual([
-      { kind: "deferred", threadId: "thr-1", text: "Riff thread thr-1 is queued behind aa92bdc2, because both edit the same commit." },
+      { kind: "result", threadId: "thr-1", text: "thr-1 waits for aa92bdc2, because both edit the same commit.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
     ])
   })
 
-  test("a deferred thread is taken by the subagent that starts for it later, and ends done", () => {
+  test("a subagent the lead started that shows up after its turn ended takes the thread", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
-    run(t, [leadStarted, delivered("in1"), text(LEAD, "m1", "Queued."), succeeded(LEAD)])
-    // Later turns of the lead about other things leave it waiting.
-    expect(run(t, [leadStarted, text(LEAD, "m2", "Other work."), succeeded(LEAD)])).toEqual([])
-    const events = run(t, [leadStarted, created("ses_c", "riff thread thr-1: fix"), started("ses_c"), text("ses_c", "m3", "Fixed."), succeeded("ses_c")])
-    expect(events.map((e) => e.kind)).toEqual(["working", "result", "done"])
+    const events = run(t, [
+      leadStarted,
+      delivered("in1"),
+      ...tool(LEAD, "s", "subagent", { description: "fix it", prompt: "remove the comment" }),
+      text(LEAD, "m1", "A subagent is on it."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([{ kind: "working", threadId: "thr-1" }])
+    const later = run(t, [created("ses_c", "Riff: fix it"), started("ses_c"), text("ses_c", "m2", "Fixed."), succeeded("ses_c")])
+    expect(later.map((e) => e.kind)).toEqual(["result", "done"])
+    expect(t.childOf("thr-1")).toBe("ses_c")
   })
 
-  test("a lead that replied to the thread itself is not mirrored again", () => {
+  test("a lead that replied in the thread itself ends it done, and its turn's text is not posted", () => {
     const t = createTracker(LEAD)
     t.sent("245f5466-aaaa", "in1")
     const events = run(t, [
@@ -200,10 +208,23 @@ describe("a child that never appears", () => {
       text(LEAD, "m1", "Replied in the thread."),
       succeeded(LEAD),
     ])
-    expect(events).toEqual([{ kind: "deferred", threadId: "245f5466-aaaa", text: "" }])
+    expect(events).toEqual([
+      { kind: "working", threadId: "245f5466-aaaa" },
+      { kind: "done", threadId: "245f5466-aaaa" },
+    ])
   })
 
-  test("a turn the prompt was queued into mirrors nothing of the turn's other work", () => {
+  test("a failed `riff threads reply` ends nothing", () => {
+    const t = createTracker(LEAD)
+    t.sent("245f5466-aaaa", "in1")
+    const events = run(t, [
+      delivered("in1"),
+      ...tool(LEAD, "r", "shell", { command: "riff threads reply 245f5466 x" }, { exit: 1 }),
+    ])
+    expect(events).toEqual([{ kind: "working", threadId: "245f5466-aaaa" }])
+  })
+
+  test("a turn the prompt was queued into posts nothing of the turn's other work", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
     const events = run(t, [
@@ -217,10 +238,10 @@ describe("a child that never appears", () => {
       text(LEAD, "m3", "The push is T61; after it I'll resolve r4933853421. T62 is a small point."),
       succeeded(LEAD),
     ])
-    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
+    expect(events).toEqual([{ kind: "working", threadId: "thr-1" }])
   })
 
-  test("the reply to riff's prompt is mirrored when it starts no subagent, not what follows it", () => {
+  test("the reply to riff's prompt is posted when it starts no subagent, not what follows it", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
     const events = run(t, [
@@ -231,22 +252,36 @@ describe("a child that never appears", () => {
       text(LEAD, "m2", "T59 is answered."),
       succeeded(LEAD),
     ])
-    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "thr-1 waits for aa92bdc2: both edit the same commit." }])
+    expect(events).toEqual([
+      { kind: "working", threadId: "thr-1" },
+      { kind: "result", threadId: "thr-1", text: "thr-1 waits for aa92bdc2: both edit the same commit.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+    ])
   })
 
-  test("a queued prompt answered in a later turn gets that answer only", () => {
+  test("a queued prompt stays queued through other turns, and is working once a turn takes it", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
     expect(run(t, [leadStarted, delivered("user-1"), text(LEAD, "m1", "Other work, done."), succeeded(LEAD)])).toEqual([])
+    expect(t.waiting("thr-1")).toBe(true)
+    expect(t.queuedInbox("thr-1")).toBe("in1")
     const events = run(t, [leadStarted, delivered("in1"), text(LEAD, "m2", "thr-1 is queued behind the push."), succeeded(LEAD)])
-    expect(events).toEqual([{ kind: "deferred", threadId: "thr-1", text: "thr-1 is queued behind the push." }])
+    expect(events).toEqual([
+      { kind: "working", threadId: "thr-1" },
+      { kind: "result", threadId: "thr-1", text: "thr-1 is queued behind the push.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+    ])
+    expect(t.waiting("thr-1")).toBe(false)
   })
 
-  test("the lead going idle before the prompt reached it does not defer the thread", () => {
+  test("a turn that takes the prompt and ends saying nothing fails it with no answer", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", "in1")
     expect(run(t, [succeeded(LEAD)])).toEqual([])
-    expect(run(t, [leadStarted, delivered("in1"), succeeded(LEAD)])).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
+    expect(run(t, [leadStarted, delivered("in1"), succeeded(LEAD)])).toEqual([
+      { kind: "working", threadId: "thr-1" },
+      { kind: "failed", threadId: "thr-1", reason: NO_ANSWER },
+    ])
   })
 
   test("archiving or deleting the session fails what waits on it", () => {
@@ -256,8 +291,8 @@ describe("a child that never appears", () => {
     ] as const) {
       const t = createTracker(LEAD)
       t.sent("thr-1", "in1")
-      run(t, [leadStarted, delivered("in1"), succeeded(LEAD)])
-      t.follow("thr-2")
+      t.sent("thr-2", "in2")
+      run(t, [leadStarted, delivered("in2")])
       expect(run(t, [ev(type, { sessionID: "ses_other" })])).toEqual([])
       expect(run(t, [ev(type, { sessionID: LEAD })])).toEqual([
         { kind: "failed", threadId: "thr-1", reason },
@@ -266,19 +301,21 @@ describe("a child that never appears", () => {
     }
   })
 
-  test("a thread followed after a restart waits for its subagent", () => {
+  test("a thread followed after a restart is taken by its subagent", () => {
     const t = createTracker(LEAD)
     expect(t.follow("thr-1")).toEqual([])
+    expect(t.recovering()).toEqual(["thr-1"])
     expect(run(t, [leadStarted, succeeded(LEAD)])).toEqual([])
     expect(run(t, [created("ses_c", "thr-1"), started("ses_c")])).toEqual([{ kind: "working", threadId: "thr-1" }])
+    expect(t.recovering()).toEqual([])
     expect(run(t, [ev("session.archived", { sessionID: LEAD })])).toEqual([])
   })
 
   test("delivery seen before the send returned still counts", () => {
     const t = createTracker(LEAD)
     run(t, [delivered("in1")])
-    t.sent("thr-1", "in1")
-    expect(run(t, [succeeded(LEAD)])).toEqual([{ kind: "deferred", threadId: "thr-1", text: "" }])
+    expect(t.sent("thr-1", "in1")).toEqual([{ kind: "working", threadId: "thr-1" }])
+    expect(run(t, [succeeded(LEAD)])).toEqual([{ kind: "failed", threadId: "thr-1", reason: NO_ANSWER }])
   })
 
   test("a lead failure fails the waiting thread with its reason", () => {
@@ -289,6 +326,7 @@ describe("a child that never appears", () => {
       ev("session.execution.failed", { sessionID: LEAD, error: { type: "x", message: "boom" } }),
     ])
     expect(events).toEqual([
+      { kind: "working", threadId: "thr-1" },
       { kind: "failed", threadId: "thr-1", reason: "opencode failed before starting a subagent: boom" },
     ])
   })
@@ -300,11 +338,291 @@ describe("a child that never appears", () => {
     expect(run(t, [succeeded("ses_other")])).toEqual([])
   })
 
-  test("drop fails a thread nothing runs for", () => {
+  test("drop fails the thread every time, with the reason given", () => {
     const t = createTracker(LEAD)
     t.sent("thr-1", null)
-    expect(t.drop("thr-1")).toEqual([{ kind: "failed", threadId: "thr-1", reason: NOT_STARTED }])
-    expect(t.drop("thr-1")).toEqual([])
+    expect(t.drop("thr-1", NOT_STARTED)).toEqual([{ kind: "failed", threadId: "thr-1", reason: NOT_STARTED }])
+    expect(t.drop("thr-1")).toEqual([{ kind: "failed", threadId: "thr-1", reason: STOPPED }])
+    expect(t.waiting("thr-1")).toBe(false)
+  })
+
+  test("drop lets go of the thread's child: its end posts nothing to it", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", null)
+    run(t, [created("ses_c", "thr-1"), started("ses_c")])
+    expect(t.running("thr-1")).toBe(true)
+    t.drop("thr-1")
+    expect(t.running("thr-1")).toBe(false)
+    expect(run(t, [text("ses_c", "m", "Done."), succeeded("ses_c")])).toEqual([])
+  })
+})
+
+describe("subagents tied to a thread without its id in the title", () => {
+  const leadStarted = ev("session.execution.started", { sessionID: LEAD })
+  const toolStarted = (id: string, callId: string, name: string) =>
+    ev("session.tool.input.started", { sessionID: id, assistantMessageID: "m", id: callId, name })
+  const toolCalled = (id: string, callId: string, input: Record<string, unknown>) =>
+    ev("session.tool.called", { sessionID: id, assistantMessageID: "m", id: callId, input, executed: true })
+  const toolDone = (id: string, callId: string, metadata: Record<string, unknown> = {}) =>
+    ev("session.tool.success", { sessionID: id, assistantMessageID: "m", id: callId, content: [], metadata, executed: true })
+
+  test("the child the lead starts in its answer to riff's prompt takes the thread (c0aa6bdd)", () => {
+    const t = createTracker(LEAD)
+    const thread = "c0aa6bdd-1111-2222-3333-444455556666"
+    t.sent(thread, "in1")
+    const events = run(t, [
+      leadStarted,
+      delivered("in1"),
+      toolStarted(LEAD, "s", "subagent"),
+      toolCalled(LEAD, "s", { description: "remove state comment", prompt: "Remove the comment in InternetContractState.cs:3" }),
+      created("ses_c", "Riff: remove state comment"),
+      started("ses_c"),
+      text("ses_c", "m1", "I removed the comment in change wpupvypy."),
+      succeeded("ses_c"),
+      toolDone(LEAD, "s", { sessionID: "ses_c" }),
+      text(LEAD, "m2", "Done, see the thread."),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([
+      { kind: "working", threadId: thread },
+      { kind: "result", threadId: thread, text: "I removed the comment in change wpupvypy.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: thread },
+    ])
+    expect(t.childOf(thread)).toBe("ses_c")
+  })
+
+  test("a child seen before its call is tied by the tool's sessionID", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    const events = run(t, [
+      leadStarted,
+      delivered("in1"),
+      toolStarted(LEAD, "s", "subagent"),
+      created("ses_c", "background work"),
+      toolCalled(LEAD, "s", { description: "background work" }),
+      toolDone(LEAD, "s", { sessionID: "ses_c" }),
+      succeeded(LEAD),
+      started("ses_c"),
+      text("ses_c", "m", "Answered."),
+      succeeded("ses_c"),
+    ])
+    expect(events.map((e) => e.kind)).toEqual(["working", "result", "done"])
+    expect(t.childOf("thr-1")).toBe("ses_c")
+  })
+
+  test("a call whose brief names a thread hands it that thread too", () => {
+    const t = createTracker(LEAD)
+    t.sent("aaaa1111-x", "in1")
+    t.sent("bbbb2222-y", "in2")
+    run(t, [leadStarted, delivered("in1"), text(LEAD, "m0", "Later."), delivered("in2")])
+    const events = run(t, [
+      toolStarted(LEAD, "s", "subagent"),
+      toolCalled(LEAD, "s", { description: "both", prompt: "Answer riff threads aaaa1111 and bbbb2222." }),
+      created("ses_c", "two threads"),
+      started("ses_c"),
+      text("ses_c", "m1", "Both answered."),
+      succeeded("ses_c"),
+      toolDone(LEAD, "s", { sessionID: "ses_c" }),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([
+      { kind: "result", threadId: "bbbb2222-y", text: "Both answered.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "bbbb2222-y" },
+      { kind: "result", threadId: "aaaa1111-x", text: "Both answered.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "aaaa1111-x" },
+    ])
+    expect(t.childOf("aaaa1111-x")).toBe("ses_c")
+  })
+
+  test("a continued child takes the thread, and its `riff threads reply` ends it done (a0c506ef)", () => {
+    const t = createTracker(LEAD)
+    const first = "af011ad6-0000-1111-2222-333344445555"
+    const second = "a0c506ef-0000-1111-2222-333344445555"
+    t.sent(first, "in1")
+    run(t, [
+      leadStarted,
+      delivered("in1"),
+      toolStarted(LEAD, "s1", "subagent"),
+      toolCalled(LEAD, "s1", { description: "state policy placement" }),
+      created("ses_c", "Riff: state policy placement"),
+      started("ses_c"),
+      text("ses_c", "m1", "Moved GetState."),
+      succeeded("ses_c"),
+      toolDone(LEAD, "s1", { sessionID: "ses_c" }),
+      succeeded(LEAD),
+    ])
+    t.sent(second, "in2")
+    const events = run(t, [
+      leadStarted,
+      delivered("in2"),
+      toolStarted(LEAD, "s2", "subagent"),
+      toolCalled(LEAD, "s2", { description: "intermediate state", sessionID: "ses_c" }),
+      started("ses_c"),
+      ...tool("ses_c", "r", "shell", { command: `riff threads reply a0c506ef "No. Dropped it. Want me to push?"` }, { exit: 0 }),
+      text("ses_c", "m2", "Replied in the thread."),
+      succeeded("ses_c"),
+      toolDone(LEAD, "s2", { sessionID: "ses_c" }),
+      succeeded(LEAD),
+    ])
+    expect(events).toEqual([
+      { kind: "working", threadId: second },
+      { kind: "done", threadId: second },
+    ])
+    expect(t.childOf(second)).toBe("ses_c")
+  })
+
+  test("a child running for one thread and continued for another answers both", () => {
+    const t = createTracker(LEAD)
+    t.sent("aaaa1111-x", "in1")
+    run(t, [
+      leadStarted,
+      delivered("in1"),
+      toolStarted(LEAD, "s1", "subagent"),
+      toolCalled(LEAD, "s1", { description: "first" }),
+      created("ses_c", "first"),
+      started("ses_c"),
+    ])
+    t.sent("bbbb2222-y", "in2")
+    const events = run(t, [
+      delivered("in2"),
+      toolStarted(LEAD, "s2", "subagent"),
+      toolCalled(LEAD, "s2", { description: "second", sessionID: "ses_c" }),
+      text("ses_c", "m1", "Both done."),
+      succeeded("ses_c"),
+    ])
+    expect(events.map((e) => [e.kind, "threadId" in e ? e.threadId : ""])).toEqual([
+      ["working", "bbbb2222-y"],
+      ["result", "aaaa1111-x"],
+      ["done", "aaaa1111-x"],
+      ["result", "bbbb2222-y"],
+      ["done", "bbbb2222-y"],
+    ])
+  })
+
+  test("a later run of a handed child no longer speaks for the thread", () => {
+    const t = createTracker(LEAD)
+    t.sent("thr-1", "in1")
+    run(t, [
+      leadStarted,
+      delivered("in1"),
+      ...tool(LEAD, "s", "subagent", { description: "x" }, { sessionID: "ses_c" }),
+      started("ses_c"),
+      succeeded("ses_c"),
+    ])
+    expect(run(t, [started("ses_c"), text("ses_c", "m", "Other."), succeeded("ses_c")])).toEqual([])
+  })
+})
+
+describe("recover on load", () => {
+  const user = (threadId: string, created: number): LeadMessage => ({
+    type: "user",
+    time: { created },
+    metadata: { riffThreadId: threadId },
+  })
+  const said = (body: string, created: number): LeadMessage => ({ type: "assistant", time: { created }, content: [{ type: "text", text: body }] })
+  const idle = (created: number): LeadMessage => ({ type: "idle", time: { created } })
+
+  test("a thread whose last message is opencode's is done at once", () => {
+    const t = createTracker(LEAD)
+    expect(t.follow("thr-1", { answered: true })).toEqual([{ kind: "done", threadId: "thr-1" }])
+    expect(t.recovering()).toEqual([])
+  })
+
+  test("a titled child that finished after riff's prompt is fetched and ends the thread", () => {
+    const t = createTracker(LEAD)
+    expect(t.follow("thr-1", { since: 100 })).toEqual([])
+    const listed = [{ id: "ses_c", parentID: LEAD, title: "riff thr-1", outcome: "succeeded" as const, time: { created: 200 } }]
+    expect(t.reconcile(listed, new Set())).toEqual({ events: [], missed: [] })
+    const { events, missed } = t.recover([user("thr-1", 150), said("Started a subagent.", 160), idle(170)], listed, new Set(), "[]")
+    expect(events).toEqual([])
+    expect(missed).toEqual([{ childId: "ses_c", outcome: "succeeded", threads: ["thr-1"] }])
+    expect(t.finishMissed("ses_c", "succeeded", "Fixed.", 1, ["thr-1"])).toEqual([
+      { kind: "result", threadId: "thr-1", text: "Fixed.", summary: "edited 1 file", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+    ])
+  })
+
+  test("a titled child from an earlier round does not answer the latest prompt", () => {
+    const t = createTracker(LEAD)
+    t.follow("thr-1", { since: 300 })
+    const listed = [{ id: "ses_c", parentID: LEAD, title: "riff thr-1", outcome: "succeeded" as const, time: { created: 200 } }]
+    t.reconcile(listed, new Set())
+    const { events, missed } = t.recover([user("thr-1", 310), said("Nothing to do.", 320), idle(330)], listed, new Set(), "[]")
+    expect(missed).toEqual([])
+    expect(events).toEqual([
+      { kind: "result", threadId: "thr-1", text: "Nothing to do.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+    ])
+  })
+
+  test("a subagent the turn started that still runs keeps the thread working", () => {
+    const t = createTracker(LEAD)
+    t.follow("thr-1", { since: 100 })
+    const call: LeadMessage = {
+      type: "assistant",
+      time: { created: 160 },
+      content: [{ type: "tool", name: "subagent", state: { input: { description: "x" }, metadata: { sessionID: "ses_c" } } }],
+    }
+    const listed = [{ id: "ses_c", parentID: LEAD, title: "Riff: x" }]
+    t.reconcile(listed, new Set(["ses_c"]))
+    const { events } = t.recover([user("thr-1", 150), call], listed, new Set(["ses_c"]), "[]")
+    expect(events).toEqual([{ kind: "working", threadId: "thr-1" }])
+    expect(run(t, [text("ses_c", "m", "Done."), succeeded("ses_c")]).map((e) => e.kind)).toEqual(["result", "done"])
+  })
+
+  test("a `riff threads reply` in the turn ends the thread done", () => {
+    const t = createTracker(LEAD)
+    t.follow("245f5466-aaaa", { since: 100 })
+    const reply: LeadMessage = {
+      type: "assistant",
+      time: { created: 160 },
+      content: [{ type: "tool", name: "shell", state: { input: { command: "riff threads reply 245f5466 ok" }, metadata: { exit: 0 } } }],
+    }
+    expect(t.recover([user("245f5466-aaaa", 150), reply], [], new Set(), "[]").events).toEqual([
+      { kind: "done", threadId: "245f5466-aaaa" },
+    ])
+  })
+
+  test("a turn that ended with text answers the thread; one that ended silent fails it", () => {
+    const t = createTracker(LEAD)
+    t.follow("thr-1", { since: 100 })
+    t.follow("thr-2", { since: 100 })
+    const messages = [user("thr-1", 150), said("The answer.", 160), idle(170), user("thr-2", 180), idle(190)]
+    expect(t.recover(messages, [], new Set(), "[]").events).toEqual([
+      { kind: "result", threadId: "thr-1", text: "The answer.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+      { kind: "failed", threadId: "thr-2", reason: NO_ANSWER },
+    ])
+  })
+
+  test("a turn still running is working, and its end settles the thread", () => {
+    const t = createTracker(LEAD)
+    t.follow("thr-1", { since: 100 })
+    expect(t.recover([user("thr-1", 150), said("Looking.", 160)], [], new Set([LEAD]), "[]").events).toEqual([
+      { kind: "working", threadId: "thr-1" },
+    ])
+    expect(run(t, [succeeded(LEAD)])).toEqual([
+      { kind: "result", threadId: "thr-1", text: "Looking.", summary: "no edits", offersPush: false },
+      { kind: "done", threadId: "thr-1" },
+    ])
+  })
+
+  test("a prompt still in the inbox is queued", () => {
+    const t = createTracker(LEAD)
+    t.follow("thr-1", { since: 100 })
+    const inbox = JSON.stringify([{ id: "in9", metadata: { riffThreadId: "thr-1" } }])
+    expect(t.recover([said("Other work.", 50)], [], new Set([LEAD]), inbox).events).toEqual([{ kind: "queued", threadId: "thr-1" }])
+  })
+
+  test("a prompt opencode has no record of fails the thread, unless the messages read do not reach back to it", () => {
+    const reached = createTracker(LEAD)
+    reached.follow("thr-1", { since: 100 })
+    expect(reached.recover([said("Older.", 50), said("Newer.", 200)], [], new Set(), "[]").events).toEqual([
+      { kind: "failed", threadId: "thr-1", reason: "opencode has no record of riff's prompt" },
+    ])
+    const short = createTracker(LEAD)
+    short.follow("thr-1", { since: 100 })
+    expect(short.recover([said("Newer.", 200)], [], new Set(), "[]").events).toEqual([])
   })
 })
 

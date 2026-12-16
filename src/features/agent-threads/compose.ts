@@ -7,10 +7,11 @@
 
 import { threadFiles, type StoredAgentThread } from "../../storage/agent-threads"
 import type { BlockAnchor } from "../comments/block-anchor"
-import { routeMessage } from "./route"
+import { invitesOpencode, routeMessage } from "./route"
 import type { AgentComposing, AgentThreadsState } from "./state"
 import type { AgentMessage, AgentThread, AgentThreadAnchor } from "./types"
 import type { ReactionContent } from "../../types"
+import { STOPPED } from "./types"
 
 /**
  * Who a sent message goes to, handed the thread as stored with the message
@@ -29,6 +30,11 @@ export interface AgentThreadDispatch {
   chooseOpencode?(thread: StoredAgentThread): void | Promise<void>
   /** The reviewer reacted with `content` to opencode's message at `index`; only while a session is linked. */
   reactToOpencode?(thread: StoredAgentThread, index: number, content: ReactionContent): void | Promise<void>
+  /**
+   * Stops the linked session's work on the thread, which then ends failed
+   * as stopped. False with no session linked: nothing there to stop.
+   */
+  stopOpencode?(thread: AgentThread): Promise<boolean>
 }
 
 export const noDispatch: AgentThreadDispatch = { toRiff() {}, toOpencode() {} }
@@ -136,4 +142,48 @@ export async function toggleAgentReaction(
   if (!added || message.author !== "opencode" || deps.agentThreads.linkedSession() === null) return
   const stored = await writer.loadAgentThread(deps.source, thread.id)
   if (stored) await deps.dispatch.reactToOpencode?.(stored, index, content)
+}
+
+/** Whether opencode has the thread now: queued in its lead's inbox or worked on. */
+const running = (thread: Pick<AgentThread, "state">) => thread.state === "queued" || thread.state === "working"
+
+/** The index of the reviewer's last message that asked opencode, or -1. */
+export function lastOpencodePrompt(messages: readonly AgentMessage[]): number {
+  return messages.findLastIndex((message) => message.author === "you" && invitesOpencode(message.body))
+}
+
+export type RetryOutcome = "sent" | "running" | "no-prompt" | "unlinked" | "gone"
+
+/**
+ * `R`: the thread's last `/opencode` prompt to the linked session again,
+ * as if nothing after it had been said: what opencode answered to it is
+ * left out of the prompt, which carries what it had not seen up to there.
+ * Not while opencode still has the thread, which would run it twice.
+ */
+export async function retryAgentThread(deps: AgentComposeDeps, thread: AgentThread): Promise<RetryOutcome> {
+  if (running(thread)) return "running"
+  const writer = deps.writer ?? fileWriter
+  const stored = await writer.loadAgentThread(deps.source, thread.id)
+  if (!stored) return "gone"
+  const asked = lastOpencodePrompt(stored.messages)
+  if (asked < 0) return "no-prompt"
+  if (deps.agentThreads.linkedSession() === null) return "unlinked"
+  deps.agentThreads.upsert({ ...stored, state: "queued", summary: null })
+  await deps.dispatch.toOpencode({ ...stored, messages: stored.messages.slice(0, asked + 1) })
+  return "sent"
+}
+
+/**
+ * `S`: what opencode does for the thread stopped, the thread then failed
+ * as stopped. With no session linked there is nothing to interrupt, and
+ * the thread is only marked, so a state left from a gone session ends.
+ * False when opencode does not have the thread.
+ */
+export async function stopAgentThread(deps: AgentComposeDeps, thread: AgentThread): Promise<boolean> {
+  if (!running(thread)) return false
+  // The transport's failed event writes the reason it knows, "stopped" or not started yet.
+  if (await deps.dispatch.stopOpencode?.(thread)) return true
+  await (deps.writer ?? fileWriter).patchThread(deps.source, thread.id, { state: "failed", summary: STOPPED })
+  deps.agentThreads.upsert({ ...thread, state: "failed", summary: STOPPED })
+  return true
 }

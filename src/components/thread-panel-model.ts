@@ -16,6 +16,7 @@ import type { Segment } from "./pr-info-conversation-parts"
 import { groupIntoThreads, threadRootId, type PanelItem, type Thread } from "../utils/threads"
 import type { ReplyTarget } from "../features/inline-comment-overlay/reply-target"
 import { isPendingRow, type AgentThreadStatus } from "../features/agent-threads/adapter"
+import { STOPPED } from "../features/agent-threads/types"
 
 export type { Hint } from "./thread-panel-hints"
 export type { ThreadPanelPicker } from "./thread-panel-picker"
@@ -536,8 +537,9 @@ function foldedAgentState(thread: Thread, input: ThreadPanelInput & { now: numbe
     const status = agentStatusOf(comment, input)
     return status !== null && (isPendingRow(comment.id) || status.state !== "done")
   })
-  const state = pending ? agentStatusOf(pending, input)!.state : null
-  if (state === "failed") return [{ text: `${STATUS_SIGN.failed} failed`, fg: STATUS_FG.failed }]
+  const status = pending ? agentStatusOf(pending, input)! : null
+  const state = status?.state ?? null
+  if (state === "failed") return [{ text: `${STATUS_SIGN.failed} ${stoppedByReader(status!) ? STOPPED : "failed"}`, fg: STATUS_FG.failed }]
   if (pending && state && state !== "idle" && state !== "done") {
     return [{ text: `${spinnerFrame(input.now)} ${pending.author} ${state}`, fg: STATUS_FG[state] }]
   }
@@ -589,6 +591,8 @@ const STATUS_FG: Record<Exclude<AgentThreadStatus["state"], "idle">, string> = {
 
 const STATUS_SIGN: Record<"done" | "failed", string> = { done: "✓", failed: "✗" }
 
+const stoppedByReader = (status: AgentThreadStatus) => status.state === "failed" && status.summary === STOPPED
+
 /**
  * An agent's state as a chip (spec 121), the spinner turning while it is
  * on the way, queued too, with what opencode touched once it is done:
@@ -598,6 +602,8 @@ export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   if (status.state === "idle") return []
   const state = status.state
   const sign = state === "done" || state === "failed" ? STATUS_SIGN[state] : spinnerFrame(now)
+  // Stopped is the reader's own doing, not a failure: said as such, with nothing after it.
+  if (stoppedByReader(status)) return [{ text: `${sign} ${STOPPED}`, fg: STATUS_FG.failed }]
   const chip: Segment[] = [{ text: `${sign} ${state}`, fg: STATUS_FG[state] }]
   return status.summary ? [...chip, { text: ` · ${status.summary}`, fg: theme.overlay1 }] : chip
 }
