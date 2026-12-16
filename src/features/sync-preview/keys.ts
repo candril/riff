@@ -18,8 +18,8 @@ export interface SyncPreviewKeyDeps {
   onApplyEdits?: () => void
   /** Hands the edits marked ✗ to the PR's opencode session (spec 122, P3); without it `o` does nothing. */
   onHandToOpencode?: () => void
-  /** Hands every pending edit to opencode to verify (spec 122, Verified by opencode); without it `v` does nothing. */
-  onVerifyWithOpencode?: () => void
+  /** Hands every pending edit to opencode as a hint (spec 122, Handed to opencode); without it `v` does nothing. */
+  onHandAllToOpencode?: () => void
   /** Whether there are both comments and edits, so Tab has somewhere to go. */
   bothSections?: () => boolean
 }
@@ -75,19 +75,19 @@ export function registerSyncPreviewKeys(riffKeymap: RiffKeymap, deps: SyncPrevie
         },
       },
       {
-        name: "syncPreview.verifyWithOpencode",
+        name: "syncPreview.handAllToOpencode",
         title: "Hand the edits to opencode to apply, build, test and push",
         category: "Sync preview",
         palette: false,
         run: () => {
-          if (busy() || !deps.onVerifyWithOpencode || !onEdits()) return
-          deps.onVerifyWithOpencode()
+          if (busy() || !deps.onHandAllToOpencode || !onEdits()) return
+          deps.onHandAllToOpencode()
         },
       },
     ],
     bindings: [
       { key: "o", cmd: "syncPreview.handToOpencode" },
-      { key: "v", cmd: "syncPreview.verifyWithOpencode" },
+      { key: "v", cmd: "syncPreview.handAllToOpencode" },
       ...anyModifiers("escape", "syncPreview.close"),
       ...anyModifiers("return", "syncPreview.sync"),
       // The parser calls the key "return", but the keymap matches an event

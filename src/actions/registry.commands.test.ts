@@ -42,7 +42,7 @@ const SHOWN: Record<string, string | null> = {
   "jump-back": "Ctrl+o",
   "jump-forward": "Ctrl+i",
   "toggle-wrap": "zw",
-  "verify-hand-edits": "gv",
+  "hand-off-hand-edits": "gv",
   "peek-line": "gl",
   "toggle-fold": "za",
   "toggle-nested-diff": "gN",

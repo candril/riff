@@ -56,7 +56,7 @@ export function commentSigns(mapping: DiffLineMapping, comments: readonly Commen
 /** The edit sign (spec 122): peach, the colour no comment sign uses. */
 export const EDIT_GLYPH = "✎"
 const EDIT_SIGN: CommentSign = { color: theme.peach, side: "right", glyph: EDIT_GLYPH }
-/** An edit opencode has to verify: teal, which no other sign uses; green once it built and tested it. */
+/** An edit handed to opencode: teal, which no other sign uses; green once a hand edit it took ended ✅. */
 const WITH_OPENCODE_SIGN: CommentSign = { ...EDIT_SIGN, color: theme.teal }
 const VERIFIED_SIGN: CommentSign = { ...EDIT_SIGN, color: theme.green }
 

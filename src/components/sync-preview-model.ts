@@ -136,8 +136,8 @@ function editsSection(edits: readonly Edit[], lost: ReadonlySet<string>): SyncSe
 const NONE_LOST: ReadonlySet<string> = new Set()
 
 /** What Tab, `o` and `v` would do, while there is room beside no status. */
-function hintOf(both: boolean, handOff: boolean, verify: boolean): { hint?: string } {
-  const parts = [...(both ? ["tab comments / edits"] : []), ...(handOff ? ["o ✗ to opencode"] : []), ...(verify ? ["v verify"] : [])]
+function hintOf(both: boolean, handOff: boolean, handAll: boolean): { hint?: string } {
+  const parts = [...(both ? ["tab comments / edits"] : []), ...(handOff ? ["o ✗ to opencode"] : []), ...(handAll ? ["v hand to opencode"] : [])]
   return parts.length > 0 ? { hint: parts.join(" · ") } : {}
 }
 

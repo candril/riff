@@ -37,7 +37,7 @@ function lines(edit: Edit): string {
   return edit.endLine === edit.startLine ? `${edit.path}:${edit.startLine}` : `${edit.path}:${edit.startLine}-${edit.endLine}`
 }
 
-/** What opencode has of the edit (spec 122, Verified by opencode): `verified` once a hand edit tested green. */
+/** What opencode has of the edit (spec 122, Handed to opencode): `verified` once a hand edit's thread ended ✅. */
 function opencodeState(edit: Edit): "with-opencode" | "verified" | null {
   if (!edit.opencode) return null
   return edit.opencode.verified ? "verified" : "with-opencode"

@@ -175,7 +175,7 @@ function progressPart(reviewProgress: HeaderProps["reviewProgress"]): HeaderPart
 
 /**
  * `✎ 3` while the review has edits; a stale one (made against another head),
- * one with opencode to verify and a hand edit it verified are among them and
+ * one with opencode and a hand edit it finished are among them and
  * said apart, one that does not apply is counted after the `✗` (spec 122).
  */
 export function editsPart(counts: EditCounts | null | undefined): HeaderPart[] | null {

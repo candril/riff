@@ -123,26 +123,10 @@ current head" is an edit the reviewer made in riff that no longer applies:
 make the same change where those lines are now. `riff edits list` shows
 the edits still pending.
 
-## Verifying the reviewer's edits
+## "make this work (my edits are a hint)"
 
-A thread whose message starts "Verify these edits" carries the edits the
-reviewer made in riff as ```diff blocks. riff keeps them pending, shown
-"with opencode", until the thread ends; `riff edits list --json` lists
-them with `opencode.thread` set to this thread.
-
-- **"…from the review"** (a PR): in this checkout, at the PR's current
-  head, apply every block, build, and run the tests the changed files
-  affect. Only when all of it is green, commit and push: this thread is
-  the reviewer asking for that push, the one exception to never pushing
-  unasked, and it covers these edits only. React ✅ and reply one line:
-  the commit id and "tests green". riff drops the edits once the head it
-  loads carries them.
-- **"…in the working copy"** (local changes): the edits are already in
-  the files. Build and run the affected tests there; change, commit and
-  push nothing. React ✅ and reply "tests green".
-- A block that does not apply, a build that breaks or a test that fails:
-  push nothing, react ❌ and reply one line saying what failed. riff hands
-  the edits back to the reviewer as plain pending edits.
+The ```diff blocks show what the reviewer wants, not a patch: make it work, build and test (its "push when green" is the reviewer asking for that push).
+Unsure? `reply` your question with no reaction and wait. Done: react ✅; can't: ❌ and one line why.
 
 ## Showing riff
 

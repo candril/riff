@@ -2,7 +2,7 @@
 
 **Status**: Done — declining the push restores the edit workspace's operation from before the batch (`jj op restore`), so the local bookmark goes back to where origin has it and the next apply is not refused; the header reads `✎ N · K stale · F ✗`; the sync preview has no cursor, so `o` in its Edits section hands every edit marked ✗ to opencode in turn; the one lock for `ge` and apply (`src/features/edits/workspace-lock.ts`) holds within one riff process; ownership is read in `app.ts` (an unknown viewer counts as someone else's PR), with no `ownership.ts`
 
-**Not built**: a toast when `ge` on a PR with no clone, or a fork's, keeps nothing; placing or following a pending insertion made against an older head (it replaces no line, so neither apply nor drift has anything to find), or a hand deletion; the `moved` note for a pure deletion, which has no ghost row to carry it; P4: an edit whose verify thread is deleted stays with opencode until `X` drops it, and a hand edit verified once is not handed over again unless it is re-made
+**Not built**: a toast when `ge` on a PR with no clone, or a fork's, keeps nothing; placing or following a pending insertion made against an older head (it replaces no line, so neither apply nor drift has anything to find), or a hand deletion; the `moved` note for a pure deletion, which has no ghost row to carry it; P4: an edit whose hand-off thread is deleted stays with opencode until `X` drops it, and a hand edit done once is not handed over again unless it is re-made
 
 ## Description
 
@@ -217,27 +217,26 @@ marking.
 - **`riff edits list --json`**, so the opencode skill can read pending
   edits the way it reads threads.
 
-### P4 — Verified by opencode
+### P4 — Handed to opencode
 
 Apply (P1) writes the edits into the head and pushes without building
 anything. An edit that compiles in your head but not in the project
-reaches the branch all the same. The PR's opencode session has a
-checkout, a build and the tests: it can apply the edits, check them,
-and push only what is green.
+reaches the branch all the same, and an edit is often only a sketch of
+what you mean. The PR's opencode session has a checkout, a build and the
+tests: handed the edits as a hint, it makes them work, or asks.
 
 - **Handing them over.** In the sync preview's Edits section, `v` hands
   every pending edit riff alone has to the review's opencode session,
   beside Enter (apply directly) and `o` (the ✗ ones). The section's hint
-  reads `v verify`. It is one agent thread: on the edit's lines when there
-  is one edit, on the PR as a whole when there are several. Its message is
-  `/opencode`, a short instruction and every edit as a ```` ```diff ````
-  block: apply them to the current head in your checkout, build, run the
-  tests they affect, push only when green; react 👀 / ✅ / ❌ and reply one
-  line, the commit id and "tests green", or what failed. It is sent as
-  `/oc` in the agent composer is (`sendAgentMessage`), so the session is
-  the one chosen for the review, or the session picker asks; the prompt
-  carries the terse rules every `/opencode` prompt carries. The preview
-  closes first, since the picker may need the screen.
+  reads `v hand to opencode`. It is one agent thread: on the edit's lines
+  when there is one edit, on the PR as a whole when there are several.
+  Its message is one line and every edit as a ```` ```diff ```` block,
+  nothing else:
+  `/oc make this work (my edits are a hint); ask here if unclear, push when green.`
+  The rest is the riff-threads skill's to say. It is sent as `/oc` in the
+  agent composer is (`sendAgentMessage`), so the session is the one chosen
+  for the review, or the session picker asks. The preview closes first,
+  since the picker may need the screen.
 - **With opencode.** The edits stay in the store, each marked with the
   thread (`opencode: <thread id>` in its frontmatter). A marked edit's
   sign is `✎` in teal instead of peach, on its lines and ghost rows; the
@@ -245,32 +244,32 @@ and push only what is green.
   it under its range as `✎ with opencode`. It is never stale or ✗ — the
   push it waits for moves the head under it — and neither Apply, `o` nor
   `v` takes it again.
-- **Landed.** When the thread ends ✅ and the loaded head carries the
-  edit (a head other than the one it was made on, with the edit's written
-  lines found near where it wrote them, or a deletion's lines gone), riff
-  deletes it from the store and toasts `N edits landed`. ✅ on a head that
-  does not carry it yet keeps it waiting; the refresh opencode's push
-  brings settles it.
+- **Asking.** opencode replying without ✅ or ❌ is a question: the edits
+  stay with opencode, and the thread's row says `? waiting on you` in
+  yellow until you answer in it.
+- **Done.** The edits were a hint, so riff does not look for their lines:
+  when the thread ends ✅ and a head newer than the one they were made on
+  has loaded, riff deletes them from the store and toasts `N edits handed
+  off, done`. ✅ before that keeps them waiting; the refresh opencode's
+  push brings settles them.
 - **Back.** ❌ on the thread, a thread that failed or was stopped (`S`), or
   riff's agent answering in opencode's place (the picker dismissed) hands
   the edits back: the mark is removed, they are plain pending edits again,
   and a toast says so.
-- **Settling** runs after each frame (`createVerifySettler`), from the
-  threads, the head and the files riff already loads; it costs no request.
-  An edit whose thread is not loaded is left as it is.
-- **Local mode.** The palette's Verify hand edits, and `gv`, hand the hand
-  edits opencode has not been handed to the session in the same way. The
-  instruction differs: the edits are already in the working copy; build
-  and run the affected tests there, and commit or push nothing. ✅ marks
-  them verified (`verified: true`): the sign turns green and the header
-  counts them after a `✓`. ❌ or a stop hands them back as plain hand
-  edits.
+- **Settling** runs after each frame (`createHandoffSettler`), from the
+  threads and the head riff already loads; it costs no request. An edit
+  whose thread is not loaded is left as it is.
+- **Local mode.** The palette's Hand edits to opencode, and `gv`, hand the
+  hand edits opencode has not been handed to the session in the same way,
+  the line ending `don't commit.` instead. ✅ marks them done
+  (`verified: true`): the sign turns green and the header counts them
+  after a `✓`. ❌ or a stop hands them back as plain hand edits.
 - **`riff edits list`** shows the state: `opencode: { thread, state }` in
   `--json` (`with-opencode` or `verified`, null for an edit riff alone
   has), `[pending, with opencode 3f9c2a1e]` in the list.
-- **The riff-threads skill** tells opencode what a "Verify these edits"
-  thread wants, and that its push, for those edits only, is the one
-  opencode makes without being asked again.
+- **The riff-threads skill** says in two lines what such a thread wants:
+  make it work, ask rather than guess, ✅ or ❌; and that its "push when
+  green" is the reviewer asking for that push.
 
 ## Keys
 
@@ -284,8 +283,8 @@ and `src/features/diff-view/input.ts`:
 | `X` | diff | drop the edit at the cursor (confirm) | free in the diff layer (`x` is viewed) |
 | `ga` | anywhere `g` chords work | absorb hand edits (P3, local mode) | free (`g` layer has no `a`) |
 | `gs` | anywhere | sync preview, now with an Edits section | existing |
-| `v` | sync preview, Edits section | hand the pending edits to opencode to verify (P4) | free (the preview has Enter, Tab, `o`, Esc) |
-| `gv` | anywhere `g` chords work | verify hand edits (P4, local mode) | free (`g` layer has no `v`) |
+| `v` | sync preview, Edits section | hand the pending edits to opencode (P4) | free (the preview has Enter, Tab, `o`, Esc) |
+| `gv` | anywhere `g` chords work | hand the hand edits to opencode (P4, local mode) | free (`g` layer has no `v`) |
 
 `gf` is the follow-link chord in the code, not open-in-editor as the
 AGENTS.md action table says; the spec builds on `ge`.
@@ -349,8 +348,8 @@ beforeHash: 9a1e…
 capture: 2c81…         # one nvim session; edits of one capture are listed together
 created: 2026-12-15T10:24:43Z
 state: pending         # pending | failed, with reason
-opencode: 3f9c…        # P4: the agent thread verifying it; absent while riff alone has it
-verified: true         # P4: a hand edit opencode tested green
+opencode: 3f9c…        # P4: the agent thread it was handed to; absent while riff alone has it
+verified: true         # P4: a hand edit whose thread ended ✅
 ---
 ```diff
 -  if (a > b) {
@@ -374,7 +373,7 @@ src/features/edits/
 ├── apply.ts        # placement, absorb (own PR) or a commit on top (others'), push
 ├── drift.ts        # P2: here / moved / lost, on utils/line-drift
 ├── absorb.ts       # P3: local-mode jj absorb
-├── verify.ts       # P4: the verify thread, its outcome, landing and the settler
+├── handoff.ts      # P4: the hand-off thread, its outcome and the settler
 └── keys.ts         # X; ]e/[e live in bracket-commands
 src/storage/edits.ts, edits-md.ts
 src/diff-rows/signs.ts          # editSigns beside commentSigns

@@ -8,7 +8,7 @@ import { appKeyTakes } from "./app-keys"
 import { blameKeysContext } from "./blame-key-deps"
 import { createBlameColumnKeys } from "../features/blame/column-keys"
 import { runAbsorbHandEdits } from "../features/edits/absorb"
-import { verifyHandEdits } from "../features/edits/verify"
+import { handOffHandEdits } from "../features/edits/handoff"
 
 /**
  * What the `g` chords need of the app. `blame` is the object createAppKeys
@@ -52,8 +52,8 @@ export function gChordDeps(ctx: AppKeyContext, blame: BlameKeys): GChordDeps {
       if (!edits) return
       void runAbsorbHandEdits({ getState: ctx.getState, edits, toast: ctx.toast, refresh: ctx.refreshContext.handleRefresh, render: ctx.render })
     },
-    verifyHandEdits: () =>
-      void verifyHandEdits({
+    handOffHandEdits: () =>
+      void handOffHandEdits({
         getState: ctx.getState,
         agentThreads: ctx.agentThreads,
         agentDispatch: ctx.agentDispatch,

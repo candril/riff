@@ -13,7 +13,7 @@ import type { Edit } from "../features/edits/types"
 import { clearReviewKeys, setReviewKey } from "../storage/review-key"
 
 /*
- * Spec 122, Verified by opencode, through the real keymap: `v` in the sync
+ * Spec 122, Handed to opencode, through the real keymap: `v` in the sync
  * preview's Edits section and `gv` in a local review each start one /oc
  * thread and leave the edits marked with it.
  */
@@ -27,7 +27,7 @@ let home: string | undefined
 let app: Awaited<ReturnType<typeof mountApp>> | null = null
 beforeEach(async () => {
   home = process.env.HOME
-  const root = await mkdtemp(join(tmpdir(), "riff-edits-verify-keys-"))
+  const root = await mkdtemp(join(tmpdir(), "riff-edits-handoff-keys-"))
   roots.push(root)
   process.env.HOME = root
   setReviewKey(LOCAL, { owner: "owner", repo: "repo", name: "feat/x" })
@@ -75,12 +75,12 @@ test("v in the sync preview's Edits section hands every pending edit to opencode
   expect(m.syncPreview.open()).toBe(false)
   expect(asked).toHaveLength(1)
   const thread = asked[0]!
-  expect(thread.messages[0]!.body).toStartWith("/opencode\n\nVerify these edits from the review")
+  expect(thread.messages[0]!.body).toStartWith("/oc make this work (my edits are a hint); ask here if unclear, push when green.\n\n```diff")
   expect(thread.messages[0]!.body).toContain("+const c = 40")
   expect(thread.anchor).toMatchObject({ filename: "src/a.ts", line: 3 })
   expect(await loadAgentThreads(SOURCE)).toHaveLength(1)
   expect((await loadEdits(SOURCE)).map((e) => e.opencode)).toEqual([{ thread: thread.id }])
-  expect(m.toast.current()?.message).toBe("1 edit with opencode to verify")
+  expect(m.toast.current()?.message).toBe("1 edit with opencode")
 
   m.render()
   const frame = (await m.frame()).split("\n")
@@ -92,11 +92,11 @@ test("v in the sync preview's Edits section hands every pending edit to opencode
   m.render()
   expect(await m.frame()).toContain("✎ with opencode")
   press("v")
-  await until(() => m.toast.current()?.message === "No pending edit to verify", "nothing left")
+  await until(() => m.toast.current()?.message === "No pending edit to hand to opencode", "nothing left")
   expect(asked).toHaveLength(1)
 })
 
-test("gv in a local review hands the hand edits to opencode to build and test in the working copy", async () => {
+test("gv in a local review hands the hand edits to opencode as a hint, nothing to commit", async () => {
   const H = handEdit("h", "src/a.ts", 3, ["const c = 3"], ["const c = 4"])
   const { m, asked, press } = await mounted(LOCAL, [H], { appMode: "local" })
   m.render()
@@ -106,8 +106,7 @@ test("gv in a local review hands the hand edits to opencode to build and test in
 
   expect(asked).toHaveLength(1)
   const body = asked[0]!.messages[0]!.body
-  expect(body).toStartWith("/opencode\n\nVerify these edits in the working copy")
-  expect(body).toContain("do not commit or push")
+  expect(body).toStartWith("/oc make this work (my edits are a hint); ask here if unclear, don't commit.\n\n```diff")
   expect(m.edits.counts()).toMatchObject({ hand: 0, withOpencode: 1 })
   m.render()
   expect((await m.frame()).split("\n")[0]).toContain("✎ 1 · 1 with opencode")

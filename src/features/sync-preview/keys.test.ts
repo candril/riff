@@ -19,7 +19,7 @@ async function harness({ open = true, loading = false, both = false, focus = "co
   let syncs = 0
   let applies = 0
   let handOffs = 0
-  let verifies = 0
+  let handAlls = 0
   const { riffKeymap, leftKeys, press: pressSequence } = await keymapHarness()
   registerSyncPreviewKeys(riffKeymap, {
     syncPreview,
@@ -33,8 +33,8 @@ async function harness({ open = true, loading = false, both = false, focus = "co
     onHandToOpencode: () => {
       handOffs++
     },
-    onVerifyWithOpencode: () => {
-      verifies++
+    onHandAllToOpencode: () => {
+      handAlls++
     },
     bothSections: () => both,
   })
@@ -44,7 +44,7 @@ async function harness({ open = true, loading = false, both = false, focus = "co
     const key = pressSequence(SEQUENCES[name] ?? name, rename)
     return { kept: leftKeys.length === before, prevented: key.defaultPrevented }
   }
-  return { press, open: syncPreview.open, focus: syncPreview.focus, syncs: () => syncs, applies: () => applies, handOffs: () => handOffs, verifies: () => verifies }
+  return { press, open: syncPreview.open, focus: syncPreview.focus, syncs: () => syncs, applies: () => applies, handOffs: () => handOffs, handAlls: () => handAlls }
 }
 
 describe("the sync preview's keys", () => {
@@ -118,18 +118,18 @@ describe("the sync preview's keys", () => {
     expect(busy.handOffs()).toBe(0)
   })
 
-  test("v hands the edits to opencode to verify from the Edits section, or with edits alone listed, never from the comments", async () => {
+  test("v hands the edits to opencode from the Edits section, or with edits alone listed, never from the comments", async () => {
     const edits = await harness({ focus: "edits", both: true })
     expect(edits.press("v")).toEqual({ kept: true, prevented: true })
-    expect([edits.verifies(), edits.handOffs(), edits.applies()]).toEqual([1, 0, 0])
+    expect([edits.handAlls(), edits.handOffs(), edits.applies()]).toEqual([1, 0, 0])
     const alone = await harness({ focus: "comments", both: false })
     alone.press("v")
-    expect(alone.verifies()).toBe(1)
+    expect(alone.handAlls()).toBe(1)
     const comments = await harness({ focus: "comments", both: true })
     comments.press("v")
-    expect(comments.verifies()).toBe(0)
+    expect(comments.handAlls()).toBe(0)
     const busy = await harness({ focus: "edits", applying: true })
     busy.press("v")
-    expect(busy.verifies()).toBe(0)
+    expect(busy.handAlls()).toBe(0)
   })
 })

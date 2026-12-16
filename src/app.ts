@@ -122,8 +122,8 @@ import { deleteEdit, editFiles, loadEdits, writeEdit } from "./storage/edits"
 import { liveKeepEditsDeps } from "./features/edits/ge"
 import { liveApplyDeps, type ApplyEditsContext } from "./features/edits/apply-handler"
 import { pendingEditCount } from "./features/edits/state"
-import { cachedNewLines, editFilesToRead } from "./features/edits/drift"
-import { createVerifySettler } from "./features/edits/verify"
+import { editFilesToRead } from "./features/edits/drift"
+import { createHandoffSettler } from "./features/edits/handoff"
 import { drawnEditsKey } from "./features/edits/drawn"
 import { startAgentSpinner } from "./features/agent-threads/spinner"
 import { restoreAgentOpenOnly } from "./features/agent-threads/panel-filters"
@@ -284,13 +284,12 @@ export async function createApp(options: AppOptions = {}) {
     () => (state.appMode === "pr" ? currentHeadSha ?? null : null),
     fileContent.contents
   )
-  // Edits with opencode settle as its thread ends and the head it pushes loads (spec 122, Verified by opencode).
-  const verifySettler = createVerifySettler({
+  // Edits with opencode settle as its thread ends and the head it pushes loads (spec 122, Handed to opencode).
+  const handoffSettler = createHandoffSettler({
     source: () => state.source,
     edits,
     threads: () => agentThreads.stored(),
     head: () => (state.appMode === "pr" ? currentHeadSha ?? null : null),
-    lines: () => cachedNewLines(fileContent.contents()),
     toast: { show: (message, type) => toast.show(message, type) },
     render: () => render(),
   })
@@ -593,7 +592,7 @@ export async function createApp(options: AppOptions = {}) {
     }
     renderFrame()
     proposals.afterRender()
-    verifySettler.check()
+    handoffSettler.check()
     // Where each agent thread's line is now is read off the same files expanded context reads, fetched once per load
     // or refresh (a reload clears them) for the files a thread is on and nothing has read yet. After this pass:
     // a read draws as it starts.

@@ -26,12 +26,12 @@ export interface EditCounts {
   /** Hand edits opencode has not been handed. */
   hand: number
   /**
-   * Edits, pending or hand, handed to opencode to verify and not yet back
-   * (spec 122, Verified by opencode): never stale or ✗, since the push they
+   * Edits, pending or hand, handed to opencode and not yet back
+   * (spec 122, Handed to opencode): never stale or ✗, since the push they
    * wait for moves the head under them.
    */
   withOpencode: number
-  /** Hand edits opencode built and tested green. */
+  /** Hand edits whose thread with opencode ended ✅. */
   verified: number
 }
 

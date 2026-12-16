@@ -46,8 +46,8 @@ export interface GChordDeps {
   nestedDiff: ToggleNestedDeps
   /** `ga`: jj absorb of the hand edits in local mode (spec 122, P3). */
   absorbHandEdits: () => void
-  /** `gv`: the hand edits handed to opencode to build and test in the working copy (spec 122, Verified by opencode). */
-  verifyHandEdits: () => void
+  /** `gv`: the hand edits handed to opencode as a hint, in the working copy (spec 122, Handed to opencode). */
+  handOffHandEdits: () => void
 }
 
 // Both spellings of a shifted letter are accepted because terminals differ
@@ -83,7 +83,7 @@ export const G_SEQUENCES = {
   "gp!": "editOrCreatePr",
   gb: "toggleBlameColumn",
   ga: "absorbHandEdits",
-  gv: "verifyHandEdits",
+  gv: "handOffHandEdits",
   gl: "toggleLinePeek",
   gm: "matchBracket",
   "gR!": "toggleRendered",
@@ -126,7 +126,7 @@ export const G_PALETTE_KEYS: Partial<Record<GCommand, string>> = {
   toggleNested: "gN",
   refresh: "gr",
   absorbHandEdits: "ga",
-  verifyHandEdits: "gv",
+  handOffHandEdits: "gv",
 }
 
 /**
@@ -212,8 +212,8 @@ export function gChordCommands(deps: GChordDeps): Record<GCommand, (key: KeyEven
     absorbHandEdits: taking(() => {
       if (deps.getState().appMode === "local") deps.absorbHandEdits()
     }),
-    verifyHandEdits: taking(() => {
-      if (deps.getState().appMode === "local") deps.verifyHandEdits()
+    handOffHandEdits: taking(() => {
+      if (deps.getState().appMode === "local") deps.handOffHandEdits()
     }),
     goToTop: taking(() => folds.handleGoToTop(deps.foldsContext)),
     goToBottom: taking(() => folds.handleGoToBottom(deps.foldsContext)),

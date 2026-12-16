@@ -545,6 +545,7 @@ function foldedAgentState(thread: Thread, input: ThreadPanelInput & { now: numbe
   const status = pending ? agentStatusOf(pending, input)! : null
   const state = status?.state ?? null
   if (state === "failed") return [{ text: `${STATUS_SIGN.failed} ${stoppedByReader(status!) ? STOPPED : "failed"}`, fg: STATUS_FG.failed }]
+  if (state === "asking") return [{ text: ASKING, fg: STATUS_FG.asking }]
   if (pending && state && state !== "idle" && state !== "done") {
     return [{ text: `${spinnerFrame(input.now)} ${pending.author} ${state}`, fg: STATUS_FG[state] }]
   }
@@ -590,11 +591,15 @@ const STATUS_FG: Record<Exclude<AgentThreadStatus["state"], "idle">, string> = {
   working: theme.sapphire,
   thinking: theme.sapphire,
   answering: theme.sapphire,
+  asking: theme.yellow,
   done: DONE_FG,
   failed: theme.red,
 }
 
 const STATUS_SIGN: Record<"done" | "failed", string> = { done: "✓", failed: "✗" }
+
+/** opencode asked about the edits handed to it: the turn is the reviewer's, so nothing turns. */
+const ASKING = "? waiting on you"
 
 const stoppedByReader = (status: AgentThreadStatus) => status.state === "failed" && status.summary === STOPPED
 
@@ -605,6 +610,7 @@ const stoppedByReader = (status: AgentThreadStatus) => status.state === "failed"
  */
 export function statusChip(status: AgentThreadStatus, now: number): Segment[] {
   if (status.state === "idle") return []
+  if (status.state === "asking") return [{ text: ASKING, fg: STATUS_FG.asking }]
   const state = status.state
   const sign = state === "done" || state === "failed" ? STATUS_SIGN[state] : spinnerFrame(now)
   // Stopped is the reader's own doing, not a failure: said as such, with nothing after it.

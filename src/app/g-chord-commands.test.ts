@@ -37,7 +37,7 @@ const G_SPELLINGS = {
   "gp!": "editOrCreatePr",
   gb: "toggleBlameColumn",
   ga: "absorbHandEdits",
-  gv: "verifyHandEdits",
+  gv: "handOffHandEdits",
   gl: "toggleLinePeek",
   gm: "matchBracket",
   "gR!": "toggleRendered",
@@ -90,7 +90,7 @@ function gChords(more: Partial<AppState> = {}, blameLink = false) {
     },
     blameColumn: { toggle: () => void ran.push("blameColumn.toggle") },
     absorbHandEdits: () => void ran.push("absorbHandEdits"),
-    verifyHandEdits: () => void ran.push("verifyHandEdits"),
+    handOffHandEdits: () => void ran.push("handOffHandEdits"),
   } as unknown as GChordDeps
   const key = () => new KeyEvent(parseKeypress("C")!)
   return { commands: gChordCommands(deps), ran, state: () => state, commentsPicker, key }
@@ -149,12 +149,12 @@ describe("ga", () => {
 })
 
 describe("gv", () => {
-  test("hands the hand edits to opencode to verify in local mode only", () => {
+  test("hands the hand edits to opencode in local mode only", () => {
     const local = gChords({ appMode: "local" })
-    expect(local.commands.verifyHandEdits(local.key())).toBe(true)
-    expect(local.ran).toEqual(["verifyHandEdits"])
+    expect(local.commands.handOffHandEdits(local.key())).toBe(true)
+    expect(local.ran).toEqual(["handOffHandEdits"])
     const pr = gChords({ appMode: "pr", prInfo: PR_INFO })
-    expect(pr.commands.verifyHandEdits(pr.key())).toBe(true)
+    expect(pr.commands.handOffHandEdits(pr.key())).toBe(true)
     expect(pr.ran).toEqual([])
   })
 })

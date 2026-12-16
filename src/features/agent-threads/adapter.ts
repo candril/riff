@@ -2,6 +2,7 @@ import type { Comment } from "../../types"
 import { panelItems, panelStops } from "../../utils/threads"
 import type { AgentMessage, AgentThread, AgentThreadState } from "./types"
 import { AGENT_REACTIONS, STOPPED } from "./types"
+import { handoffAsks } from "../edits/handoff-line"
 
 /**
  * What the panel says on an agent's row: the opencode session's state, or
@@ -9,7 +10,8 @@ import { AGENT_REACTIONS, STOPPED } from "./types"
  * summary is what opencode touched, once done.
  */
 export interface AgentThreadStatus {
-  state: AgentThreadState | "thinking" | "answering"
+  /** `asking`: opencode answered edits handed to it (spec 122) with a question, and waits on the reviewer. */
+  state: AgentThreadState | "thinking" | "answering" | "asking"| "thinking" | "answering"
   summary: string | null
 }
 
@@ -161,6 +163,7 @@ export function agentThreadStatuses(
         // Stopped says so in its chip, `✗ stopped`, and has no reason under it.
         return [...riff, [row, { state: thread.state, summary: stopped(thread) ? STOPPED : null }]]
       }
+      if (handoffAsks(thread)) return [...riff, [agentMessageId(thread.id, thread.messages.length - 1), { state: "asking", summary: null }]]
       const answered = thread.messages.findLastIndex((m) => m.author === "opencode")
       if (thread.state === "done" && answered >= 0) return [...riff, [agentMessageId(thread.id, answered), { state: "done", summary: thread.summary }]]
       return riff
