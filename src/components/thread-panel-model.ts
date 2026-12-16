@@ -107,6 +107,8 @@ export interface ThreadPanelInput {
     statuses: ReadonlyMap<string, AgentThreadStatus>
     /** The first line of the range a new agent thread is started on, where it spans several. */
     startLine?: number
+    /** The opencode session `/opencode` goes to, by title; null with none linked. */
+    session?: string | null
   }
 }
 
@@ -269,7 +271,7 @@ export function threadPanelModel(input: ThreadPanelInput & { now: number }): Thr
       label: input.scopeFilename ? basename(input.scopeFilename) : input.agent ? "agent threads" : "all files",
       filterText: input.filter ? input.filter : null,
       filterInput: input.filterInput,
-      note: input.openOnly ? `open only · ${input.openOnly.hidden} hidden` : null,
+      note: headerNote(input),
       noteFg: colors.secondary,
       right: input.filterInput
         ? null
@@ -801,4 +803,16 @@ function caretFg(label: string | undefined, highlighted: boolean): string {
 
 function basename(path: string): string {
   return path.split("/").pop() || path
+}
+
+/** Longest a linked session's title runs in the header before it is cut. */
+export const SESSION_TITLE_MAX = 24
+
+function headerNote(input: ThreadPanelInput): string | null {
+  const session = input.agent?.session
+  const notes = [
+    input.openOnly ? `open only · ${input.openOnly.hidden} hidden` : null,
+    session ? `oc: ${session.length > SESSION_TITLE_MAX ? `${session.slice(0, SESSION_TITLE_MAX - 1)}…` : session}` : null,
+  ].filter((note): note is string => note !== null)
+  return notes.length > 0 ? notes.join(" · ") : null
 }

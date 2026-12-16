@@ -8,7 +8,7 @@
  * the store exists that is a loader in memory.
  */
 
-import { createSignal } from "solid-js"
+import { batch, createSignal } from "solid-js"
 import { createComposerPickersState } from "../inline-comment-overlay/composer-pickers-state"
 import { agentAdjacentThreadStop, agentPanelStops, agentPanelThreads, agentStopAt, agentThreadStopOf, agentThreadStops, type AgentPanelView } from "./adapter"
 import { cachedSideLines, placeAgentThreads } from "./drift"
@@ -55,7 +55,13 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
   const [open, setOpen] = createSignal(false)
   const [highlightedIndex, setHighlightedIndex] = createSignal(0)
   const [composing, setComposing] = createSignal<AgentComposing | null>(null)
-  const [linkedSession, setLinkedSession] = createSignal<string | null>(null)
+  const [linkedSession, setLinkedSessionId] = createSignal<string | null>(null)
+  const [linkedTitle, setLinkedTitle] = createSignal<string | null>(null)
+  const setLinkedSession = (sessionId: string | null) =>
+    batch(() => {
+      if (sessionId !== linkedSession()) setLinkedTitle(null)
+      setLinkedSessionId(sessionId)
+    })
   const [streaming, setStreamingMap] = createSignal<ReadonlyMap<string, string>>(new Map())
   const [openShelves, setOpenShelves] = createSignal<ReadonlySet<string>>(new Set())
   const [toggledThreads, setToggledThreads] = createSignal<ReadonlySet<string>>(new Set())
@@ -124,6 +130,12 @@ export function createAgentThreadsState(loader: AgentThreadsLoader = noAgentThre
     /** The PR's opencode session as cardo names it, or null: `/opencode` is offered and delivered only with one. */
     linkedSession,
     setLinkedSession,
+    /** The linked session's title as opencode has it, null until looked up or for an untitled one. */
+    linkedTitle,
+    /** Kept only while `sessionId` is still the one linked: a lookup can outlast the link it was for. */
+    setLinkedTitle(sessionId: string, title: string | null) {
+      if (linkedSession() === sessionId) setLinkedTitle(title)
+    },
     /** riff's answers streaming in, by thread id; "" before the first word. */
     streaming,
     /** The files whose shelf of resolved threads is open, "" for the PR's. */

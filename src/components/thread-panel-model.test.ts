@@ -475,6 +475,15 @@ describe("the thread panel's header", () => {
     expect(model({ comments: many(2), openOnly: { hidden: 0 } }).header.note).toBe("open only · 0 hidden")
     expect(model({ comments: many(2) }).header.note).toBeNull()
   })
+
+  test("the agent panel names the linked opencode session, its title cut short, after the open-only note", () => {
+    const agent = (session: string | null, input: Partial<ThreadPanelInput> = {}) =>
+      model({ comments: many(1), scopeFilename: null, agent: { statuses: new Map(), session }, ...input }).header
+    expect(agent("Rename best to max")).toMatchObject({ label: "agent threads", note: "oc: Rename best to max" })
+    expect(agent("Rename best to max in largest and smallest").note).toBe("oc: Rename best to max in l…")
+    expect(agent("x", { openOnly: { hidden: 2 } }).note).toBe("open only · 2 hidden · oc: x")
+    expect(agent(null).note).toBeNull()
+  })
 })
 
 describe("the thread panel's empty text", () => {

@@ -83,6 +83,12 @@ describe("sessionPickerModel", () => {
     expect(model.note).toBe("No session found for this review")
   })
 
+  test("marks the session /opencode goes to now, wherever the selection is", () => {
+    const rows = sessionPickerModel(snapshot({ currentId: "ses_chat" }), TALL, NOW, HOME).rows
+    expect(rows[1]).toMatchObject({ title: "● ses_chat", titleFg: theme.green, why: "linked now, cardo's pick", selected: false })
+    expect(rows[0]).toMatchObject({ title: "Spec work", why: "on the PR's branch, mentioned the PR" })
+  })
+
   test("the selection moves to New session", () => {
     const rows = sessionPickerModel(snapshot({ selectedIndex: 2 }), TALL, NOW, HOME).rows
     expect(rows.map((row) => row.selected)).toEqual([false, false, true])

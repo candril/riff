@@ -117,6 +117,7 @@ function setup(options: Options = {}) {
     },
     afterPush: () => {},
     notify: (message, type) => void notices.push(`${type}: ${message}`),
+    sessionTitle: async (session) => cardoCandidates.find((c) => c.sessionID === session.sessionID)?.title ?? null,
     link: {
       retryMs: 60_000,
       connect: async (session: CardoSession) => {
@@ -356,6 +357,19 @@ test("local changes: picking the checkout's session links it", async () => {
   await eventually(async () => expect((await loadAgentThread("local", thread.id))!.state).toBe("queued"))
 })
 
+test("the linked session's title is looked up for the panel's header, and dropped with the link", async () => {
+  await saveOpencodeLink(SOURCE, ON_BRANCH)
+  const { app, agentThreads } = setup()
+  await app.relink()
+  await eventually(() => expect(agentThreads.linkedTitle()).toBe("Works on it"))
+  agentThreads.setLinkedSession("ses_other")
+  expect(agentThreads.linkedTitle()).toBeNull()
+  // A lookup that comes back for a session no longer linked is not kept.
+  agentThreads.setLinkedTitle("ses_ws", "stale")
+  expect(agentThreads.linkedTitle()).toBeNull()
+  app.close()
+})
+
 test("Change opencode session: the same picker with no message; a pick replaces the kept choice, Esc keeps it", async () => {
   const { app, agentThreads, asked, toasts, riff } = setup({ answers: [0, 1, "esc"] })
   await app.changeSession()
@@ -366,6 +380,9 @@ test("Change opencode session: the same picker with no message; a pick replaces 
   expect(toasts).toEqual(["/opencode now goes to Talked about it", "/opencode now goes to Works on it"])
   await app.changeSession()
   expect(asked).toHaveLength(3)
+  expect(asked.map((a) => a.currentId)).toEqual([null, "ses_main", "ses_ws"])
+  // The picker opens on the session linked now.
+  expect(asked[2]!.selectedIndex).toBe(1)
   expect(agentThreads.linkedSession()).toBe("ses_ws")
   expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
   expect(riff.asked).toHaveLength(0)

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { AgentMessage } from "../../features/agent-threads/types"
 import { TWO_FILES } from "../../testing/diffs"
 import { parseDiff } from "../../utils/diff-parser"
-import { anchorPlace, anchorPosition, threadPrompt } from "./thread-prompt"
+import { anchorPlace, anchorPosition, THREAD_REPLY, threadPrompt } from "./thread-prompt"
 
 const files = parseDiff(TWO_FILES)
 
@@ -53,11 +53,15 @@ test("the full transcript names every author and gives opencode's summary with i
   expect(prompt).toContain(
     "--- opencode (the session that wrote the PR), 2026-12-14 10:05 - it reports: edited 2 files\nSwitched back, pushed.",
   )
-  expect(
-    prompt.endsWith(
-      "Answer the reviewer's last message in three lines at most, unless they ask for detail: no recap, no summary. Your answer is your next message in this thread."
-    )
-  ).toBe(true)
+  expect(prompt.endsWith(THREAD_REPLY)).toBe(true)
+})
+
+test("every turn caps riff's answer in words, since sentences wrap past three lines in the panel", () => {
+  expect(THREAD_REPLY).toContain("40 words at most")
+  expect(THREAD_REPLY).toContain("one or two short sentences")
+  expect(THREAD_REPLY).toContain("no lists or headings")
+  const thread = { id: "t4", anchor: null, summary: null, messages: [you("why?"), riff("because"), you("and?")] }
+  expect(threadPrompt(thread, thread.messages.slice(2), "new").endsWith(THREAD_REPLY)).toBe(true)
 })
 
 test("what is new carries only those messages, and the summary only on opencode's latest", () => {

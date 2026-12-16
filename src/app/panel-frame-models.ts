@@ -117,7 +117,11 @@ export function agentThreadPanelFrameInput({ state, agentThreads, chatOpen, chat
     filterInput: agentThreads.filterInput === true,
     openOnly: agentThreads.openOnly ? { hidden: agentHiddenThreadCount(agentThreads.threads, panelView) } : null,
     flashLabels: new Map(),
-    agent: { statuses: agentThreadStatuses(agentThreads.threads, agentThreads.streaming), ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}) },
+    agent: {
+      statuses: agentThreadStatuses(agentThreads.threads, agentThreads.streaming),
+      ...(anchor?.startLine !== undefined ? { startLine: anchor.startLine } : {}),
+      session: agentThreads.linkedName ?? null,
+    },
     now,
     composer: composing
       ? {

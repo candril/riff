@@ -39,6 +39,8 @@ export interface AgentThreadsSnapshot {
   composerText?: string
   /** Whether cardo named a session, which is what offers `/opencode`. */
   linked?: boolean
+  /** What the header calls the linked session: its title, or its id until the title is known. */
+  linkedName?: string | null
   /** The leading `/` being typed in the composer. */
   slash?: MentionPickerState | null
   /** riff's answers streaming in, by thread id. */

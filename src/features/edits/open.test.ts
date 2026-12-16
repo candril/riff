@@ -281,6 +281,54 @@ describe("captureLocalEdit", () => {
     ])
   })
 
+  test("a stale @ is updated first, and the edits are made in jj's @, never at git's HEAD", async () => {
+    const s = await localSetup("a\n", { change: "mine", empty: true })
+    let stale = true
+    const calls: string[] = []
+    const deps = {
+      cwd: s.deps.cwd,
+      exec: async (argv: string[]) => {
+        calls.push(argv.join(" "))
+        if (argv[0] === "git") return ok(`${s.root}\nabc123\n`)
+        if (argv[1] === "log" && stale) return { code: 1, stdout: "", stderr: "Error: The working copy is stale (not updated since operation 33a7e9823338).\n" }
+        if (argv[2] === "update-stale") return (stale = false), ok()
+        return s.deps.exec(argv)
+      },
+    }
+    await captureLocalEdit(
+      { source: SOURCE, files: s.files, path: PATH, editor: writing("A\n"), confirmNewChange: async () => { throw new Error("asked") }, reload: async () => {} },
+      deps
+    )
+    expect(calls).toContain("jj workspace update-stale")
+    expect(calls.some((c) => c.startsWith("git"))).toBe(false)
+    expect((await s.files.loadEdits(SOURCE)).map((e) => [e.kind, e.base])).toEqual([["hand", "mine"]])
+  })
+
+  test("a stale @ that update-stale cannot fix stops before the editor, in one line", async () => {
+    const s = await localSetup("a\n", { change: "mine", empty: true })
+    const deps = {
+      cwd: s.deps.cwd,
+      exec: async (argv: string[]) =>
+        argv[2] === "update-stale"
+          ? { code: 1, stdout: "", stderr: "Error: Could not update the working copy\n" }
+          : argv[0] === "jj"
+            ? { code: 1, stdout: "", stderr: "Error: The working copy is stale (not updated since operation 33a7e9823338).\n" }
+            : ok(`${s.root}\nabc123\n`),
+    }
+    let opened = false
+    const outcome = await captureLocalEdit(
+      { source: SOURCE, files: s.files, path: PATH, editor: () => async () => void (opened = true), confirmNewChange: async () => false, reload: async () => {} },
+      deps
+    )
+    expect(outcome).toEqual({
+      kind: "failed",
+      reason: "the working copy is stale: jj workspace update-stale failed: Could not update the working copy",
+      opened: false,
+    })
+    expect(opened).toBe(false)
+    expect(captureToast(outcome)?.message.split("\n")).toHaveLength(1)
+  })
+
   test("git has no change to start: never asked, edits made at HEAD", async () => {
     const s = await localSetup("a\n", { change: "x", empty: false })
     const deps = {

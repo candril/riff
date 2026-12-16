@@ -105,7 +105,7 @@ export interface FramePassContext {
   codePeek: Pick<CodePeekState, "id" | "close">
   chatColumn: Pick<ChatColumnState, "open" | "expanded">
   /** The PR's agent threads and their panel (spec 121); absent outside a PR. */
-  agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "slash" | "streaming" | "openShelves" | "toggledThreads" | "openOnly" | "filter" | "filterInput">
+  agentThreads?: Pick<AgentThreadsState, "open" | "threads" | "highlightedIndex" | "hide" | "composing" | "linkedSession" | "linkedTitle" | "slash" | "streaming" | "openShelves" | "toggledThreads" | "openOnly" | "filter" | "filterInput">
   /** The review's edits made from riff (spec 122); absent where nothing loads them. */
   edits?: Pick<EditsState, "snapshot">
   /** The agent panel's textarea, read while its composer is open. */
@@ -183,6 +183,7 @@ export function createFramePass(ctx: FramePassContext): () => void {
           composing: ctx.agentThreads.composing(),
           composerText: ctx.agentThreads.composing() && ctx.agentComposer && !ctx.renderer.isDestroyed ? ctx.agentComposer.value() : "",
           linked: ctx.agentThreads.linkedSession() !== null,
+          linkedName: ctx.agentThreads.linkedTitle() ?? ctx.agentThreads.linkedSession(),
           slash: ctx.agentThreads.slash(),
           streaming: ctx.agentThreads.streaming(),
           openShelves: ctx.agentThreads.openShelves(),

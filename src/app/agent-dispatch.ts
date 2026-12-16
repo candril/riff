@@ -17,7 +17,7 @@ import { gatherCandidates, type CandidateDeps, type CandidateTarget } from "../f
 import type { SessionChoice, SessionPickerFound, SessionPickerRequest } from "../features/agent-threads/session-picker-state"
 import { shortenHome } from "../components/session-picker-model"
 import type { CardoSession } from "../providers/opencode/cardo"
-import type { SessionProbe } from "../providers/opencode/transport-server"
+import { sessionInfo, type SessionProbe } from "../providers/opencode/transport-server"
 import { liveStarterDeps, startPrSession, type PrHead, type SessionStarterDeps, type StartOutcome } from "../features/agent-threads/start-session"
 import { runTmux, shellQuote, tmuxCallerWindow, tmuxWindowLeftArgs } from "../cli/open"
 import { threadFiles, type StoredAgentThread } from "../storage/agent-threads"
@@ -30,7 +30,7 @@ export interface AgentDispatchDeps {
   demo: boolean
   /** riff's agent for one thread: `reviewAgent(deps, DEMO_THREAD_REPLY)`. */
   agent: () => Agent
-  agentThreads: Pick<AgentThreadsState, "setLinkedSession" | "threads" | "setStreaming" | "upsert">
+  agentThreads: Pick<AgentThreadsState, "setLinkedSession" | "linkedSession" | "setLinkedTitle" | "threads" | "setStreaming" | "upsert">
   source: () => string
   files: () => readonly DiffFile[]
   /** A thread file riff wrote changed; the watcher skips riff's own writes. Settles once the threads are loaded again. */
@@ -41,6 +41,8 @@ export interface AgentDispatchDeps {
   afterPush: () => void
   /** A thread's result arrived: what opencode did may have changed the diff. */
   resulted?: () => void
+  /** The linked session's title, for the agent panel's header; opencode's server by default, none with a faked `link`. */
+  sessionTitle?: (session: CardoSession) => Promise<string | null>
   /** The stored choice and the connection, for tests and the smoke test. */
   link?: Pick<OpencodeLinkDeps, "load" | "connect" | "save" | "clear" | "retryMs">
   /** Says when the linked session's server stops or starts answering. */
@@ -114,9 +116,29 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     return answerer.answerer
   }
 
+  // A faked link has no real server behind it, so asking one for the title is the live wiring's alone.
+  const sessionTitle =
+    deps.sessionTitle ??
+    (deps.link
+      ? async () => null
+      : (session: CardoSession) => sessionInfo(session.sessionID, { urls: [session.service] }).then((info) => info?.title || null))
+
+  // Looked up again on every link, as on a refresh: opencode renames a session after its first turns.
+  function setLinkedSession(sessionId: string | null, session?: CardoSession) {
+    deps.agentThreads.setLinkedSession(sessionId)
+    if (!sessionId || !session) return
+    void sessionTitle(session)
+      .catch(() => null)
+      .then((title) => {
+        if (!title || deps.agentThreads.linkedSession() !== sessionId) return
+        deps.agentThreads.setLinkedTitle(sessionId, title)
+        deps.render()
+      })
+  }
+
   const link = createOpencodeLink({
     ...deps.link,
-    setLinkedSession: deps.agentThreads.setLinkedSession,
+    setLinkedSession,
     threads: deps.agentThreads.threads,
     follow: (transport) => {
       const stopFollowing = followOpencodeEvents(transport, { source: deps.source(), saved: deps.reload, pushed: deps.afterPush })
@@ -259,7 +281,11 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     const target: CandidateTarget = pr ? { prUrl: pr.url, pr } : { directory: local!.directory }
     const gathered = gatherCandidates(target, start.candidates)
     const choice = await start.pick(
-      { title: pr ? `opencode session for #${pr.number}` : `opencode session for ${local!.title}`, newLabel: newLabelFor(pr, [], local) },
+      {
+        title: pr ? `opencode session for #${pr.number}` : `opencode session for ${local!.title}`,
+        newLabel: newLabelFor(pr, [], local),
+        currentId: link.sessionID(),
+      },
       gathered.then(({ candidates, checkouts }) => ({ candidates, newLabel: newLabelFor(pr, checkouts, local) }))
     )
     // Another review opened meanwhile: the choice was for the one that is gone.

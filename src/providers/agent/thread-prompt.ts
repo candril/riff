@@ -70,9 +70,12 @@ const ROLES =
   "\"opencode\" is the session that wrote the PR: it changes the code when the reviewer invites it, " +
   "and its messages are what it did."
 
-const REPLY =
-  "Answer the reviewer's last message in three lines at most, unless they ask for detail: no recap, no summary. " +
-  "Your answer is your next message in this thread."
+// The thread panel is about fifty columns wide: three full sentences already wrap to five lines,
+// so "three lines" has to be spelled out as words, not sentences.
+export const THREAD_REPLY =
+  "Answer the reviewer's last message in 40 words at most: one or two short sentences, the answer first, " +
+  "code as `path:line`. No preamble, no recap, no summary, no lists or headings. " +
+  "Go longer only when they explicitly ask for detail. Your answer is your next message in this thread."
 
 // riff's agent only ever gets a /opencode message that no session took (the picker dismissed, no clone,
 // the session gone); left unsaid, it tells the reviewer opencode will do it, and nobody does.
@@ -100,7 +103,7 @@ export function threadPrompt(
     const isLast = lastOpencode !== undefined && messageKey(message) === messageKey(lastOpencode)
     lines.push(...messageLines(message, isLast ? thread.summary : null))
   }
-  lines.push("", REPLY)
+  lines.push("", THREAD_REPLY)
   const last = messages.at(-1)
   if (last?.author === "you" && invitesOpencode(last.body)) lines.push(UNDELIVERED)
   return lines.join("\n")

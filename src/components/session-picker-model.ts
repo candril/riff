@@ -61,15 +61,17 @@ export function sessionPickerModel(snapshot: SessionPickerSnapshot, height: numb
         }
       }
       const { session } = entry
+      const current = session.sessionID === snapshot.currentId
+      const reasons = session.reasons.map((reason) => REASON_TEXT[reason])
       return {
         id: session.sessionID,
         selected,
-        title: session.title || session.sessionID,
-        titleFg: selected ? theme.text : theme.subtext1,
+        title: `${current ? "● " : ""}${session.title || session.sessionID}`,
+        titleFg: current ? theme.green : selected ? theme.text : theme.subtext1,
         where: shortenHome(session.directory, home),
         whereFg: selected ? theme.subtext0 : theme.overlay1,
         age: session.updated ? timeAgo(new Date(session.updated).toISOString(), now) : "",
-        why: session.reasons.map((reason) => REASON_TEXT[reason]).join(", "),
+        why: (current ? ["linked now", ...reasons] : reasons).join(", "),
         whyFg: theme.peach,
       }
     }

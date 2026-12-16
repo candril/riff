@@ -26,8 +26,8 @@ export interface OpencodeLinkDeps {
   connect?: (session: CardoSession, onState: (state: LinkState) => void) => Promise<OpencodeTransport | "gone" | null>
   save?: (source: string, session: CardoSession) => Promise<unknown>
   clear?: (source: string) => Promise<unknown>
-  /** Gates the `/opencode` completion and route. */
-  setLinkedSession: (sessionId: string | null) => void
+  /** Gates the `/opencode` completion and route; `session` is where to ask for its title. */
+  setLinkedSession: (sessionId: string | null, session?: CardoSession) => void
   /** The threads as loaded, so one sent before a restart is matched to its subagent again. */
   threads: () => readonly (AgentThread & { stateAt?: string })[]
   /** Starts following a fresh transport's events; returns what stops it. */
@@ -100,7 +100,7 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
 
   function take(source: string, session: CardoSession, transport: OpencodeTransport) {
     current = { sessionID: session.sessionID, source, transport, stop: deps.follow(transport), followed: new Set() }
-    deps.setLinkedSession(session.sessionID)
+    deps.setLinkedSession(session.sessionID, session)
     report(transport.state?.() !== "unreachable")
     followWaiting()
   }
@@ -137,7 +137,7 @@ export function createOpencodeLink(deps: OpencodeLinkDeps) {
       return
     }
     if (!transport) {
-      deps.setLinkedSession(session.sessionID)
+      deps.setLinkedSession(session.sessionID, session)
       report(false)
       const retryIn = Math.min(delay, MAX_RETRY_MS)
       pending = { source, session, delay: retryIn * 2, timer: null }

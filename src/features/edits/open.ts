@@ -208,8 +208,19 @@ interface WorkingCopy {
   empty: boolean
 }
 
+const isStale = (result: { stdout: string; stderr: string }) => /working copy is stale|not updated since operation/i.test(result.stderr + result.stdout)
+
 async function workingCopy(deps: LocalCaptureDeps): Promise<WorkingCopy | { failed: string }> {
-  const jj = await deps.exec(["jj", "log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ empty'], deps.cwd)
+  const readAt = () => deps.exec(["jj", "log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ empty'], deps.cwd)
+  let jj = await readAt()
+  // A stale jj working copy fails every jj read; falling through to git would mark the edits against a
+  // HEAD jj never moves, so it is updated first, and one it cannot update is said, not guessed past.
+  if (jj.code !== 0 && isStale(jj)) {
+    const updated = await deps.exec(["jj", "workspace", "update-stale"], deps.cwd)
+    if (updated.code !== 0) return { failed: `the working copy is stale: ${failureReason("jj workspace update-stale", updated)}` }
+    jj = await readAt()
+    if (jj.code !== 0) return { failed: `the working copy is stale: ${failureReason("jj log", jj)}` }
+  }
   if (jj.code === 0) {
     const [base, empty] = jj.stdout.trim().split(" ")
     const root = await deps.exec(["jj", "workspace", "root"], deps.cwd)

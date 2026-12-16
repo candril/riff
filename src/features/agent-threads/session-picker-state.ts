@@ -14,6 +14,8 @@ export interface SessionPickerRequest {
   title: string
   /** Where "New session" would start, as the row says it. */
   newLabel: string
+  /** The session `/opencode` goes to now, marked in the list and selected; null with none linked. */
+  currentId?: string | null
 }
 
 /** The lookup's answer: the sessions, best first, and where a new one would start if that changed. */
@@ -78,7 +80,8 @@ export function createSessionPickerState() {
           batch(() => {
             setCandidates(result.candidates)
             if (result.newLabel) setRequest({ ...next, newLabel: result.newLabel })
-            setSelectedIndex(0)
+            const current = next.currentId ? result.candidates.findIndex((c) => c.sessionID === next.currentId) : -1
+            setSelectedIndex(Math.max(0, current))
           })
         },
         () => {
