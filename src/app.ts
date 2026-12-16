@@ -29,6 +29,8 @@ import { createTreeHighlightSync, followCursorInTree as followedInTree } from ".
 import { type AppMode, type Comment } from "./types"
 import { openFileAsDiff, type FilesTarget } from "./providers/files"
 import { setupFocusReporting } from "./utils/focus-reporting"
+import { createRepoWatch, repoWatchTarget, type RepoWatch } from "./app/repo-watch"
+import { runCommand } from "./providers/review-head"
 import { loadConfig } from "./config"
 import { detectPreviews } from "./utils/previews"
 import { filesWithUnseen, markVisit } from "./utils/visit"
@@ -135,6 +137,7 @@ import { createChatColumnIsland } from "./app/chat-column"
 import { chatAtCandidates } from "./features/chat/at-candidates"
 import { createReviewChat, diffCursorPosition, DEMO_THREAD_REPLY, reviewAgent } from "./app/review-chat"
 import { createAgentDispatch } from "./app/agent-dispatch"
+import { shortenHome } from "./components/session-picker-model"
 import { createAfterPush } from "./features/agent-threads/push"
 import { createProposals } from "./app/proposals"
 import { createFeedIsland } from "./app/feed"
@@ -264,6 +267,7 @@ export async function createApp(options: AppOptions = {}) {
   const { renderer, fileTreePanel, parses } = await initializeRenderer()
   const treeHighlight = createTreeHighlightSync(fileTreePanel)
   let stopFocusReporting: (() => void) | null = null
+  let repoWatch: RepoWatch | null = null
 
   const nestedDiff = createNestedDiffState()
   const structuralDiff = createStructuralDiffState({ enabled: initialConfig.diff.structural, onLanded: () => render() })
@@ -1336,6 +1340,13 @@ export async function createApp(options: AppOptions = {}) {
     reload: reloadAgentThreads,
     render: () => render(),
     afterPush,
+    resulted: () => {
+      if (state.appMode === "local") repoWatch?.poke()
+    },
+    notify: (message, type) => {
+      toast.show(message, type)
+      render()
+    },
     start: {
       pr: () => {
         const pr = state.prInfo
@@ -1346,7 +1357,7 @@ export async function createApp(options: AppOptions = {}) {
       local: async () => {
         const directory = await localReviewDirectory(state)
         const key = reviewKeyOf(state.source)
-        return directory && key ? { directory, title: describeKey(key) } : null
+        return directory ? { directory, title: key ? describeKey(key) : shortenHome(directory) } : null
       },
       pick: (request, found) => {
         const chosen = sessionPicker.ask(request, found)
@@ -1951,6 +1962,16 @@ export async function createApp(options: AppOptions = {}) {
   // editor or a Claude session retiring comments through `riff comments`
   // changes its working copy and .riff/ while riff is in the background, so a
   // regain re-reads both; it's local disk, no quota.
+  // A local review follows what an agent does in the repo while riff sits in the background.
+  if (mode === "local" && !options.filesTarget && !options.demo) {
+    const reloadLocal = () => (state.appMode === "local" ? refresh.handleRefresh(refreshContext) : Promise.resolve())
+    void repoWatchTarget(process.cwd(), runCommand).then((target) => {
+      if (renderer.isDestroyed) return
+      repoWatch = createRepoWatch(target, reloadLocal)
+    })
+    renderer.on("destroy", () => repoWatch?.stop())
+  }
+
   if (reportsFocus(pollConfig, mode)) {
     stopFocusReporting = setupFocusReporting(renderer, focusHandler({
       appMode: () => state.appMode,

@@ -18,7 +18,8 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } fro
 import { dirname, join, resolve } from "path"
 import { loadConfig } from "../config"
 import { bookmarkName, githubRepo, jjOriginUrl, nearestBookmark, runCommand, type Exec } from "../providers/review-head"
-import { LOCAL_DIR, localStorageDir } from "./resolve"
+import { setCheckoutStore } from "./pr-store"
+import { findRepoRoot, LOCAL_DIR, localStorageDir } from "./resolve"
 import {
   CHANGE_PREFIX,
   changeKeyName,
@@ -265,7 +266,7 @@ async function migrateLocalStore(key: ReviewKey, cwd: string, home?: string): Pr
   const base = localStorageDir(cwd)
   const to = reviewKeyDir(key, home)
   await moveInto(join(base, "comments", LOCAL_DIR), join(to, "comments"))
-  for (const entry of ["marks.json", "panels.json", "chat.json"]) await moveInto(join(base, LOCAL_DIR, entry), join(to, entry))
+  for (const entry of ["marks.json", "panels.json", "chat.json", "agent-threads", "opencode.json"]) await moveInto(join(base, LOCAL_DIR, entry), join(to, entry))
 }
 
 /** The PRs GitHub has on `bookmark`, open or not; empty when gh cannot say. */
@@ -308,11 +309,14 @@ export async function keyLocalReview(source: string, ctx: KeyContext): Promise<R
   const found = await localReviewKey(ctx.cwd, ctx.exec)
   if (!found) {
     setReviewKey(source, null)
+    // Agent threads and the opencode link stay with the checkout, as its comments do.
+    setCheckoutStore(source, (await findRepoRoot(ctx.cwd)) ? join(localStorageDir(ctx.cwd), LOCAL_DIR) : null)
     return null
   }
   const { key } = found
   const previous = reviewKeyOf(source)
   setReviewKey(source, key)
+  setCheckoutStore(source, null)
   const memo = `${source}\0${key.owner}/${key.repo}\0${key.name}`
   if (migrated.has(memo)) return key
   migrated.add(memo)

@@ -72,6 +72,33 @@ export function workingCopyOf(target?: string): string | null {
   return /^[\w.-]*@$/.test(target) ? target : null
 }
 
+/**
+ * `trunk()..R` where R is the work in progress: `@` itself, or `@-` while `@`
+ * is empty (an agent's `jj new` on top of it). That is what plain `riff`
+ * reviews, live, so such a target is dropped (undefined) and the review
+ * follows `@` as new commits land; a fixed R would stop at the commit it
+ * named. Any other target comes back as it was.
+ */
+export async function liveTargetOf(
+  target: string | undefined,
+  exec: (argv: string[]) => Promise<{ code: number; stdout: string }>
+): Promise<string | undefined> {
+  if (!target) return target
+  const head = /^trunk\(\)\.\.([\w.@/+-]+)$/.exec(target.trim())?.[1]
+  if (!head) return target
+  if (head === "@") return undefined
+  // One after the other: the first snapshots the working copy, and two jj commands snapshotting at once fork the op log.
+  const wc = await exec(["jj", "log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ empty ++ " " ++ parents.map(|p| p.change_id()).join(",") ++ "\\n"'])
+  const named = await exec(["jj", "log", "--no-graph", "--ignore-working-copy", "-r", head, "-T", 'change_id ++ "\\n"'])
+  if (named.code !== 0 || wc.code !== 0) return target
+  const ids = named.stdout.trim().split("\n")
+  if (ids.length !== 1 || !ids[0]) return target
+  const [at, empty, parents] = wc.stdout.trim().split(" ")
+  if (ids[0] === at) return undefined
+  if (empty === "true" && parents === ids[0]) return undefined
+  return target
+}
+
 /** A plain name, or one walked back or forward with - and +: one revision, which riff shows unwrapped. */
 function isSingleJjRevision(target: string): boolean {
   return /^[\w.@/+-]+$/.test(target) && !target.includes("..")

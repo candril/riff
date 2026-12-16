@@ -17,6 +17,7 @@ import { gatherCandidates, type CandidateDeps, type CandidateTarget } from "../f
 import type { SessionChoice, SessionPickerFound, SessionPickerRequest } from "../features/agent-threads/session-picker-state"
 import { shortenHome } from "../components/session-picker-model"
 import type { CardoSession } from "../providers/opencode/cardo"
+import type { SessionProbe } from "../providers/opencode/transport-server"
 import { liveStarterDeps, startPrSession, type PrHead, type SessionStarterDeps, type StartOutcome } from "../features/agent-threads/start-session"
 import { runTmux, shellQuote, tmuxCallerWindow, tmuxWindowLeftArgs } from "../cli/open"
 import { threadFiles, type StoredAgentThread } from "../storage/agent-threads"
@@ -38,8 +39,12 @@ export interface AgentDispatchDeps {
   render: () => void
   /** The session pushed. */
   afterPush: () => void
+  /** A thread's result arrived: what opencode did may have changed the diff. */
+  resulted?: () => void
   /** The stored choice and the connection, for tests and the smoke test. */
-  link?: Pick<OpencodeLinkDeps, "load" | "connect" | "save" | "clear">
+  link?: Pick<OpencodeLinkDeps, "load" | "connect" | "save" | "clear" | "retryMs">
+  /** Says when the linked session's server stops or starts answering. */
+  notify?: (message: string, type: ToastType) => void
   /** Choosing a session for `/opencode` while none is; without it riff's agent answers such a message. */
   start?: AgentStartDeps
   /** Where a failed start is written; the thread files by default. */
@@ -113,8 +118,19 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     ...deps.link,
     setLinkedSession: deps.agentThreads.setLinkedSession,
     threads: deps.agentThreads.threads,
-    follow: (transport) =>
-      followOpencodeEvents(transport, { source: deps.source(), saved: deps.reload, pushed: deps.afterPush }),
+    follow: (transport) => {
+      const stopFollowing = followOpencodeEvents(transport, { source: deps.source(), saved: deps.reload, pushed: deps.afterPush })
+      const stopResults = transport.on((event) => {
+        if (event.kind === "result") deps.resulted?.()
+      })
+      return () => {
+        stopFollowing()
+        stopResults()
+      }
+    },
+    warn: (message) => deps.notify?.(message, "error"),
+    reachability: (reachable) =>
+      deps.notify?.(reachable ? "opencode reachable again" : "opencode unreachable; the session stays linked, retrying", reachable ? "success" : "error"),
   })
 
   const toRiff = (thread: Parameters<AgentThreadDispatch["toRiff"]>[0]) => {
@@ -180,7 +196,7 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
   /** The chosen or started session linked and kept for the key, then handed the waiting thread. */
   async function handOver(asking: Asking, session: CardoSession): Promise<boolean> {
     if (!(await link.choose(asking.source, session))) {
-      await failOf(asking, asking.thread ? "could not link the session: its server cannot be reached" : "The session's server cannot be reached")
+      await failOf(asking, asking.thread ? "could not link the session: no opencode server has it" : "No opencode server has the session")
       return false
     }
     if (asking.thread) {
@@ -265,12 +281,34 @@ export function createAgentDispatch(deps: AgentDispatchDeps) {
     return checkouts[0] ? startIn(asking, checkouts[0], `#${pr.number} ${pr.title}`) : startAtHead(asking, pr)
   }
 
+  /** What the linked session's server says of it; no transport yet is a server not reached yet. */
+  async function probeLinked(sessionID: string): Promise<SessionProbe> {
+    const transport = link.transport()
+    if (!transport) return "unreachable"
+    if (transport.probe) return transport.probe(sessionID).catch((): SessionProbe => "unreachable")
+    return transport.exists(sessionID).then(
+      (exists): SessionProbe => (exists ? "exists" : "gone"),
+      (): SessionProbe => "unreachable"
+    )
+  }
+
+  /** Not sent, and the thread says so; the link stays, and R sends it again once the server answers. */
+  async function unreachable(source: string, thread: StoredAgentThread) {
+    const summary = "opencode unreachable: not sent; R sends it again"
+    deps.agentThreads.upsert({ ...thread, state: "failed", summary })
+    deps.render()
+    await store.patchThread(source, thread.id, { state: "failed", summary }).catch(() => {})
+    await deps.reload()
+  }
+
   dispatch.toOpencode = async (thread) => {
     const source = deps.source()
     const sessionID = link.sessionID()
-    const live = sessionID !== null && ((await link.transport()?.exists(sessionID).catch(() => false)) ?? false)
-    // The chosen session is gone or archived: asked again, as on a first /opencode.
-    if (!live) {
+    const probed = sessionID === null ? "gone" : await probeLinked(sessionID)
+    if (deps.source() !== source) return
+    if (probed === "unreachable") return unreachable(source, thread)
+    // None chosen, or the server says the chosen one is gone or archived: asked again, as on a first /opencode.
+    if (probed === "gone") {
       await link.forget(source)
       return deps.start ? choose(deps.start, thread) : toRiff(thread)
     }

@@ -6,6 +6,13 @@
 export interface OpencodeTransport {
   /** Whether the session is there and not archived; an unreachable server counts as no. */
   exists(sessionId: string): Promise<boolean>
+  /**
+   * What the server says of the session, telling an unreachable server from
+   * a gone session; a transport without it is read through `exists`.
+   */
+  probe?(sessionId: string): Promise<"exists" | "gone" | "unreachable">
+  /** Whether the session's server answers now; a transport without it always does. */
+  state?(): "reachable" | "unreachable" | "gone"
   /** Queue the prompt in the lead session on behalf of one thread. Rejects when the server refuses it. */
   send(threadId: string, prompt: string): Promise<void>
   /** A message for the lead that belongs to no thread, such as "push". */

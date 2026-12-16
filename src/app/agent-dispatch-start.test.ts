@@ -84,6 +84,8 @@ interface Options {
   checkouts?: string[]
   /** Sessions opencode's server still has; every candidate and every started one by default. */
   gone?: string[]
+  /** No opencode server to try at all. */
+  offline?: boolean
 }
 
 /** Every outside effect the start has, logged in the order it happened; nothing real runs. */
@@ -95,6 +97,7 @@ function setup(options: Options = {}) {
   const log: string[] = []
   const transports: FakeTransport[] = []
   const toasts: string[] = []
+  const notices: string[] = []
   const asked: SessionPickerSnapshot[] = []
   const pending: string[] = []
   const gone = new Set(options.gone ?? [])
@@ -113,9 +116,12 @@ function setup(options: Options = {}) {
       if (row?.state === "queued" && row.summary) pending.push(row.summary)
     },
     afterPush: () => {},
+    notify: (message, type) => void notices.push(`${type}: ${message}`),
     link: {
+      retryMs: 60_000,
       connect: async (session: CardoSession) => {
-        if (gone.has(session.sessionID)) return null
+        if (options.offline) return null
+        if (gone.has(session.sessionID)) return "gone"
         log.push(`link ${session.sessionID}`)
         const transport = createFakeTransport([session.sessionID])
         transports.push(transport)
@@ -169,7 +175,7 @@ function setup(options: Options = {}) {
     },
   })
   const send = (text: string) => sendAgentMessage({ source, agentThreads, dispatch: app.dispatch }, { kind: "new", anchor }, text)
-  return { app, agentThreads, riff, log, transports, toasts, asked, pending, send, gone, source }
+  return { app, agentThreads, riff, log, transports, toasts, notices, asked, pending, send, gone, source }
 }
 
 test("the first /opencode asks: every session cardo lists, read back from opencode, best first, and New session", async () => {
@@ -363,4 +369,32 @@ test("Change opencode session: the same picker with no message; a pick replaces 
   expect(agentThreads.linkedSession()).toBe("ses_ws")
   expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
   expect(riff.asked).toHaveLength(0)
+})
+
+test("a send while the linked session's server does not answer: not sent, the thread says so, the link and its choice stay", async () => {
+  const { agentThreads, transports, asked, riff, send } = setup({ answers: [1] })
+  await send("/opencode one")
+  transports[0]!.unreachable = true
+  const thread = (await send("/opencode two"))!
+  expect(asked).toHaveLength(1)
+  expect(transports[0]!.sent).toHaveLength(1)
+  expect(riff.asked).toHaveLength(0)
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
+  const stored = (await loadAgentThread(SOURCE, thread.id))!
+  expect(stored.state).toBe("failed")
+  expect(stored.summary).toBe("opencode unreachable: not sent; R sends it again")
+})
+
+test("on load with no server to try, the kept choice stays linked and nothing asks", async () => {
+  await saveOpencodeLink(SOURCE, ON_BRANCH)
+  const { app, agentThreads, asked, notices, send } = setup({ offline: true })
+  await app.relink()
+  expect(agentThreads.linkedSession()).toBe("ses_ws")
+  expect(await loadOpencodeLink(SOURCE)).toMatchObject({ sessionID: "ses_ws" })
+  expect(notices).toEqual(["error: opencode unreachable; the session stays linked, retrying"])
+  const thread = (await send("/opencode fix it"))!
+  expect(asked).toHaveLength(0)
+  expect((await loadAgentThread(SOURCE, thread.id))!.state).toBe("failed")
+  app.close()
 })

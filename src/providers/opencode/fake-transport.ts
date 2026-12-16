@@ -13,6 +13,8 @@ export interface FakeTransport extends OpencodeTransport {
   readonly sessions: Set<string>
   /** When set, `send` and `sendLead` reject with it. */
   failSend: Error | null
+  /** When set, the server does not answer: `probe` says so and `exists` is false. */
+  unreachable: boolean
   closed: boolean
   emit(event: OpencodeEvent): void
 }
@@ -29,8 +31,17 @@ export function createFakeTransport(sessions: Iterable<string> = []): FakeTransp
     failSend: null,
     closed: false,
 
+    unreachable: false,
+
     async exists(sessionId) {
-      return fake.sessions.has(sessionId)
+      return !fake.unreachable && fake.sessions.has(sessionId)
+    },
+    async probe(sessionId) {
+      if (fake.unreachable) return "unreachable"
+      return fake.sessions.has(sessionId) ? "exists" : "gone"
+    },
+    state() {
+      return fake.unreachable ? "unreachable" : "reachable"
     },
     async send(threadId, prompt) {
       if (fake.failSend) throw fake.failSend

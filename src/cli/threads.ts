@@ -78,8 +78,15 @@ export async function currentReviewSource(): Promise<string> {
   if (await keyLocalReview(LOCAL_SOURCE, liveKeyContext())) return LOCAL_SOURCE
   const { resolveCurrentPr } = await import("../providers/current-pr")
   const { getCurrentRepo } = await import("../providers/github/exec")
-  const [number, { owner, repo }] = await Promise.all([resolveCurrentPr(), getCurrentRepo()])
-  return `gh:${owner}/${repo}#${number}`
+  const { hasReviewStore } = await import("../storage/pr-store")
+  try {
+    const [number, { owner, repo }] = await Promise.all([resolveCurrentPr(), getCurrentRepo()])
+    return `gh:${owner}/${repo}#${number}`
+  } catch (error) {
+    // No key and no PR: the checkout's own store, where riff keeps its threads then.
+    if (hasReviewStore(LOCAL_SOURCE)) return LOCAL_SOURCE
+    throw error
+  }
 }
 
 /** Files a `--pr` source under its head branch, as riff does. */

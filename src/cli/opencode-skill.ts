@@ -84,10 +84,10 @@ this session.
 - Never put two threads in one subagent.
 
 When you cannot start the thread's subagent now (another subagent is
-editing the same files, say), reply to the thread in one line saying why,
-e.g. \`riff threads reply 3f9c2a1e "after aa92bdc2, same commit"\`. riff
-shows the thread as queued, and picks up the subagent titled with its id
-whenever you start it.
+editing the same files, say), just start it later; do not reply to the
+thread to say so. Any reply ends the round: riff marks the thread done and
+the reviewer reads it as your answer. riff shows the thread as queued
+until the subagent titled with its id starts, whenever that is.
 
 ## One edit at a time
 

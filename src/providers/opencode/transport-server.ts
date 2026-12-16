@@ -9,7 +9,7 @@ import type { CardoSession } from "./cardo"
 import type { OpencodeEvent, OpencodeTransport } from "./transport"
 import { STOPPED } from "../../features/agent-threads/types"
 import { createTracker, NOT_STARTED, type LeadMessage, type MissedEnd, type ServerEvent, type SessionInfo } from "./transport-tracker"
-import { sseFrames } from "./transport-sse"
+import { sseFrames, untilIdle } from "./transport-sse"
 
 /** One page of the lead's messages: opencode refuses a `limit` over 200 with a 400. */
 const RECOVER_PAGE = 200
@@ -44,37 +44,135 @@ export interface LinkedSessionOptions {
   readService?: () => OpencodeService | null
   fetch?: Fetch
   probeTimeoutMs?: number
+  /** The urls of the opencode servers running on this machine; `lsof` by default. */
+  discover?: () => Promise<string[]>
 }
 
 /**
- * The transport to the session cardo linked, authenticated the way cardo is:
- * the password is only in opencode's service.json, never in cardo's answer.
- * The server is the one service.json names rather than `link.service`, since
- * that is the server the password belongs to; cardo read its url from the
- * same file. Before any stream opens, one read of the session proves the
- * password and the session: a missing file, a refused or failed request, a
- * 401 or a gone session all mean no opencode.
+ * Every opencode server listening on this machine, read off `lsof`: a TUI
+ * attached to a server listens on nothing, so each listener is a server.
+ * None when `lsof` is missing or slow.
  */
-export async function connectLinkedSession(
-  link: CardoSession,
-  options: LinkedSessionOptions = {}
-): Promise<OpencodeTransport | null> {
-  const service = (options.readService ?? readService)()
-  if (!service) return null
-  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const base = service.url.replace(/\/$/, "")
+export async function discoverServers(): Promise<string[]> {
   try {
-    const response = await doFetch(`${base}/api/session/${encodeURIComponent(link.sessionID)}`, {
+    const proc = Bun.spawn(["lsof", "-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-c", "opencode", "-c", ".opencode", "-F", "n"], {
+      stdout: "pipe",
+      stderr: "ignore",
+      stdin: "ignore",
+    })
+    const timer = setTimeout(() => proc.kill(), 2000)
+    const text = await new Response(proc.stdout).text().finally(() => clearTimeout(timer))
+    await proc.exited
+    return [...new Set(text.split("\n").flatMap((line) => {
+      const port = line.match(/^n(?:127\.0\.0\.1|localhost|\[::1\]|\*):(\d+)$/)?.[1]
+      return port ? [`http://127.0.0.1:${port}`] : []
+    }))]
+  } catch {
+    return []
+  }
+}
+
+/** service.json's server, then `urls`, then every other one running here. */
+export async function opencodeServers(urls: readonly string[], options: LinkedSessionOptions = {}): Promise<OpencodeService[]> {
+  const running = await (options.discover ?? discoverServers)().catch(() => [])
+  return knownServers([...urls, ...running], options.readService)
+}
+
+const baseOf = (service: OpencodeService) => service.url.replace(/\/$/, "")
+const fetchOf = (options: { fetch?: Fetch }): Fetch => options.fetch ?? ((input, init) => fetch(input, init))
+
+/**
+ * Every opencode server riff can ask: the one service.json announces, read
+ * afresh on each call since a restarted opencode serves on a new port with a
+ * new password, then each of `urls` (where a link was made) that is another.
+ * service.json holds the only password riff knows, so it is tried there too.
+ */
+export function knownServers(urls: readonly string[] = [], read: () => OpencodeService | null = readService): OpencodeService[] {
+  const announced = read()
+  const servers: OpencodeService[] = announced ? [announced] : []
+  for (const url of urls) {
+    if (!url || servers.some((server) => baseOf(server) === url.replace(/\/$/, ""))) continue
+    servers.push({ url, password: announced?.password ?? "" })
+  }
+  return servers
+}
+
+/**
+ * What a server says of a session. Only an answer that it has no such
+ * session, or has archived it, is `gone`; a refused or timed-out request, a
+ * 401 or a server error says nothing about the session and is `unreachable`.
+ */
+export type SessionProbe = "exists" | "gone" | "unreachable"
+
+export async function probeSession(service: OpencodeService, sessionID: string, options: LinkedSessionOptions = {}): Promise<SessionProbe> {
+  try {
+    const response = await fetchOf(options)(`${baseOf(service)}/api/session/${encodeURIComponent(sessionID)}`, {
       headers: { authorization: basicAuth(service) },
       signal: AbortSignal.timeout(options.probeTimeoutMs ?? 2000),
     })
-    if (!response.ok) return null
+    if (response.status === 404) return "gone"
+    if (!response.ok) return "unreachable"
     const info = (await response.json()) as { data?: { time?: { archived?: number | null } } }
-    if (!info.data || info.data.time?.archived) return null
+    return info.data && !info.data.time?.archived ? "exists" : "gone"
   } catch {
-    return null
+    return "unreachable"
   }
-  return connectOpencode({ lead: link.sessionID, service, fetch: options.fetch })
+}
+
+export type LocatedSession = { kind: "found"; service: OpencodeService } | { kind: "gone" } | { kind: "unreachable" }
+
+/**
+ * Which of `servers` serves the session. opencode's servers on one machine
+ * read one session store, so one of the first `trusted` (service.json's and
+ * the link's own) answering it has no such session is believed once no
+ * server has it; a server riff only came across may keep another store, and
+ * its "no" counts for nothing. With none of them answering it is unreachable.
+ */
+export async function locateSession(
+  sessionID: string,
+  servers: readonly OpencodeService[],
+  options: LinkedSessionOptions = {},
+  trusted = servers.length
+): Promise<LocatedSession> {
+  const probes = await Promise.all(servers.map((service) => probeSession(service, sessionID, options)))
+  const found = probes.indexOf("exists")
+  if (found >= 0) return { kind: "found", service: servers[found]! }
+  return probes.slice(0, trusted).includes("gone") ? { kind: "gone" } : { kind: "unreachable" }
+}
+
+export interface ConnectLinkedOptions extends LinkedSessionOptions {
+  /** Each change of whether the session's server answers, and `gone` once it says the session is no more. */
+  onState?: (state: LinkState) => void
+  retryMs?: number
+  maxRetryMs?: number
+  idleMs?: number
+}
+
+/**
+ * The transport to the linked session, authenticated the way cardo is: the
+ * password is only in opencode's service.json, never in cardo's answer. The
+ * session is looked for on every server riff knows of, the link's own among
+ * them, and looked for again on each reconnect. `gone` only when a server
+ * answered that the session is not there; an unreachable server still gets a
+ * transport, which keeps trying and says so through `onState`.
+ */
+export async function connectLinkedSession(link: CardoSession, options: ConnectLinkedOptions = {}): Promise<OpencodeTransport | "gone"> {
+  const locate = async () =>
+    locateSession(link.sessionID, await opencodeServers([link.service], options), options, knownServers([link.service], options.readService).length)
+  const located = await locate()
+  if (located.kind === "gone") return "gone"
+  const service = located.kind === "found" ? located.service : (knownServers([link.service], options.readService)[0] ?? { url: link.service, password: "" })
+  return connectOpencode({
+    lead: link.sessionID,
+    service,
+    fetch: options.fetch,
+    locate,
+    unreachable: located.kind === "unreachable",
+    onState: options.onState,
+    retryMs: options.retryMs,
+    maxRetryMs: options.maxRetryMs,
+    idleMs: options.idleMs,
+  })
 }
 
 interface ListedSession {
@@ -102,37 +200,70 @@ const infoOf = (session: ListedSession, service: OpencodeService): PickableSessi
       }
     : null
 
-async function getJson(path: string, options: LinkedSessionOptions): Promise<{ service: OpencodeService; data: unknown } | null> {
-  const service = (options.readService ?? readService)()
-  if (!service) return null
-  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const base = service.url.replace(/\/$/, "")
+export interface ServerListOptions extends LinkedSessionOptions {
+  /** Servers to ask beside service.json's, such as a stored link's. */
+  urls?: readonly string[]
+}
+
+async function getJson(service: OpencodeService, path: string, options: LinkedSessionOptions): Promise<unknown> {
   try {
-    const response = await doFetch(`${base}${path}`, {
+    const response = await fetchOf(options)(`${baseOf(service)}${path}`, {
       headers: { authorization: basicAuth(service) },
       signal: AbortSignal.timeout(options.probeTimeoutMs ?? 2000),
     })
     if (!response.ok) return null
-    return { service, data: ((await response.json()) as { data?: unknown }).data }
+    return ((await response.json()) as { data?: unknown }).data
   } catch {
     return null
   }
 }
 
-/** The session if opencode still has it as a top-level session, not archived; else null. */
-export async function sessionInfo(sessionID: string, options: LinkedSessionOptions = {}): Promise<PickableSession | null> {
-  const got = await getJson(`/api/session/${encodeURIComponent(sessionID)}`, options)
-  return got && got.data && typeof got.data === "object" ? infoOf(got.data as ListedSession, got.service) : null
+/** The session if a server riff knows has it as a top-level session, not archived; else null. */
+export async function sessionInfo(sessionID: string, options: ServerListOptions = {}): Promise<PickableSession | null> {
+  for (const service of await opencodeServers(options.urls ?? [], options)) {
+    const data = await getJson(service, `/api/session/${encodeURIComponent(sessionID)}`, options)
+    const info = data && typeof data === "object" ? infoOf(data as ListedSession, service) : null
+    if (info) return info
+  }
+  return null
 }
 
-/** The latest top-level sessions opencode has in `directory`, not archived, newest first. */
-export async function directorySessions(directory: string, limit = 5, options: LinkedSessionOptions = {}): Promise<PickableSession[]> {
-  const query = `limit=${limit}&order=desc&parentID=null&archived=false&directory=${encodeURIComponent(directory)}`
-  const got = await getJson(`/api/session?${query}`, options)
-  if (!got || !Array.isArray(got.data)) return []
-  return (got.data as ListedSession[])
-    .map((session) => infoOf(session, got.service))
-    .filter((info): info is PickableSession => info !== null && info.directory === directory)
+/** Whether `directory` is `root` or lies inside it. */
+export function isWithin(directory: string, root: string): boolean {
+  const base = root.replace(/\/+$/, "")
+  return directory === base || directory.startsWith(`${base}/`)
+}
+
+/** How many sessions the local picker offers at most. */
+export const PICKER_LIMIT = 15
+/** How many of a server's latest top-level sessions are searched for ones under the roots. */
+const RECENT_SCAN = 200
+
+/**
+ * The latest top-level sessions, not archived, working in any of `roots` or
+ * a directory inside one, from every server riff knows of, newest first.
+ * opencode filters by an exact directory only, so each root is asked for by
+ * name and the server's latest sessions are searched for the ones below it.
+ */
+export async function directorySessions(roots: readonly string[], limit = PICKER_LIMIT, options: ServerListOptions = {}): Promise<PickableSession[]> {
+  if (roots.length === 0) return []
+  const servers = await opencodeServers(options.urls ?? [], options)
+  const listed = await Promise.all(
+    servers.flatMap((service) => {
+      const query = "order=desc&parentID=null&archived=false"
+      const paths = [`/api/session?limit=${RECENT_SCAN}&${query}`, ...roots.map((root) => `/api/session?limit=${limit}&${query}&directory=${encodeURIComponent(root)}`)]
+      return paths.map(async (path) => {
+        const data = await getJson(service, path, options)
+        return Array.isArray(data) ? (data as ListedSession[]).map((session) => infoOf(session, service)) : []
+      })
+    })
+  )
+  const byId = new Map<string, PickableSession>()
+  for (const info of listed.flat()) {
+    if (!info || byId.has(info.sessionID)) continue
+    if (roots.some((root) => isWithin(info.directory, root))) byId.set(info.sessionID, info)
+  }
+  return [...byId.values()].sort((a, b) => b.updated - a.updated).slice(0, limit)
 }
 
 export interface CreateSessionOptions {
@@ -174,30 +305,63 @@ export interface ServerTransportOptions {
   /** First wait before reconnecting a dropped stream; doubles up to `maxRetryMs`. */
   retryMs?: number
   maxRetryMs?: number
+  /** A stream silent this long is taken for dead and reconnected; opencode's heartbeat comes every 15 seconds. */
+  idleMs?: number
+  /** Where the lead is served now, asked before each reconnect: service.json read again, the other servers probed. */
+  locate?: () => Promise<LocatedSession>
+  /** The server did not answer when the transport was made: it is located before the first stream. */
+  unreachable?: boolean
+  onState?: (state: LinkState) => void
 }
 
+/** Whether the lead's server answers; `gone` once it said the session is no more, after which the transport stops. */
+export type LinkState = "reachable" | "unreachable" | "gone"
+
+/** Three missed heartbeats. */
+const IDLE_MS = 45_000
+/** A request other than the stream that takes longer is a server that will not answer. */
+const REQUEST_TIMEOUT_MS = 15_000
+
 export function connectOpencode(options: ServerTransportOptions): OpencodeTransport {
-  const { lead, service } = options
+  const { lead } = options
   const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init))
-  const auth = basicAuth(service)
-  const base = service.url.replace(/\/$/, "")
+  let service = options.service
   const tracker = createTracker(lead)
   const listeners = new Set<(event: OpencodeEvent) => void>()
   const abort = new AbortController()
   let closed = false
+  let state: LinkState = options.unreachable ? "unreachable" : "reachable"
+  /** The stream's own abort, so a stall or a move to another server ends just that attempt. */
+  let attempt: AbortController | null = null
+
+  function setState(next: LinkState) {
+    if (next === state || closed) return
+    state = next
+    options.onState?.(next)
+  }
+
+  /** The lead found on another server (opencode restarted on a new port): requests go there, and the stream follows. */
+  function moveTo(next: OpencodeService) {
+    if (next.url === service.url && next.password === service.password) return
+    service = next
+    attempt?.abort()
+    wake?.()
+  }
+  /** Ends the stream's wait before its next attempt. */
+  let wake: (() => void) | null = null
 
   function emit(events: OpencodeEvent[]) {
     for (const event of events) for (const listener of [...listeners]) listener(event)
   }
 
-  async function request(method: string, path: string, body?: unknown): Promise<Response> {
-    const headers: Record<string, string> = { authorization: auth }
+  async function request(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+    const headers: Record<string, string> = { authorization: basicAuth(service) }
     if (body !== undefined) headers["content-type"] = "application/json"
-    return doFetch(base + path, {
+    return doFetch(baseOf(service) + path, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: abort.signal,
+      signal: signal ?? AbortSignal.any([abort.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     })
   }
 
@@ -295,39 +459,83 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
 
   function wait(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms)
-      abort.signal.addEventListener("abort", () => {
+      const done = () => {
         clearTimeout(timer)
+        abort.signal.removeEventListener("abort", done)
+        if (wake === done) wake = null
         resolve()
-      })
+      }
+      wake = done
+      const timer = setTimeout(done, ms)
+      abort.signal.addEventListener("abort", done)
     })
+  }
+
+  /** Where the lead is served now; false when no server answers, or the session is gone (and the transport stops). */
+  async function relocate(): Promise<boolean> {
+    if (!options.locate) return true
+    const located = await options.locate().catch((): LocatedSession => ({ kind: "unreachable" }))
+    if (closed) return false
+    if (located.kind === "gone") {
+      setState("gone")
+      closed = true
+      abort.abort()
+      return false
+    }
+    if (located.kind === "unreachable") {
+      setState("unreachable")
+      return false
+    }
+    moveTo(located.service)
+    return true
   }
 
   async function stream() {
     const first = options.retryMs ?? 1000
     const max = options.maxRetryMs ?? 30_000
+    const idleMs = options.idleMs ?? IDLE_MS
     let delay = first
+    let located = !options.unreachable
     while (!closed) {
-      try {
-        const response = await request("GET", "/api/event")
-        if (response.ok && response.body) {
-          for await (const frame of sseFrames(response.body)) {
-            const event = frame as ServerEvent
-            if (event.type === "server.connected") {
-              delay = first
-              connected = true
-              // Events are not replayed after a drop: what happened meanwhile
-              // is read back from the session list.
-              sync()
-              continue
-            }
-            emit(tracker.apply(event))
-          }
-        }
-      } catch {
-        // A dropped or refused stream is retried below.
-      }
+      if (!located) located = await relocate()
       if (closed) return
+      if (located) {
+        const current = new AbortController()
+        attempt = current
+        const stop = () => current.abort()
+        abort.signal.addEventListener("abort", stop)
+        let answered = false
+        try {
+          const response = await request("GET", "/api/event", undefined, current.signal)
+          if (response.ok && response.body) {
+            for await (const frame of sseFrames(untilIdle(response.body, idleMs, stop))) {
+              const event = frame as ServerEvent
+              if (event.type === "server.connected") {
+                answered = true
+                delay = first
+                connected = true
+                setState("reachable")
+                // Events are not replayed after a drop: what happened meanwhile
+                // is read back from the session list.
+                sync()
+                continue
+              }
+              emit(tracker.apply(event))
+            }
+          }
+        } catch {
+          // A dropped, stalled or refused stream is retried below.
+        } finally {
+          abort.signal.removeEventListener("abort", stop)
+          current.abort()
+          if (attempt === current) attempt = null
+        }
+        if (closed) return
+        // Without a way to look elsewhere, a stream that never got through is all there is to go by.
+        if (!answered && !options.locate) setState("unreachable")
+        // The next attempt reads service.json again: opencode may have come back on another port.
+        located = false
+      }
       await wait(delay)
       delay = Math.min(delay * 2, max)
     }
@@ -335,17 +543,24 @@ export function connectOpencode(options: ServerTransportOptions): OpencodeTransp
 
   void stream()
 
+  /** The lead on the server in use, or wherever it is served now when that one does not answer. */
+  async function probe(sessionId: string): Promise<SessionProbe> {
+    const here = await probeSession(service, sessionId, { fetch: options.fetch })
+    if (here !== "unreachable" || sessionId !== lead || !options.locate) return here
+    const located = await options.locate().catch((): LocatedSession => ({ kind: "unreachable" }))
+    if (located.kind !== "found") return located.kind
+    moveTo(located.service)
+    return "exists"
+  }
+
   return {
     async exists(sessionId) {
-      try {
-        const response = await request("GET", `/api/session/${sessionId}`)
-        if (!response.ok) return false
-        const info = (await response.json()) as { data?: { time?: { archived?: number | null } } }
-        return !info.data?.time?.archived
-      } catch {
-        return false
-      }
+      return (await probe(sessionId)) === "exists"
     },
+
+    probe,
+
+    state: () => state,
 
     async send(threadId, text) {
       const inboxId = await prompt(text, { riffThreadId: threadId })

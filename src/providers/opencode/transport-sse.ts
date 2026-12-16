@@ -2,7 +2,7 @@
  * Server-sent events as opencode's `/api/event` sends them: one JSON object
  * per `data:` frame, `:` heartbeats between them.
  */
-export async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
+export async function* sseFrames(body: AsyncIterable<Uint8Array>): AsyncGenerator<unknown> {
   const decoder = new TextDecoder()
   let buffer = ""
   let data: string[] = []
@@ -41,4 +41,32 @@ export async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerat
   buffer += decoder.decode()
   if (buffer) yield* flushLine(buffer)
   yield* flushLine("")
+}
+
+/**
+ * The stream's chunks, ending as soon as none arrives for `idleMs`: opencode
+ * writes a `: heartbeat` every 15 seconds, so a silence longer than that is
+ * a connection that died without closing (a sleep and wake, a half-open
+ * socket) and would otherwise hang the reader forever. `stalled` is called
+ * before it ends that way.
+ */
+export async function* untilIdle(body: ReadableStream<Uint8Array>, idleMs: number, stalled: () => void): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader()
+  try {
+    while (true) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const idle = new Promise<"idle">((resolve) => {
+        timer = setTimeout(() => resolve("idle"), idleMs)
+      })
+      const next = await Promise.race([reader.read(), idle]).finally(() => clearTimeout(timer))
+      if (next === "idle") {
+        stalled()
+        return
+      }
+      if (next.done) return
+      yield next.value
+    }
+  } finally {
+    reader.cancel().catch(() => {})
+  }
 }

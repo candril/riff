@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test"
-import { gatherCandidates, type CandidateDeps } from "./session-candidates"
+import { checkoutRoots, gatherCandidates, type CandidateDeps } from "./session-candidates"
 import type { SessionCandidate } from "../../providers/opencode/cardo"
 import type { PickableSession } from "../../providers/opencode/transport-server"
 
@@ -164,5 +164,41 @@ describe("gatherCandidates for local changes", () => {
   test("an unreachable server is no sessions, still the checkout", async () => {
     const found = await gatherCandidates({ directory: "/work/repo" }, deps({ inDirectory: async () => Promise.reject(new Error("down")) }))
     expect(found).toEqual({ candidates: [], checkouts: ["/work/repo"] })
+  })
+})
+
+describe("checkoutRoots", () => {
+  const run = (argv: string[], cwd: string) => {
+    const proc = Bun.spawnSync(argv, { cwd, stdout: "ignore", stderr: "ignore" })
+    if (proc.exitCode !== 0) throw new Error(`${argv.join(" ")} failed`)
+  }
+
+  test("every git worktree of the repo, the asking directory first; a plain directory alone", async () => {
+    const { mkdtempSync, realpathSync } = await import("fs")
+    const { tmpdir } = await import("os")
+    const { join } = await import("path")
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "riff-roots-")))
+    const main = join(root, "main")
+    run(["git", "init", "-q", main], root)
+    run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"], main)
+    run(["git", "worktree", "add", "-q", join(root, "other")], main)
+    expect(await checkoutRoots(main)).toEqual([main, join(root, "other")])
+    expect(await checkoutRoots(join(root, "other"))).toEqual([join(root, "other"), main])
+
+    const plain = join(root, "plain")
+    run(["mkdir", plain], root)
+    expect(await checkoutRoots(plain)).toEqual([plain])
+  })
+
+  test("every jj workspace of the repo", async () => {
+    if (!Bun.which("jj")) return
+    const { mkdtempSync, realpathSync } = await import("fs")
+    const { tmpdir } = await import("os")
+    const { join } = await import("path")
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "riff-roots-jj-")))
+    const main = join(root, "main")
+    run(["jj", "git", "init", main], root)
+    run(["jj", "workspace", "add", join(root, "ws")], main)
+    expect((await checkoutRoots(main)).sort()).toEqual([main, join(root, "ws")].sort())
   })
 })

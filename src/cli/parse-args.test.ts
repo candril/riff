@@ -115,3 +115,17 @@ describe("parseArgs", () => {
     }
   })
 })
+
+describe("--opencode-session", () => {
+  test("is taken out wherever it stands, with its id apart or after =", () => {
+    expect(parseArgs(["--opencode-session", "ses_1"], noPaths)).toEqual({ type: "local", opencodeSession: "ses_1" })
+    expect(parseArgs(["123", "--opencode-session=ses_1"], noPaths)).toMatchObject({ type: "pr", prNumber: 123, opencodeSession: "ses_1" })
+    expect(parseArgs(["--opencode-session", "ses_1", "main"], noPaths)).toEqual({ type: "local", target: "main", opencodeSession: "ses_1" })
+  })
+
+  test("with no id it is an error", () => {
+    expect(parseArgs(["--opencode-session"], noPaths).error).toBe("--opencode-session needs a session id")
+    expect(parseArgs(["--opencode-session", "--open"], noPaths).error).toBe("--opencode-session needs a session id")
+    expect(parseArgs(["--opencode-session="], noPaths).error).toBe("--opencode-session needs a session id")
+  })
+})

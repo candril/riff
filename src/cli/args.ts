@@ -26,6 +26,31 @@ export interface CliArgs {
   render?: boolean
   // Ask which PR to open, even with changes to review (spec 112)
   open?: boolean
+  // The opencode session to link for the review on start, as the picker's choice would (`--opencode-session <id>`)
+  opencodeSession?: string
+}
+
+const SESSION_FLAG = "--opencode-session"
+
+/** `--opencode-session <id>` or `--opencode-session=<id>` taken out of `args`; an error when it names nothing. */
+function takeSessionFlag(args: string[]): { rest: string[]; session?: string; error?: string } {
+  const rest: string[] = []
+  let session: string | undefined
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === SESSION_FLAG) {
+      const value = args[i + 1]
+      if (!value || value.startsWith("-")) return { rest, error: `${SESSION_FLAG} needs a session id` }
+      session = value
+      i++
+    } else if (arg.startsWith(`${SESSION_FLAG}=`)) {
+      session = arg.slice(SESSION_FLAG.length + 1)
+      if (!session) return { rest, error: `${SESSION_FLAG} needs a session id` }
+    } else {
+      rest.push(arg)
+    }
+  }
+  return { rest, session }
 }
 
 /**
@@ -49,6 +74,13 @@ export function parseArgs(
   args: string[],
   pathKind: (path: string) => PathKind = probePath
 ): CliArgs {
+  const taken = takeSessionFlag(args)
+  if (taken.error) return { type: "local", error: taken.error }
+  const parsed = parseTarget(taken.rest, pathKind)
+  return taken.session && !parsed.error ? { ...parsed, opencodeSession: taken.session } : parsed
+}
+
+function parseTarget(args: string[], pathKind: (path: string) => PathKind): CliArgs {
   // Check for flags first
   if (args.includes("-h") || args.includes("--help")) {
     return { type: "local", help: true }

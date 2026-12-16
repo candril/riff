@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { OpencodeEvent, OpencodeTransport } from "./transport"
-import { basicAuth, connectLinkedSession, connectOpencode, readService } from "./transport-server"
+import { basicAuth, connectLinkedSession, connectOpencode, directorySessions, readService } from "./transport-server"
 import { createTracker, type ServerEvent } from "./transport-tracker"
 
 // Recorded from opencode 2.4.4: a lead session asked to reply without a
@@ -85,6 +85,16 @@ function fakeServer(routes: Record<string, (call: Call) => unknown> = {}) {
     end() {
       controller!.close()
     },
+  }
+}
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+/** One fetch for several servers, each answering on its own host and port. */
+function byHost(servers: Record<string, Fetch>): Fetch {
+  return (input, init) => {
+    const server = servers[new URL(input).host]
+    return server ? server(input, init) : Promise.reject(new Error("ECONNREFUSED"))
   }
 }
 
@@ -292,42 +302,167 @@ describe("readService", () => {
 describe("connectLinkedSession", () => {
   const link = { sessionID: LEAD, directory: "/repo", service: "http://127.0.0.1:4000" }
   const service = { url: "http://127.0.0.1:4000/", password: "secret" }
+  const none = { discover: async () => [], retryMs: 1, maxRetryMs: 2 }
+  const served = () => fakeServer({ ...defaultRoutes, [`GET /api/session/${LEAD}`]: () => ({ data: { id: LEAD, time: {} } }) })
 
   test("probes the session with service.json's password, then connects to it as the lead", async () => {
-    const server = fakeServer({ ...defaultRoutes, [`GET /api/session/${LEAD}`]: () => ({ data: { id: LEAD, time: {} } }) })
-    transport = await connectLinkedSession(link, { readService: () => service, fetch: server.fetch })
-    expect(transport).not.toBeNull()
+    const server = served()
+    const connected = await connectLinkedSession(link, { ...none, readService: () => service, fetch: server.fetch })
+    expect(connected).not.toBe("gone")
+    transport = connected as OpencodeTransport
     expect(server.calls[0]).toMatchObject({ path: `/api/session/${LEAD}` })
     expect(server.calls[0]!.auth).toBe("Basic " + Buffer.from("opencode:secret").toString("base64"))
     expect(basicAuth(service)).toBe(server.calls[0]!.auth!)
     await settle()
     expect(server.streams()).toBe(1)
+    expect(transport.state?.()).toBe("reachable")
   })
 
-  test("no service.json is no opencode, and nothing is asked", async () => {
-    const server = fakeServer()
+  test("with no service.json the link's own server is still asked", async () => {
+    const server = served()
     const dir = mkdtempSync(join(tmpdir(), "riff-linked-"))
-    expect(
-      await connectLinkedSession(link, { readService: () => readService(join(dir, "nope.json")), fetch: server.fetch })
-    ).toBeNull()
-    expect(server.calls).toEqual([])
+    const connected = await connectLinkedSession(link, { ...none, readService: () => readService(join(dir, "nope.json")), fetch: server.fetch })
+    expect(connected).not.toBe("gone")
+    transport = connected as OpencodeTransport
+    expect(server.calls[0]).toMatchObject({ path: `/api/session/${LEAD}` })
+    expect(transport.state?.()).toBe("reachable")
   })
 
-  test("a 401 is no opencode, and no stream opens", async () => {
-    const server = fakeServer({ [`GET /api/session/${LEAD}`]: () => new Response("unauthorized", { status: 401 }) })
-    expect(await connectLinkedSession(link, { readService: () => service, fetch: server.fetch })).toBeNull()
+  test("a 401 or a refused server gets a transport that says it is unreachable, and opens no stream", async () => {
+    const unauthorized = fakeServer({ [`GET /api/session/${LEAD}`]: () => new Response("unauthorized", { status: 401 }) })
+    const denied = await connectLinkedSession(link, { ...none, readService: () => service, fetch: unauthorized.fetch })
+    expect(denied).not.toBe("gone")
+    transport = denied as OpencodeTransport
+    expect(transport.state?.()).toBe("unreachable")
+    expect(await transport.probe?.(LEAD)).toBe("unreachable")
     await settle()
-    expect(server.streams()).toBe(0)
-  })
+    expect(unauthorized.streams()).toBe(0)
+    transport.close()
 
-  test("a gone or archived session, or a refused server, is no opencode", async () => {
-    const gone = fakeServer()
-    expect(await connectLinkedSession(link, { readService: () => service, fetch: gone.fetch })).toBeNull()
-    const archived = fakeServer({ [`GET /api/session/${LEAD}`]: () => ({ data: { time: { archived: 1 } } }) })
-    expect(await connectLinkedSession(link, { readService: () => service, fetch: archived.fetch })).toBeNull()
-    const refused = async () => {
+    const refused = async (): Promise<Response> => {
       throw new Error("ECONNREFUSED")
     }
-    expect(await connectLinkedSession(link, { readService: () => service, fetch: refused })).toBeNull()
+    const down = await connectLinkedSession(link, { ...none, readService: () => service, fetch: refused })
+    expect(down).not.toBe("gone")
+    transport = down as OpencodeTransport
+    expect(transport.state?.()).toBe("unreachable")
+  })
+
+  test("only a missing or archived session is gone", async () => {
+    const missing = fakeServer()
+    expect(await connectLinkedSession(link, { ...none, readService: () => service, fetch: missing.fetch })).toBe("gone")
+    const archived = fakeServer({ [`GET /api/session/${LEAD}`]: () => ({ data: { time: { archived: 1 } } }) })
+    expect(await connectLinkedSession(link, { ...none, readService: () => service, fetch: archived.fetch })).toBe("gone")
+    const failing = fakeServer({ [`GET /api/session/${LEAD}`]: () => new Response("boom", { status: 500 }) })
+    const erred = await connectLinkedSession(link, { ...none, readService: () => service, fetch: failing.fetch })
+    expect(erred).not.toBe("gone")
+    ;(erred as OpencodeTransport).close()
+  })
+
+  test("a server riff only discovered cannot declare the session gone", async () => {
+    const hosts = byHost({ "127.0.0.1:4000": async () => { throw new Error("ECONNREFUSED") }, "127.0.0.1:6000": fakeServer().fetch })
+    const connected = await connectLinkedSession(link, {
+      ...none,
+      discover: async () => ["http://127.0.0.1:6000"],
+      readService: () => service,
+      fetch: hosts,
+    })
+    expect(connected).not.toBe("gone")
+    transport = connected as OpencodeTransport
+    expect(transport.state?.()).toBe("unreachable")
+  })
+
+  test("opencode restarted on another port with a new password: the transport finds it there and streams from it", async () => {
+    const before = served()
+    const after = served()
+    let current = service
+    let moved = false
+    const fetch = byHost({
+      "127.0.0.1:4000": (input, init) => (moved ? Promise.reject(new Error("ECONNREFUSED")) : before.fetch(input, init)),
+      "127.0.0.1:5000": after.fetch,
+    })
+    const states: string[] = []
+    const connected = await connectLinkedSession(link, {
+      ...none,
+      readService: () => current,
+      fetch,
+      onState: (state) => void states.push(state),
+    })
+    transport = connected as OpencodeTransport
+    await settle()
+    expect(before.streams()).toBe(1)
+
+    current = { url: "http://127.0.0.1:5000", password: "fresh" }
+    moved = true
+    before.end()
+    for (let waited = 0; after.streams() === 0 && waited < 1000; waited += 5) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(after.streams()).toBe(1)
+    const opened = after.calls.find((c) => c.path === "/api/event")!
+    expect(opened.auth).toBe("Basic " + Buffer.from("opencode:fresh").toString("base64"))
+    after.push(`data: {"type":"server.connected","data":{}}\n\n`)
+    await settle()
+    expect(transport.state?.()).toBe("reachable")
+    expect(states).not.toContain("gone")
+    expect(await transport.probe?.(LEAD)).toBe("exists")
+  })
+})
+
+describe("the stream", () => {
+  test("a stream silent past idleMs is taken for dead and opened again", async () => {
+    const server = fakeServer(defaultRoutes)
+    transport = connectOpencode({
+      lead: LEAD,
+      service: { url: "http://127.0.0.1:4000/", password: "secret" },
+      fetch: server.fetch,
+      retryMs: 1,
+      maxRetryMs: 2,
+      idleMs: 20,
+    })
+    for (let waited = 0; server.streams() < 2 && waited < 1000; waited += 5) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(server.streams()).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe("directorySessions", () => {
+  const session = (id: string, directory: string, updated: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    title: id,
+    time: { updated },
+    location: { directory },
+    ...extra,
+  })
+
+  test("sessions under any root, from every server, deduped and newest first", async () => {
+    const a = fakeServer({
+      "GET /api/session": (call) =>
+        call.path.includes("directory=")
+          ? { data: [session("ses_exact", "/src/repo", 50)] }
+          : {
+              data: [
+                session("ses_sub", "/src/repo/pkg", 40),
+                session("ses_ws", "/src/agents/repo-pr-1", 30),
+                session("ses_elsewhere", "/src/other", 90),
+                session("ses_prefix", "/src/repository", 80),
+                session("ses_child", "/src/repo", 99, { parentID: "ses_exact" }),
+                session("ses_old", "/src/repo", 98, { time: { updated: 98, archived: 1 } }),
+              ],
+            },
+    })
+    const b = fakeServer({ "GET /api/session": () => ({ data: [session("ses_other_server", "/src/repo", 60), session("ses_sub", "/src/repo/pkg", 40)] }) })
+    const found = await directorySessions(["/src/repo", "/src/agents/repo-pr-1/"], 15, {
+      readService: () => ({ url: "http://127.0.0.1:4000", password: "pw" }),
+      discover: async () => ["http://127.0.0.1:6000"],
+      fetch: byHost({ "127.0.0.1:4000": a.fetch, "127.0.0.1:6000": b.fetch }),
+    })
+    expect(found.map((s) => s.sessionID)).toEqual(["ses_other_server", "ses_exact", "ses_sub", "ses_ws"])
+    expect(found.find((s) => s.sessionID === "ses_other_server")!.service).toBe("http://127.0.0.1:6000")
+    expect(a.calls.some((c) => c.path.includes(`directory=${encodeURIComponent("/src/repo")}`))).toBe(true)
+  })
+
+  test("at most `limit`, and none without roots", async () => {
+    const server = fakeServer({ "GET /api/session": () => ({ data: [1, 2, 3].map((n) => session(`ses_${n}`, "/src/repo", n)) }) })
+    const options = { readService: () => ({ url: "http://127.0.0.1:4000", password: "pw" }), discover: async () => [], fetch: server.fetch }
+    expect((await directorySessions(["/src/repo"], 2, options)).map((s) => s.sessionID)).toEqual(["ses_3", "ses_2"])
+    expect(await directorySessions([], 2, options)).toEqual([])
   })
 })

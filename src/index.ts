@@ -17,7 +17,8 @@ import { runEditsCli } from "./cli/edits"
 import { runUsageCli } from "./cli/usage"
 import { runRecentCli } from "./cli/recent"
 import { parseArgs, type CliArgs } from "./cli/args"
-import { getLocalDiff } from "./providers/local"
+import { linkSessionFromFlag } from "./cli/opencode-session"
+import { detectVcs, getLocalDiff, liveTargetOf } from "./providers/local"
 import { lookupPrs } from "./providers/github/lookups"
 import { getCurrentRepoRef } from "./providers/repo"
 import { loadKnownRepos } from "./features/open-pr/known-repos"
@@ -106,6 +107,7 @@ const HELP_TEXT = `
     \x1b[33m--demo\x1b[0m                    Review a repository riff generates: no network, no gh
     \x1b[33m--render\x1b[0m                  Open a single markdown file rendered (no effect on other targets)
     \x1b[33m-r, --revision <rev>\x1b[0m      Read <rev> as a revision, even where a path of that name exists
+    \x1b[33m--opencode-session <id>\x1b[0m   Link the opencode session for this review, as choosing it for /opencode would
     \x1b[33m-h, --help\x1b[0m                Show this help message
     \x1b[33m-v, --version\x1b[0m             Show version number
 
@@ -385,6 +387,19 @@ async function keyLocalSource(source: string): Promise<void> {
   await keyLocalReview(source, liveKeyContext(cwd))
 }
 
+/** `--opencode-session`: kept as the review's choice before the app links it; a session that cannot be kept is said, and riff opens anyway. */
+async function applySessionFlag(args: CliArgs, source: string): Promise<void> {
+  if (!args.opencodeSession || args.demo) return
+  const failed = await linkSessionFromFlag(source, args.opencodeSession, process.cwd())
+  if (failed) console.error(`riff: --opencode-session ${args.opencodeSession} not kept: ${failed}`)
+}
+
+/** A range ending at the work in progress, reviewed live as plain `riff` is. */
+async function liveTarget(target: string | undefined): Promise<string | undefined> {
+  if (!target || (await detectVcs()) !== "jj") return target
+  return liveTargetOf(target, (argv) => runCommand(argv, process.cwd()))
+}
+
 async function readLocalChanges(): Promise<"some" | "none" | "unreadable"> {
   try {
     return (await getLocalDiff()).trim() ? "some" : "none"
@@ -523,6 +538,8 @@ async function main() {
         repo
       )
 
+      await applySessionFlag(args, source)
+
       await createApp({
         mode: "pr",
         diff,
@@ -536,6 +553,7 @@ async function main() {
     } else if (args.type === "files") {
       await confirmStorageLocation("local")
       if (!args.demo) await keyLocalSource("local")
+      await applySessionFlag(args, "local")
 
       await createApp({
         mode: "local",
@@ -545,13 +563,15 @@ async function main() {
       })
     } else {
       // Local diff mode - confirm storage for local source
-      const source = args.target ?? "local"
+      const target = args.demo ? args.target : await liveTarget(args.target)
+      const source = target ?? "local"
       await confirmStorageLocation(source)
       if (!args.demo) await keyLocalSource(source)
+      await applySessionFlag(args, source)
 
       await createApp({
         mode: "local",
-        target: args.target,
+        target,
         demo: args.demo,
       })
     }

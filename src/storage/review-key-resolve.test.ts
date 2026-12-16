@@ -9,6 +9,8 @@ import { loadComments, saveComment } from "./comments"
 import { agentThreadsDir } from "./agent-threads"
 import { forgetMigrations, keyLocalReview, keyPrReview, keyPrSource, prReviewKey, type KeyContext } from "./review-key-resolve"
 import { clearReviewKeys, reviewKeyDir, reviewKeyOf } from "./review-key"
+import { loadOpencodeLink, saveOpencodeLink } from "./opencode-link"
+import { hasReviewStore, reviewStoreDir, setCheckoutStore } from "./pr-store"
 
 const roots: string[] = []
 let savedHome: string | undefined
@@ -28,6 +30,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   clearReviewKeys()
+  setCheckoutStore("local", null)
   forgetMigrations()
   process.env.HOME = savedHome
 })
@@ -44,6 +47,8 @@ interface Repo {
   prs?: number[]
   /** What `gh pr view` answers. */
   view?: { headRefName: string; headRepositoryOwner?: { login: string } }
+  /** The repo's origin is not on GitHub, so nothing keys it. */
+  offGithub?: boolean
 }
 
 /** jj and gh as the checkout would answer, each call logged. */
@@ -53,7 +58,8 @@ function fakeRepo(repo: Repo) {
     const line = argv.join(" ")
     calls.push(line)
     if (line === "jj root") return { code: 0, stdout: `${checkout}\n` }
-    if (line === "jj git remote list") return { code: 0, stdout: "origin git@github.com:Owner/Repo.git\n" }
+    if (line === "jj git remote list")
+      return { code: 0, stdout: repo.offGithub ? "origin git@gitlab.example.com:Owner/Repo.git\n" : "origin git@github.com:Owner/Repo.git\n" }
     if (argv[0] === "jj" && argv[1] === "log" && argv[5]?.startsWith("heads(")) {
       if (!repo.bookmark && !repo.remote) return { code: 0, stdout: "" }
       const locals = repo.bookmark ?? ""
@@ -121,6 +127,37 @@ test("the workspace's pooled local store moves into the key: comments, marks, pa
   expect(existsSync(join(dir, "chat.json"))).toBe(true)
   expect(existsSync(join(base, "comments", "local"))).toBe(false)
   expect(existsSync(join(base, "local", "marks.json"))).toBe(false)
+})
+
+test("local changes riff cannot key keep agent threads and the opencode link in the checkout's .riff/local, moved into the key once one appears", async () => {
+  const repo: Repo = { offGithub: true }
+  const { ctx } = fakeRepo(repo)
+  expect(await keyLocalReview("local", ctx())).toBeNull()
+  const pooled = join(checkout, ".riff", "local")
+  expect(hasReviewStore("local")).toBe(true)
+  expect(reviewStoreDir("local", home)).toBe(pooled)
+  expect(agentThreadsDir("local")).toBe(join(pooled, "agent-threads"))
+  await saveOpencodeLink("local", { sessionID: "ses_1", directory: checkout, service: "http://127.0.0.1:4096" })
+  await mkdir(join(pooled, "agent-threads", "t1"), { recursive: true })
+  await writeFile(join(pooled, "agent-threads", "t1", "thread.md"), "thread")
+  expect(existsSync(join(pooled, "opencode.json"))).toBe(true)
+
+  repo.offGithub = false
+  repo.bookmark = "feat/x"
+  const key = (await keyLocalReview("local", ctx()))!
+  const dir = reviewKeyDir(key, home)
+  expect(reviewStoreDir("local", home)).toBe(dir)
+  expect(existsSync(join(dir, "agent-threads", "t1", "thread.md"))).toBe(true)
+  expect((await loadOpencodeLink("local"))?.sessionID).toBe("ses_1")
+  expect(existsSync(join(pooled, "opencode.json"))).toBe(false)
+})
+
+test("outside a repo unkeyed local changes have no store of their own", async () => {
+  const outside = join(root, "plain")
+  await mkdir(outside, { recursive: true })
+  const exec: Exec = async () => ({ code: 1, stdout: "" })
+  expect(await keyLocalReview("local", { cwd: outside, exec, home, bases: [join(home, ".riff")] })).toBeNull()
+  expect(hasReviewStore("local")).toBe(false)
 })
 
 /** What riff stored under PR 7 before reviews were keyed: comments in the checkout, agent threads and the chat in ~/.riff. */
