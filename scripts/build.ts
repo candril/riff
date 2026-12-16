@@ -21,6 +21,7 @@ import { basename, relative, resolve } from "node:path"
 import { realpathSync } from "node:fs"
 import { $ } from "bun"
 import solidPlugin from "@opentui/solid/bun-plugin"
+import { builtCommit } from "../src/utils/built-commit"
 
 interface Target {
   os: "darwin" | "linux"
@@ -72,8 +73,7 @@ async function stampedVersion(): Promise<string> {
   const { version } = (await Bun.file(resolve(projectDir, "package.json")).json()) as {
     version: string
   }
-  const git = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"])
-  const commit = git.exitCode === 0 ? git.stdout.toString().trim() : ""
+  const commit = builtCommit(projectDir)
   return commit ? `${version}+${commit}` : version
 }
 
